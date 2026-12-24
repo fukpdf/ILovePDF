@@ -1,0 +1,20 @@
+:root{--brand:#e0342f;--ink:#23232f;--mute:#5c5c6e;--bg:#f6f6fa;--card:#fff;--line:#e4e4ee}
+*{box-sizing:border-box;margin:0}body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:inherit;text-decoration:none}:focus-visible{outline:3px solid #3567d6;outline-offset:2px}
+.wrap{max-width:1180px;margin:auto;padding:0 16px}
+.top{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+.top .wrap{display:flex;align-items:center;gap:20px;height:60px}.logo{font-weight:800;font-size:22px;margin-right:auto}.logo b{color:var(--brand)}
+.top nav{display:flex;gap:18px;font-weight:600;font-size:14px}@media(max-width:640px){.top nav a:not(:last-child){display:none}}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.15;text-align:center;padding-top:36px}
+.sub{text-align:center;color:var(--mute);max-width:620px;margin:10px auto 22px}
+#q{display:block;width:100%;max-width:520px;margin:0 auto 14px;padding:13px 18px;font:inherit;border:1px solid var(--line);border-radius:30px;background:var(--card);color:inherit}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 18px;justify-content:safe center}
+.chips button{flex:none;font:inherit;font-size:14px;font-weight:600;padding:10px 16px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:inherit;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));padding-bottom:40px}
+.tool{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}.tool:hover{border-color:var(--brand)}.tool[hidden]{display:none}
+.tool i{display:block;width:34px;height:42px;border-radius:4px 12px 4px 4px;background:var(--c);margin-bottom:12px}
+.tool h2{font-size:17px}.tool p{color:var(--mute);font-size:13px;margin-top:4px}
+@media(max-width:520px){.grid{grid-template-columns:1fr 1fr}.tool{padding:14px}.tool p{display:none}}
+.prose{max-width:720px;padding:32px 16px}.prose h2{margin:20px 0 6px}
+footer{background:var(--ink);color:#d9d9e3;padding:28px 0;font-size:14px}footer .wrap{display:flex;flex-wrap:wrap;gap:18px}footer span{margin-right:auto}
