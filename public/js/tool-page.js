@@ -944,6 +944,9 @@ function handleFiles(fileList) {
     selectedFiles = [wrapped[0]];
   }
 
+  // Fetch the tool's engine now, while the user is still on the upload/preview step.
+  if (window.BrowserTools && window.BrowserTools.preload) window.BrowserTools.preload(currentTool.id);
+
   // Persist immediately so a refresh on /preview keeps the file blobs.
   persistFlowState();
 

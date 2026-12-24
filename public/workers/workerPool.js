@@ -413,7 +413,18 @@
     delete pools[workerUrl];
   }
 
+  // Terminate every worker that has no running or queued task.
+  function releaseIdle() {
+    Object.keys(pools).forEach(function (url) {
+      var pool = pools[url];
+      var busy = pool.slots.some(function (s) { return s.busy; }) ||
+                 TIER_ORDER.some(function (t) { return pool.queues[t] && pool.queues[t].length; });
+      if (!busy) terminatePool(url);
+    });
+  }
+
   window.WorkerPool = {
+    releaseIdle:   releaseIdle,
     run:           run,
     getStats:      getStats,
     prewarm:       prewarm,

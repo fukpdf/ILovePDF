@@ -4549,6 +4549,7 @@
             { tool: toolId, buffers, options: options || {} },
             buffers,
           );
+          pool.releaseIdle();   // free the worker's memory as soon as the job ends
           if (workerResult && workerResult.buffer) {
             const blob = new Blob([workerResult.buffer], { type: 'application/pdf' });
             if (blob.size === 0) throw new Error('Worker produced empty output — falling back');
@@ -4588,5 +4589,17 @@
     return { blob, filename };
   }
 
-  window.BrowserTools = { supports, process, brandedFilename, _loadPdfLib: loadPdfLib };
+  // Start downloading a tool's engine while the file is still being selected.
+  // The libraries are read from the handler source, so there is no list to maintain.
+  function preload(toolId) {
+    const fn = HANDLERS[toolId];
+    if (!fn) return Promise.resolve();
+    const src = String(fn);
+    const loaders = { loadPdfLib, loadJsZip, loadMammoth, loadHtml2Pdf, loadXlsx, loadPptxGen, loadPdfJs, loadTesseract };
+    const jobs = Object.keys(loaders).filter(n => src.includes(n + '(')).map(n => loaders[n]());
+    if (WORKER_TOOLS.has(toolId)) jobs.push(loadWorkerPool().then(p => p.prewarm('/workers/pdf-worker.js')));
+    return Promise.all(jobs.map(j => j.catch(() => null)));
+  }
+
+  window.BrowserTools = { supports, process, preload, brandedFilename, _loadPdfLib: loadPdfLib };
 })();
