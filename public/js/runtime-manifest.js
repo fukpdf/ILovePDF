@@ -44,7 +44,6 @@
     '/js/',
     '/core/',
     '/workers/',
-    '/laba/',
     '/locales/',
   ]);
 
