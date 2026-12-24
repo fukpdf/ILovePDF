@@ -197,40 +197,12 @@
         var btResult = await BT.process(tool.id, files, options || {});
         if (btResult) return { type: 'browsertools', result: btResult };
       } catch (btErr) {
-        warn('BrowserTools.process →', tool.id, ':', btErr.message, '— trying server…');
+        warn('BrowserTools.process →', tool.id, ':', btErr.message, '(local-only, no upload)');
       }
     }
 
-    // ② Server API fallback
-    onProgress('📤 Uploading ' + _fmtSize(files.reduce(function(a,f){return a+f.size;},0)) + '…');
-    var fd = new FormData();
-    if (tool.multiple) {
-      files.forEach(function (f) { fd.append('files', f); });
-    } else {
-      fd.append('file', files[0]);
-    }
-    if (options) Object.keys(options).forEach(function (k) { fd.append(k, options[k]); });
-
-    onProgress('⚙️ Processing with ' + tool.name + '…');
-    var resp = await fetch(tool.endpoint, { method: 'POST', body: fd });
-
-    if (!resp.ok) {
-      var errMsg = '';
-      try { var j = await resp.json(); errMsg = j.error || j.message || ''; } catch (_) {}
-      throw new Error(errMsg || 'Server error ' + resp.status);
-    }
-
-    var ct = resp.headers.get('content-type') || '';
-    if (ct.includes('application/json')) {
-      var json = await resp.json();
-      return { type: 'json', data: json };
-    }
-
-    onProgress('📥 Preparing download…');
-    var blob = await resp.blob();
-    var disp = resp.headers.get('content-disposition') || '';
-    var fnm  = (disp.match(/filename[^;=\n]*=\s*["']?([^"';\n]+)/i) || [])[1] || ('result-' + tool.id + _guessExt(blob.type));
-    return { type: 'file', blob: blob, filename: fnm.trim() };
+    // Local-only: files are never uploaded.
+    throw new Error(tool.name + ' could not run in this browser.');
   }
 
   // ═══════════════════════════════════════════════════════════════════

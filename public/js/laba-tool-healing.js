@@ -90,19 +90,7 @@
 
     try {
       if (strategy === 'server') {
-        var tool = window.LabaToolRegistry && window.LabaToolRegistry.findById(toolId);
-        if (!tool) return null;
-        var fd = new FormData();
-        files.forEach(function (f) { fd.append(tool.multiple ? 'files' : 'file', f); });
-        if (options) Object.keys(options).forEach(function (k) { fd.append(k, options[k]); });
-        var resp = await fetch(tool.endpoint, { method: 'POST', body: fd });
-        if (!resp.ok) throw new Error('server error ' + resp.status);
-        var ct = resp.headers.get('content-type') || '';
-        if (ct.includes('application/json')) return { type: 'json', data: await resp.json() };
-        var blob = await resp.blob();
-        var disp = resp.headers.get('content-disposition') || '';
-        var fnm  = (disp.match(/filename[^;=\n]*=\s*["']?([^"';\n]+)/i) || [])[1] || ('healed.' + toolId);
-        return { type: 'file', blob: blob, filename: fnm.trim() };
+        throw new Error('Server processing removed (local-only)');
       }
 
       if (strategy === 'browser' || strategy === 'browser-tesseract' || strategy === 'browser-rembg') {

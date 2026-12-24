@@ -135,7 +135,7 @@
     if (!reply) return reply;
     var adapted = adaptTone(reply, emotion || LabaCognitiveBrain_emotion());
     // Add emoji touches if user likes them and reply doesn't already have many
-    if (_profile.emojiLike && (adapted.match(/[\u{1F300}-\\u{1FFFF}]/gu) || []).length < 2) {
+    if (_profile.emojiLike && (adapted.match(/[\u{1F300}-\u{1FFFF}]/gu) || []).length < 2) {
       // don't double-add, just return as is
     }
     return adapted;

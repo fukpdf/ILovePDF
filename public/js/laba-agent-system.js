@@ -152,30 +152,7 @@
         } catch (e) { warn('BrowserTools step failed:', e.message); }
       }
 
-      // Server API fallback
-      var registry = sys('LabaToolRegistry');
-      var toolDef  = registry && registry.findById ? registry.findById(step.type) : null;
-      if (toolDef && toolDef.endpoint && files && files.length) {
-        try {
-          var fd = new FormData();
-          if (toolDef.multiple) files.forEach(function (f) { fd.append('files', f); });
-          else fd.append('file', files[0]);
-          if (step.options) Object.keys(step.options).forEach(function (k) { fd.append(k, step.options[k]); });
-          onProgress && onProgress({ step: step.type, status: 'uploading' });
-          var resp = await fetch(toolDef.endpoint, { method: 'POST', body: fd });
-          if (!resp.ok) throw new Error('Server error ' + resp.status);
-          var ct = resp.headers.get('content-type') || '';
-          if (ct.includes('application/json')) {
-            var json = await resp.json();
-            return { ok: true, result: { type: 'json', data: json }, engine: 'server' };
-          }
-          var blob = await resp.blob();
-          var disp = resp.headers.get('content-disposition') || '';
-          var fn   = (disp.match(/filename[^;=\n]*=\s*["']?([^"';\n]+)/i) || [])[1] || ('result-' + step.type + '.bin');
-          return { ok: true, result: { type: 'file', blob: blob, filename: fn.trim() }, engine: 'server' };
-        } catch (e) { warn('server fallback failed:', e.message); }
-      }
-
+      // Local-only: files are never uploaded.
       return { ok: false, error: 'No executor available for step: ' + step.type };
     }
 
