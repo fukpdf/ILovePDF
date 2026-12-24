@@ -228,38 +228,12 @@
       throw new Error('dispatch_blocked');
     }
 
-    if (tool.type === 'browser') {
-      // Phase 7J: register capability with worker routing for mesh telemetry
-      _p7RegisterBrowserDispatch(toolId);
-
-      if (!G.BrowserTools || !G.BrowserTools.supports(tool.id)) {
-        throw new Error('Browser handler not loaded for ' + tool.id);
-      }
-      return G.BrowserTools.process(tool.id, fileArray, opts);
+    // Local-only: every tool runs in the browser; nothing is uploaded.
+    _p7RegisterBrowserDispatch(toolId);
+    if (!G.BrowserTools || !G.BrowserTools.supports(tool.id)) {
+      throw new Error('Browser handler not loaded for ' + tool.id);
     }
-
-    // API path
-    const fd = new FormData();
-    const field = tool.field || 'pdf';
-    if (fileArray.length > 1 || /^(images|pdfs)$/.test(field)) {
-      fileArray.forEach((f) => fd.append(field, f));
-    } else {
-      fd.append(field, fileArray[0]);
-    }
-    Object.keys(opts).forEach((k) => {
-      if (opts[k] !== undefined && opts[k] !== null && opts[k] !== '') {
-        fd.append(k, opts[k]);
-      }
-    });
-
-    // Phase 7J: inject packet integrity header into fetch options
-    const fetchOpts = _p7WrapFetchOpts(tool.endpoint, {
-      method: 'POST',
-      body: fd,
-      credentials: 'include',
-    });
-
-    return fetch(resolveBackendUrl(tool.endpoint), fetchOpts);
+    return G.BrowserTools.process(tool.id, fileArray, opts);
   }
 
   G.AppRouter = { TOOL_MAP, lookup, runTool };
