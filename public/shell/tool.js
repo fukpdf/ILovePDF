@@ -23,7 +23,7 @@ export function mount(main){
     const k=t.filter(p=>p.on).length;$('.count').textContent=`${k} of ${t.length} pages selected`;$('.go').disabled=!k;}
   function draw(){if(cfg.pages&&files.length){step('preview');return drawPages()}step(files.length?'preview':'upload');$('.files').replaceChildren(...files.map((f,i)=>{const li=document.createElement('li');if(f.bad)li.className='bad';
       li.innerHTML=`<div class="thumb">${f.img?`<img alt="" src="${f.img}">`:''}</div><b></b><small>${f.info||'Reading…'}</small><div><button data-a="up" data-i="${i}" aria-label="Move earlier" ${i?'':'disabled'}>◀</button><button data-a="del" data-i="${i}" aria-label="Remove">✕</button><button data-a="down" data-i="${i}" aria-label="Move later" ${i<files.length-1?'':'disabled'}>▶</button></div>`;
-      li.querySelector('b').textContent=f.file.name;li.draggable=true;li.ondragstart=e=>e.dataTransfer.setData('i',i);
+      li.querySelector('b').textContent=f.file.name;li.querySelector('b').translate=false;li.draggable=true;li.ondragstart=e=>e.dataTransfer.setData('i',i);
       li.ondrop=e=>{const from=e.dataTransfer.getData('i');if(from==='')return;e.preventDefault();e.stopPropagation();files.splice(i,0,...files.splice(+from,1));draw()};return li}));
     const go=$('.go');if(go)go.disabled=files.length<cfg.min||files.some(f=>f.bad||!f.info);}
   // Every load or run is a numbered job; Cancel bumps the number so late results are ignored.

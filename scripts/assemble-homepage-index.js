@@ -504,3 +504,6 @@ export function assembleHomepageIndex() {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!assembleHomepageIndex()) process.exitCode = 1;
 }
+
+// Ads, login and language scripts are not part of the site.
+await import('./strip-extras.cjs');

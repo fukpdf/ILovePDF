@@ -11,3 +11,8 @@ addEventListener('popstate',()=>show(location.href));
 let cleanup;
 async function boot(){const m=document.querySelector('main[data-tool]');if(!m)return;const t=await import('/shell/'+({redact:'redact','numbers-to-words':'calc','currency-converter':'calc'}[m.dataset.tool]||'tool')+'.js');if(m.isConnected)cleanup=t.mount(m);}
 boot();
+// Google retired its embeddable widget, so this opens Google Translate for text pages only when asked.
+addEventListener('click',e=>{if(!e.target.closest('[data-translate]'))return;e.preventDefault();
+  if(document.querySelector('main[data-tool]'))return alert('To translate a tool page, use your browser menu and choose Translate.');
+  const lang=(navigator.language||'').startsWith('en')?'ur':navigator.language.split('-')[0]||'ur';
+  open('https://translate.google.com/translate?sl=en&tl='+lang+'&u='+encodeURIComponent('https://ilovepdf.cyou'+location.pathname),'_blank','noopener');});
