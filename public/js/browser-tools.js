@@ -12,7 +12,7 @@
   const MAMMOTH_URL   = '/vendor/mammoth@1.9.0/mammoth.browser.min.js';
   const HTML2PDF_URL  = '/vendor/html2pdf.js@0.10.3/dist/html2pdf.bundle.min.js';
   const XLSX_URL      = '/vendor/xlsx@0.18.5/dist/xlsx.full.min.js';
-  const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  const TESSERACT_URL = '/vendor/tesseract.js@5.1.1/dist/tesseract.min.js';
   const PPTXGEN_URL   = '/vendor/pptxgenjs@3.12.0/dist/pptxgen.bundle.js';
 
   // ── IDB-backed CDN script loader ─────────────────────────────────────────
@@ -126,13 +126,22 @@
 
   // Tesseract manages its own WASM/worker caching internally.
   let tesseractPromise = null;
+  // Engine and worker always come from this site; so do the listed languages.
+  function selfHosted(T) {
+    const run = T.recognize.bind(T), local = ['eng', 'urd', 'ara'];
+    T.recognize = (image, lang = 'eng', options = {}) => run(image, lang, Object.assign({}, options, {
+      workerPath: '/vendor/tesseract.js@5.1.1/dist/worker.min.js', workerBlobURL: false,
+      corePath: '/vendor/tesseract.js-core@5.1.1',
+    }, String(lang).split('+').every(l => local.includes(l)) ? { langPath: '/vendor/tessdata' } : {}));
+    return T;
+  }
   function loadTesseract() {
     if (window.Tesseract) return Promise.resolve(window.Tesseract);
     if (tesseractPromise) return tesseractPromise;
     tesseractPromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = TESSERACT_URL; s.async = true;
-      s.onload  = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Tesseract failed'));
+      s.onload  = () => window.Tesseract ? resolve(selfHosted(window.Tesseract)) : reject(new Error('Tesseract failed'));
       s.onerror = () => reject(new Error('Tesseract failed'));
       document.head.appendChild(s);
     });

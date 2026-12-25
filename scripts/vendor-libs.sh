@@ -14,4 +14,8 @@ put xlsx@0.18.5 dist/xlsx.full.min.js
 put pptxgenjs@3.12.0 dist/pptxgen.bundle.js
 put dompurify@3.2.6 dist/purify.min.js
 put @neslinesli93/qpdf-wasm@0.3.0 dist/qpdf.js dist/qpdf.wasm
+put tesseract.js@5.1.1 dist/tesseract.min.js dist/worker.min.js
+put tesseract.js-core@5.1.1 tesseract-core-lstm.wasm.js tesseract-core-simd-lstm.wasm.js
+mkdir -p "$root/public/vendor/tessdata"
+for l in eng urd ara; do npm pack --silent --ignore-scripts "@tesseract.js-data/$l@1.0.0" >/dev/null; rm -rf package; tar xzf ./*.tgz; rm ./*.tgz; cp "package/4.0.0_best_int/$l.traineddata.gz" "$root/public/vendor/tessdata/"; done
 rm -rf "$tmp"

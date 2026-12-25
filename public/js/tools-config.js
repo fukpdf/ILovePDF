@@ -544,7 +544,7 @@ const TOOLS = [
         { value: 'table-priority',  label: 'Table Priority' },
       ]},
       { id: 'language', label: 'Language', type: 'select', options: [
-        { value: 'eng', label: 'English' },
+        { value: 'eng', label: 'English' }, { value: 'urd', label: 'Urdu' },
         { value: 'fra', label: 'French' },
         { value: 'deu', label: 'German' },
         { value: 'spa', label: 'Spanish' },

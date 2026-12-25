@@ -30,6 +30,7 @@ OPTIONS = {'rotate': {'degrees': '90'}, 'crop': {'cropLeft': '10'}, 'organize': 
            'sign': {'signatureText': 'X'}, 'crop-image': {'width': '50', 'height': '50'}, 'resize-image': {'width': '100', 'height': '80'},
            'image-filters': {'filter': 'grayscale'}, 'workflow': {'step1': 'rotate-90'}}
 outside = []
+URDU_FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 def serve(route):
     u = route.request.url
     if not u.startswith(('http://site.test', 'blob:', 'data:')): outside.append(u); return route.abort()
@@ -72,7 +73,7 @@ with sync_playwright() as p:
         pg.wait_for_function("document.querySelector('.msg').textContent.includes('not correct')")
         pg.fill('[name=password]', 'secret9'); r = PdfReader(io.BytesIO(result(pg)[1])); assert not r.is_encrypted and r.pages[0].extract_text().strip() == 'L1'
     test('unlock decrypts, rejects wrong password', 'unlock', [locked], unlock)
-    for tool in [t for t in ENGINE if t not in ('protect', 'unlock')]:
+    for tool in [t for t in ENGINE if t not in ('protect', 'unlock', 'ocr')]:
         accept = re.search(r'accept="([^"]+)"', open(f'{ROOT}/{tool}-v2.html').read())[1].split(',')
         ext = next((e for e in accept if e in INPUT), accept[0])
         files = [pdf('Z', 3, tool.startswith('pdf-to'))] if ext == '.pdf' else [INPUT[ext]]
@@ -89,6 +90,19 @@ with sync_playwright() as p:
             if tool == 'rotate': assert PdfReader(io.BytesIO(data)).pages[0].rotation == 90
             assert not pg.evaluate('!!window.PWNED'), 'script from upload ran'
         test(tool, tool, files, run)
+    def scan(text, font, **kw):
+        from PIL import ImageDraw, ImageFont
+        im = Image.new('RGB', (1240, 1754), 'white'); g = ImageDraw.Draw(im); f = ImageFont.truetype(font, 56)
+        for i in range(6): g.text((1140 if kw else 100, 150 + i * 120), text, font=f, fill='black', **kw)
+        return upload('s.pdf', saved(lambda o: im.save(o, 'PDF', resolution=150)))
+    def ocr(lang, expected):
+        def run(pg):
+            pg.wait_for_selector('.go:not([disabled])'); pg.select_option('[name=language]', lang); pg.select_option('[name=outputFormat]', 'txt')
+            out = result(pg)[1].decode('utf-8', 'ignore'); print('  OCR', lang, repr(out.strip()[:90])); assert expected in out
+        return run
+    test('ocr english', 'ocr', [scan('Invoice total amount payable', 'DejaVuSans.ttf')], ocr('eng', 'Invoice'))
+    if os.path.exists(URDU_FONT):
+        test('ocr urdu', 'ocr', [scan('یہ پاکستان کی کتاب ہے', URDU_FONT, direction='rtl', anchor='ra')], ocr('urd', 'پاکستان'))
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):
