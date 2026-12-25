@@ -2,12 +2,12 @@
 const TOOLS={merge:{min:2,go:'Merge PDF',out:'merged.pdf',busy:'Merging'},split:{min:1,pages:true,out:'pages.pdf',busy:'Splitting'}};
 const CDN='https://cdn.jsdelivr.net/npm/';
 export function mount(main){
-  const cfg=TOOLS[main.dataset.tool],$=s=>main.querySelector(s);let files=[],worker,url,pdfjs;
+  const cfg=TOOLS[main.dataset.tool]||{min:1,base:true},input=main.querySelector('input[type=file]'),exts=input.accept.split(',').filter(x=>x[0]==='.'),ok_=f=>exts.some(x=>f.name.toLowerCase().endsWith(x)),$=s=>main.querySelector(s);let files=[],worker,url,pdfjs;
   const msg=t=>$('.msg').textContent=t;
   const engine=()=>worker||(worker=new Worker(`/shell/${main.dataset.tool}-worker.js`));
   const lib=()=>pdfjs||(pdfjs=import(CDN+'pdfjs-dist@4.10.38/build/pdf.min.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc=CDN+'pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';return m}));
   const step=n=>main.querySelectorAll('[data-step]').forEach(e=>e.hidden=e.dataset.step!==n);
-  async function thumb(item){try{const m=await lib(),task=m.getDocument({data:item.data.slice(0),isEvalSupported:false}),doc=await task.promise,page=await doc.getPage(1),v=page.getViewport({scale:1}),vp=page.getViewport({scale:150/v.width}),c=document.createElement('canvas');
+  async function thumb(item){const n=item.file.name;if(!/\.pdf$/i.test(n)){if(/\.(jpe?g|png|webp)$/i.test(n))item.img=URL.createObjectURL(item.file);item.info=Math.max(1,Math.round(item.file.size/1024))+' KB';return draw()}try{const m=await lib(),task=m.getDocument({data:item.data.slice(0),isEvalSupported:false}),doc=await task.promise,page=await doc.getPage(1),v=page.getViewport({scale:1}),vp=page.getViewport({scale:150/v.width}),c=document.createElement('canvas');
     c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;item.img=c.toDataURL('image/jpeg',.7);item.info=doc.numPages+(doc.numPages>1?' pages':' page');await task.destroy();}
     catch{item.info='Cannot read this file';item.bad=true}draw();}
   async function pages(file,data){let task;const tiles=[];
@@ -24,11 +24,11 @@ export function mount(main){
       li.innerHTML=`<div class="thumb">${f.img?`<img alt="" src="${f.img}">`:''}</div><b></b><small>${f.info||'Reading…'}</small><div><button data-a="up" data-i="${i}" aria-label="Move earlier" ${i?'':'disabled'}>◀</button><button data-a="del" data-i="${i}" aria-label="Remove">✕</button><button data-a="down" data-i="${i}" aria-label="Move later" ${i<files.length-1?'':'disabled'}>▶</button></div>`;
       li.querySelector('b').textContent=f.file.name;li.draggable=true;li.ondragstart=e=>e.dataTransfer.setData('i',i);
       li.ondrop=e=>{const from=e.dataTransfer.getData('i');if(from==='')return;e.preventDefault();e.stopPropagation();files.splice(i,0,...files.splice(+from,1));draw()};return li}));
-    $('.go').disabled=files.length<cfg.min||files.some(f=>f.bad||!f.info);}
+    const go=$('.go');if(go)go.disabled=files.length<cfg.min||files.some(f=>f.bad||!f.info);}
   const bar=(pct,label)=>{step('busy');$('progress').value=pct;$('.label').textContent=label+' '+Math.round(pct)+'%'};
   const read=(file,on)=>new Promise((res,rej)=>{const r=new FileReader();r.onprogress=e=>on(e.loaded);r.onload=()=>res(r.result);r.onerror=rej;r.readAsArrayBuffer(file)});
-  async function add(list){const ok=[...list].filter(f=>/\.pdf$/i.test(f.name));msg(ok.length<list.length?'Only PDF files can be added.':'');if(!ok.length)return;if(cfg.pages)ok.length=1;
-    engine();lib();const total=ok.reduce((s,f)=>s+f.size,0)||1;let done=0;
+  async function add(list){const ok=[...list].filter(ok_);msg(ok.length<list.length?`Only ${exts.join(', ')} files can be added.`:'');if(!ok.length)return;if(cfg.pages||!input.multiple){ok.length=1;files=[]}
+    if(!cfg.base)engine();if(ok.some(f=>/\.pdf$/i.test(f.name)))lib();const total=ok.reduce((s,f)=>s+f.size,0)||1;let done=0;
     try{for(const file of ok){const data=await read(file,n=>bar((done+n)/total*100,'Loading files'));done+=file.size;bar(done/total*100,'Loading files');if(cfg.pages)return pages(file,data);const item={file,data};files.push(item);thumb(item)}}
     catch{msg('A file could not be read.')}draw();}
   function reset(){worker?.terminate();worker=null;if(url)URL.revokeObjectURL(url);url=null;files=[];$('input').value='';msg('');draw();}

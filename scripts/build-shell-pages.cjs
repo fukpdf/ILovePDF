@@ -27,3 +27,11 @@ fs.writeFileSync('public/split-v2.html',page('Split PDF – ILovePDF',`<main dat
 <div data-step="preview" class="split" hidden><div><div class="tools"><button data-a="all">Select all</button><button data-a="none">Clear</button><button data-a="reset">Change file</button></div><ul class="files"></ul></div><aside><h1>Split PDF</h1><p class="count"></p><label><input type="radio" name="mode" value="one" checked> One PDF</label> <label><input type="radio" name="mode" value="each"> Separate files (ZIP)</label><button class="big go" data-a="go">Split PDF</button></aside></div>
 <div data-step="done" hidden><div class="tick" aria-hidden="true">✓</div><h1>Your PDF has been split</h1><p class="sub info"></p><a class="big dl">Download</a><br><button class="link" data-a="reset">← Split another file</button><section><h2>Continue with another tool</h2><p>Select the downloaded file there.</p><div class="next">${nx(['merge','compress','rotate','page-numbers','watermark','pdf-to-jpg'])}</div></section></div>
 <p class="msg" role="status"></p></main>`));
+const done=['merge','split'];let made=0;
+for(const t of list){if(done.includes(t.id)||!t.acceptedFiles)continue;const acc=String(t.acceptedFiles),m=t.multipleFiles;made++;
+fs.writeFileSync(`public/${t.id}-v2.html`,page(`${esc(t.name)} – ILovePDF`,`<main data-shell data-tool="${t.id}" class="wrap work"><input type="file" accept="${acc}"${m?' multiple':''} hidden>
+<div data-step="upload"><h1>${esc(t.name)}</h1><p class="sub">${esc(t.description)}</p><button class="big" data-a="pick">Select ${m?'files':'file'}</button><p class="sub">or drop ${m?'them':'it'} here (${acc.replaceAll(',',', ')})</p></div>
+<div data-step="busy" class="busy" hidden><h2 class="label" role="status"></h2><progress max="100" value="0"></progress></div>
+<div data-step="preview" class="split" hidden><div><div class="tools">${m?'<button data-a="pick">+ Add files</button>':''}<button data-a="reset">Change</button></div><ul class="files"></ul></div><aside><h1>${esc(t.name)}</h1><p>This tool is still being moved to the new design.</p><a class="big" href="${href(t)}">Open current ${esc(t.name)}</a></aside></div>
+<p class="msg" role="status"></p></main>`));}
+console.log('base pages',made);
