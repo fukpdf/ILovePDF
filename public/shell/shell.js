@@ -9,5 +9,5 @@ addEventListener('click',e=>{const b=e.target.closest('[data-c][aria-pressed]');
   const a=e.target.closest('a[data-shell]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;e.preventDefault();history.pushState(0,'',a.href);show(a.href);});
 addEventListener('popstate',()=>show(location.href));
 let cleanup;
-async function boot(){const m=document.querySelector('main[data-tool]');if(!m)return;const t=await import(m.dataset.tool==='redact'?'/shell/redact.js':'/shell/tool.js');if(m.isConnected)cleanup=t.mount(m);}
+async function boot(){const m=document.querySelector('main[data-tool]');if(!m)return;const t=await import('/shell/'+({redact:'redact','numbers-to-words':'calc','currency-converter':'calc'}[m.dataset.tool]||'tool')+'.js');if(m.isConnected)cleanup=t.mount(m);}
 boot();
