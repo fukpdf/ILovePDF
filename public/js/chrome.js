@@ -784,6 +784,7 @@ function setAuthTab(tab){
 }
 
 function openAuth(tab){
+  return; // accounts were removed
   ensureAuthModal();
   setAuthTab(tab || 'login');
   document.getElementById('auth-modal').classList.add('open');
@@ -1117,12 +1118,9 @@ window.__ILOVE_SHARED_FOOTER_LANG_WIRED = true;
 async function initChrome() {
   ensureSharedShell();
   renderHeader(); // Preserve complete homepage nav; build only when the shell is missing.
-  try { await ensureI18nAssets(); } catch (_) {}
+  
   renderHeader(); // No-op for preserved homepage nav; refreshes fallback shell when needed.
-  wireAuth();
-  startAuthStateObserver();
   loadMobileNav();
-  wireFooterLangSelector();
   /* Track which tool page is being viewed so the homepage Recent Use section
      can show the user's most-recently-used tools. Runs on every page load
      because chrome.js is universal. Silently no-ops if localStorage is blocked. */
