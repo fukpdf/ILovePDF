@@ -3,7 +3,7 @@ const fs=require('fs'),vm=require('vm');
 const box={window:{},document:{},console};vm.createContext(box);
 vm.runInContext(fs.readFileSync('public/js/tools-config.js','utf8')+';this.T=TOOLS;this.S=window.SLUG_MAP',box);
 // Only tools whose output passed a content test in the new screen.
-const ENGINE=(process.env.ENGINE||'rotate,crop,organize,compress,pdf-to-word,pdf-to-powerpoint,pdf-to-jpg,powerpoint-to-pdf,excel-to-pdf,word-to-excel,jpg-to-pdf,edit,watermark,sign,page-numbers,repair,scan-to-pdf,compare,crop-image,resize-image,image-filters,workflow').split(',');
+const ENGINE=(process.env.ENGINE||'word-to-pdf,html-to-pdf,rotate,crop,organize,compress,pdf-to-word,pdf-to-powerpoint,pdf-to-jpg,powerpoint-to-pdf,excel-to-pdf,word-to-excel,jpg-to-pdf,edit,watermark,sign,page-numbers,repair,scan-to-pdf,compare,crop-image,resize-image,image-filters,workflow').split(',');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const href=t=>t.url||'/'+(Object.keys(box.S).find(k=>box.S[k].id===t.id)||'');
 const list=Object.values(box.T).filter(t=>t.working!==false&&href(t)!=='/');

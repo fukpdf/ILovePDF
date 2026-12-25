@@ -86,6 +86,9 @@
   function loadJsZip()    { return loadScriptCached(JSZIP_URL,    'JSZip',     _jsZipSlot); }
   function loadMammoth()  { return loadScriptCached(MAMMOTH_URL,  'mammoth',   _mammothSlot); }
   function loadHtml2Pdf() { return loadScriptCached(HTML2PDF_URL, 'html2pdf',  _html2pdfSlot); }
+  // Uploaded HTML/DOCX content is untrusted: strip scripts and handlers before it touches the page.
+  const _purifySlot = {};
+  function loadPurify() { return loadScriptCached('https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js', 'DOMPurify', _purifySlot); }
   function loadXlsx()     { return loadScriptCached(XLSX_URL,     'XLSX',      _xlsxSlot); }
   function loadPptxGen()  { return loadScriptCached(PPTXGEN_URL,  'PptxGenJS', _pptxSlot); }
 
@@ -933,9 +936,13 @@
       pre,code{font-family:Courier New,monospace;font-size:10pt;background:#f1f5f9;padding:2px 5px;border-radius:3px;}
     </style>`;
     const container = document.createElement('div');
-    container.innerHTML = CSS + htmlContent;
-    container.style.cssText = 'padding:36px 44px;max-width:760px;position:fixed;left:-9999px;top:0;background:#fff;';
-    document.body.appendChild(container);
+    container.innerHTML = (await loadPurify()).sanitize(CSS + htmlContent, { FORCE_BODY: true });
+    container.style.cssText = 'padding:36px 44px;max-width:760px;background:#fff;';
+    // The off-screen position goes on a wrapper: html2pdf copies the element's own styles.
+    const stage = document.createElement('div');
+    stage.style.cssText = 'position:fixed;left:-99999px;top:0;';
+    stage.appendChild(container);
+    document.body.appendChild(stage);
     try {
       const blob = await html2pdfFn()
         .set({
@@ -949,7 +956,7 @@
       if (!blob || blob.size < 500) throw new Error('Conversion produced an empty PDF. The document may have unsupported formatting.');
       return new Blob([blob], { type: 'application/pdf' });
     } finally {
-      if (container.parentNode) document.body.removeChild(container);
+      stage.remove();
     }
   }
 
@@ -1094,9 +1101,13 @@
       '</head><body>' + bodyHtml + '</body></html>';
 
     const container = document.createElement('div');
-    container.innerHTML = fullHtml;
-    container.style.cssText = 'position:fixed;left:-99999px;top:0;width:' + wMm + 'mm;background:#fff;';
-    document.body.appendChild(container);
+    container.innerHTML = (await loadPurify()).sanitize(fullHtml, { FORCE_BODY: true });
+    container.style.cssText = 'width:' + wMm + 'mm;background:#fff;';
+    // The off-screen position goes on a wrapper: html2pdf copies the element's own styles.
+    const stage = document.createElement('div');
+    stage.style.cssText = 'position:fixed;left:-99999px;top:0;';
+    stage.appendChild(container);
+    document.body.appendChild(stage);
 
     const scale      = dpi >= 250 ? 3 : dpi >= 200 ? 2.5 : 2;
     const imgQuality = dpi >= 200 ? 0.99 : 0.95;
@@ -1127,7 +1138,7 @@
       }
       return new Blob([blob], { type: 'application/pdf' });
     } finally {
-      if (container.parentNode) document.body.removeChild(container);
+      stage.remove();
     }
   }
 
