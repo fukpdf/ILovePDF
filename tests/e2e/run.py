@@ -103,6 +103,14 @@ with sync_playwright() as p:
     test('ocr english', 'ocr', [scan('Invoice total amount payable', 'DejaVuSans.ttf')], ocr('eng', 'Invoice'))
     if os.path.exists(URDU_FONT):
         test('ocr urdu', 'ocr', [scan('یہ پاکستان کی کتاب ہے', URDU_FONT, direction='rtl', anchor='ra')], ocr('urd', 'پاکستان'))
+    def redact(pg):
+        pg.wait_for_selector('.sheet canvas', state='visible'); pg.wait_for_function("document.querySelector('.at').textContent")
+        box = pg.locator('.sheet canvas').bounding_box(); pg.mouse.move(box['x'] + 5, box['y'] + 5); pg.mouse.down()
+        pg.mouse.move(box['x'] + box['width'] - 5, box['y'] + box['height'] * 0.4, steps=5); pg.mouse.up()
+        data = result(pg)[1]; r = PdfReader(io.BytesIO(data))
+        assert len(r.pages) == 2 and all(not p.extract_text().strip() for p in r.pages) and b'SECRET' not in data
+        im = r.pages[0].images[0].image.convert('L'); assert im.getpixel((im.width // 2, im.height // 5)) < 30 and im.getpixel((im.width // 2, im.height * 3 // 4)) > 220
+    test('redact removes text', 'redact', [pdf('SECRET', 2)], redact)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):
