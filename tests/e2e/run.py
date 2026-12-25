@@ -1,0 +1,92 @@
+"""Browser tests for the new tool screen. Needs: playwright, reportlab, pypdf, python-docx, openpyxl, python-pptx, pillow."""
+import io, os, re, sys, mimetypes, zipfile
+from playwright.sync_api import sync_playwright
+from reportlab.pdfgen import canvas
+from pypdf import PdfReader
+from docx import Document
+from openpyxl import Workbook
+from pptx import Presentation
+from PIL import Image
+ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'public')
+ENGINE = re.search(r"process\.env\.ENGINE\|\|'([^']+)", open(os.path.join(ROOT, '..', 'scripts', 'build-shell-pages.cjs')).read())[1].split(',')
+def saved(save):
+    o = io.BytesIO(); save(o); return o.getvalue()
+def upload(name, data): return {'name': name, 'mimeType': 'application/octet-stream', 'buffer': data}
+def pdf(tag, n, long=False):
+    o = io.BytesIO(); c = canvas.Canvas(o)
+    for i in range(n):
+        c.drawString(100, 600, f'{tag}{i+1}')
+        if long:
+            c.drawString(100, 560, 'This page has real selectable text, long enough to skip OCR.')
+            c.drawString(100, 540, 'Invoices, letters and reports normally contain far more than this.')
+        c.showPage()
+    c.save(); return upload(tag + '.pdf', o.getvalue())
+d = Document(); d.add_paragraph('ZEBRA42'); w = Workbook(); w.active.append(['ZEBRA42']); pr = Presentation()
+pr.slides.add_slide(pr.slide_layouts[1]).shapes.title.text = 'ZEBRA42'
+INPUT = {'.docx': upload('a.docx', saved(d.save)), '.xlsx': upload('a.xlsx', saved(w.save)), '.pptx': upload('a.pptx', saved(pr.save)),
+         '.html': upload('a.html', b'<h1>ZEBRA42</h1><img src=x onerror="window.PWNED=1">'),
+         '.jpg': upload('a.jpg', saved(lambda o: Image.new('RGB', (400, 300), (200, 30, 30)).save(o, 'JPEG')))}
+OPTIONS = {'rotate': {'degrees': '90'}, 'crop': {'cropLeft': '10'}, 'organize': {'pageOrder': '3,1,2'}, 'edit': {'text': 'X'}, 'watermark': {'text': 'X'},
+           'sign': {'signatureText': 'X'}, 'crop-image': {'width': '50', 'height': '50'}, 'resize-image': {'width': '100', 'height': '80'},
+           'image-filters': {'filter': 'grayscale'}, 'workflow': {'step1': 'rotate-90'}}
+outside = []
+def serve(route):
+    u = route.request.url
+    if not u.startswith(('http://site.test', 'blob:', 'data:')): outside.append(u); return route.abort()
+    f = ROOT + u.split('site.test', 1)[1].split('?')[0]
+    if not os.path.isfile(f): f += '.html'
+    if not os.path.isfile(f): return route.fulfill(status=404, body='')
+    kind = 'text/javascript' if f.endswith(('.js', '.mjs')) else mimetypes.guess_type(f)[0] or 'text/html'
+    route.fulfill(body=open(f, 'rb').read(), content_type=kind)
+def result(page):
+    page.click('.go'); page.wait_for_selector('.dl', state='visible', timeout=60000)
+    with page.expect_download() as dl: page.click('.dl')
+    return dl.value.suggested_filename, open(dl.value.path(), 'rb').read()
+def pages(data): return [p.extract_text().strip() for p in PdfReader(io.BytesIO(data)).pages]
+failed = []
+with sync_playwright() as p:
+    ctx = p.chromium.launch().new_context(accept_downloads=True); ctx.route('**/*', serve)
+    def test(name, tool, files, check):
+        page = ctx.new_page(); errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
+        try:
+            page.goto(f'http://site.test/{tool}-v2'); page.wait_for_timeout(300); page.set_input_files('input[type=file]', files)
+            check(page); assert not errors, errors; print('PASS', name, flush=True)
+        except Exception as e: failed.append(name); print('FAIL', name, str(e)[:200], flush=True)
+        page.close()
+    def merge(pg):
+        pg.wait_for_selector('.go:not([disabled])'); assert pages(result(pg)[1]) == ['A1', 'A2', 'B1']
+    def split(pg):
+        pg.wait_for_selector('.page'); pg.click('.page[data-i="1"]'); assert pages(result(pg)[1]) == ['P1', 'P3']
+    def split_zip(pg):
+        pg.wait_for_selector('.page'); pg.check('[value=each]'); assert len(zipfile.ZipFile(io.BytesIO(result(pg)[1])).namelist()) == 3
+    test('merge', 'merge', [pdf('A', 2), pdf('B', 1)], merge)
+    test('split', 'split', [pdf('P', 3)], split)
+    test('split zip', 'split', [pdf('P', 3)], split_zip)
+    for tool in ENGINE:
+        accept = re.search(r'accept="([^"]+)"', open(f'{ROOT}/{tool}-v2.html').read())[1].split(',')
+        ext = next((e for e in accept if e in INPUT), accept[0])
+        files = [pdf('Z', 3, tool.startswith('pdf-to'))] if ext == '.pdf' else [INPUT[ext]]
+        if tool == 'compare': files.append(pdf('Y', 2))
+        def run(pg, tool=tool):
+            pg.wait_for_selector('.go:not([disabled])')
+            for k, v in OPTIONS.get(tool, {}).items():
+                el = pg.locator(f'[name={k}]'); el.select_option(v) if el.evaluate('e=>e.tagName') == 'SELECT' else el.fill(v)
+            name, data = result(pg); ext = name.rsplit('.', 1)[1]
+            if ext == 'pdf': assert PdfReader(io.BytesIO(data)).pages
+            elif ext in ('docx', 'xlsx', 'pptx', 'zip'): assert zipfile.ZipFile(io.BytesIO(data)).namelist()
+            else: Image.open(io.BytesIO(data)).verify()
+            if tool == 'organize': assert pages(data) == ['Z3', 'Z1', 'Z2']
+            if tool == 'rotate': assert PdfReader(io.BytesIO(data)).pages[0].rotation == 90
+            assert not pg.evaluate('!!window.PWNED'), 'script from upload ran'
+        test(tool, tool, files, run)
+    def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
+    test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
+    def cancel_kills(pg):
+        pg.goto('http://site.test/merge-v2'); pg.wait_for_timeout(300)
+        pg.evaluate("()=>{window.Worker=class{postMessage(){}terminate(){window.killed=1}}}")
+        pg.set_input_files('input[type=file]', [pdf('A', 1), pdf('B', 1)]); pg.wait_for_selector('.go:not([disabled])'); pg.click('.go'); pg.click('[data-a=cancel]'); assert pg.evaluate('window.killed') == 1 and pg.is_visible('.go')
+    test('cancel stops worker', 'merge', [pdf('A', 1), pdf('B', 1)], cancel_kills)
+    def big(pg): pg.wait_for_selector('.go:not([disabled])'); assert len(PdfReader(io.BytesIO(result(pg)[1])).pages) == 1200
+    test('60 files, 1200 pages', 'merge', [pdf(f'F{i}', 20) for i in range(60)], big)
+if outside: failed.append('outside requests'); print('FAIL outside requests', outside[:5])
+print('failed:', failed); sys.exit(1 if failed else 0)

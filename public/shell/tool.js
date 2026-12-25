@@ -7,13 +7,14 @@ export function mount(main){
   const engine=()=>worker||(worker=new Worker(`/shell/${main.dataset.tool}-worker.js`));
   const lib=()=>pdfjs||(pdfjs=import(CDN+'pdfjs-dist@4.10.38/build/pdf.min.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc=CDN+'pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';return m}));
   const step=n=>main.querySelectorAll('[data-step]').forEach(e=>e.hidden=e.dataset.step!==n);
-  async function thumb(item){const n=item.file.name;if(!/\.pdf$/i.test(n)){if(/\.(jpe?g|png|webp)$/i.test(n))item.img=URL.createObjectURL(item.file);item.info=Math.max(1,Math.round(item.file.size/1024))+' KB';return draw()}try{const m=await lib(),task=m.getDocument({data:item.data.slice(0),isEvalSupported:false}),doc=await task.promise,page=await doc.getPage(1),v=page.getViewport({scale:1}),vp=page.getViewport({scale:150/v.width}),c=document.createElement('canvas');
+  const thumb=item=>queue=queue.then(()=>preview(item));
+  async function preview(item){if(!files.includes(item))return;if(item.file.size>BIG){item.info=Math.round(item.file.size/MB)+' MB';return draw()}const n=item.file.name;if(!/\.pdf$/i.test(n)){if(/\.(jpe?g|png|webp)$/i.test(n))item.img=URL.createObjectURL(item.file);item.info=Math.max(1,Math.round(item.file.size/1024))+' KB';return draw()}try{const m=await lib(),task=m.getDocument({data:await item.file.arrayBuffer(),isEvalSupported:false}),doc=await task.promise,page=await doc.getPage(1),v=page.getViewport({scale:1}),vp=page.getViewport({scale:150/v.width}),c=document.createElement('canvas');
     c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;item.img=c.toDataURL('image/jpeg',.7);item.info=doc.numPages+(doc.numPages>1?' pages':' page');await task.destroy();}
     catch{item.info='Cannot read this file';item.bad=true}draw();}
   async function pages(file,data){let task;const tiles=[];
     try{task=(await lib()).getDocument({data:data.slice(0),isEvalSupported:false});const doc=await task.promise,my={file,data,tiles};files=[my];
       for(let n=1;n<=doc.numPages;n++)tiles.push({n,on:true});draw();
-      for(const t of tiles){if(files[0]!==my||t.n>100)break;const pg=await doc.getPage(t.n),vp=pg.getViewport({scale:140/pg.getViewport({scale:1}).width}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+      for(const t of tiles){if(files[0]!==my||t.n>THUMBS)break;const pg=await doc.getPage(t.n),vp=pg.getViewport({scale:140/pg.getViewport({scale:1}).width}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
         await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;t.img=c.toDataURL('image/jpeg',.6);const box=$(`[data-n="${t.n}"] .thumb`);if(box&&files[0]===my)box.innerHTML=`<img alt="" src="${t.img}">`}}
     catch{files=[];draw();msg('Cannot read this file. It may be password protected or damaged.')}
     finally{task?.destroy()}}
@@ -27,24 +28,27 @@ export function mount(main){
     const go=$('.go');if(go)go.disabled=files.length<cfg.min||files.some(f=>f.bad||!f.info);}
   // Every load or run is a numbered job; Cancel bumps the number so late results are ignored.
   let job=0,abort=null,running=Promise.resolve();
-  const MB=1048576,mem=navigator.deviceMemory,LIMIT=(!mem?150:mem<=4?100:300)*MB,MAX_FILES=50,TIMEOUT=180000;
+  // No size or count limit. Device memory only decides how much preview work is done.
+  const MB=1048576,LOW=(navigator.deviceMemory||4)<=4,BIG=(LOW?100:300)*MB,THUMBS=LOW?40:100;
+  // Engines that run correctly in engine-worker.js, and engines that already use WorkerPool.
+  const OWN=new Set(['repair','jpg-to-pdf','crop-image','resize-image','image-filters']),POOL=new Set(['compress','workflow','rotate','organize','crop','page-numbers','watermark','sign','edit','compare']);
+  let queue=Promise.resolve();
   const SIG={pdf:'%PDF-',docx:'PK',xlsx:'PK',pptx:'PK',jpg:'\xFF\xD8',jpeg:'\xFF\xD8',png:'\x89PNG',webp:'RIFF'};
   async function problem(f){if(!f.size)return `${f.name} is empty.`;const ext=f.name.split('.').pop().toLowerCase(),sig=SIG[ext];if(!sig)return '';
     const head=String.fromCharCode(...new Uint8Array(await f.slice(0,1024).arrayBuffer()));
     return (ext==='pdf'?head.includes(sig):head.startsWith(sig))?'':`${f.name} is damaged or is not a real .${ext} file.`;}
-  const cancel=()=>{job++;abort?.();abort=null;worker?.terminate();worker=null};
-  // Rejects on Cancel or timeout, so the screen never stays stuck on the progress bar.
-  const guard=work=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('This is taking too long. Try a smaller file.')),TIMEOUT);abort=()=>{clearTimeout(t);rej(Error('cancelled'))};work.then(res,rej).finally(()=>clearTimeout(t))});
+  const cancel=()=>{job++;abort?.();abort=null;worker?.terminate();worker=null;window.WorkerPool?.terminateAll?.()};
+  const guard=work=>new Promise((res,rej)=>{abort=()=>rej(Error('cancelled'));work.then(res,rej)});
   const stop=document.createElement('button');stop.className='link';stop.dataset.a='cancel';stop.textContent='Cancel';$('[data-step=busy]')?.append(stop);
   const bar=(pct,label)=>{step('busy');$('progress').value=pct;$('.label').textContent=label+' '+Math.round(pct)+'%'};
-  const read=(file,on)=>new Promise((res,rej)=>{const r=new FileReader();r.onprogress=e=>on(e.loaded);r.onload=()=>res(r.result);r.onerror=rej;r.readAsArrayBuffer(file)});
+  const read=async(file,on)=>{const r=file.stream().getReader();let n=0;for(;;){const {done,value}=await r.read();if(done)return;n+=value.length;on(n)}};
   async function add(list){let ok=[...list].filter(ok_);const notes=ok.length<list.length?[`Only ${exts.join(', ')} files can be added.`]:[];
-    const my=++job,good=[];let size=cfg.pages||!input.multiple?0:files.reduce((s,f)=>s+(f.file?.size||0),0),count=cfg.pages||!input.multiple?0:files.length;
-    for(const f of ok){const bad=await problem(f);if(bad)notes.push(bad);else if(size+f.size>LIMIT)notes.push(`${f.name} is too big. This device can handle up to ${LIMIT/MB} MB in total.`);
-      else if(count>=MAX_FILES)notes.push(`You can add up to ${MAX_FILES} files.`);else{good.push(f);size+=f.size;count++}}
+    const my=++job,good=[];
+    for(const f of ok){const bad=await problem(f);bad?notes.push(bad):good.push(f)}
+    if(good.reduce((t,f)=>t+f.size,0)>BIG)notes.push('Large files: this can be slow, and your device may run out of memory.');
     if(my!==job)return;ok=good;const note=[...new Set(notes)].join(' ');msg(note);if(!ok.length)return;if(cfg.pages||!input.multiple){ok.length=1;files=[]}
     if(!cfg.base)engine();if(ok.some(f=>/\.pdf$/i.test(f.name)))lib();const total=ok.reduce((s,f)=>s+f.size,0)||1;let done=0;
-    try{for(const file of ok){const data=await read(file,n=>my===job&&bar((done+n)/total*100,'Loading files'));if(my!==job)return;done+=file.size;bar(done/total*100,'Loading files');if(cfg.pages)return pages(file,data);const item={file,data};files.push(item);thumb(item)}}
+    try{for(const file of ok){await read(file,n=>my===job&&bar((done+n)/total*100,'Loading files'));if(my!==job)return;done+=file.size;bar(done/total*100,'Loading files');if(cfg.pages)return pages(file,await file.arrayBuffer());const item={file};files.push(item);thumb(item)}}
     catch{msg('A file could not be read.')}if(my===job)draw();}
   function reset(){cancel();if(url)URL.revokeObjectURL(url);url=null;files=[];$('input').value='';msg('');draw();}
   const script=src=>new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{s.remove();rej(Error('A tool file could not load.'))};document.head.append(s)});
@@ -54,23 +58,22 @@ export function mount(main){
   async function runEngine(){const my=++job;msg('');step('busy');$('progress').removeAttribute('value');$('.label').textContent='Processing…';
     try{const opts={};main.querySelectorAll('[name]').forEach(e=>{if(e.value!=='')opts[e.name]=e.value});
       const input_=files.map(f=>f.file);
-      // A main-thread engine cannot be killed, so a new run waits for a cancelled one to finish.
-      const work=running.catch(()=>{}).then(async()=>{if(my!==job)throw Error('cancelled');await load();return window.BrowserTools.process(main.dataset.tool,input_,opts)});running=work;
-      const r=await guard(work);if(my!==job)return;if(!r?.blob?.size)throw Error();
+      const id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker('/shell/engine-worker.js');worker.onmessage=({data})=>data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):load().then(()=>window.BrowserTools.process(id,input_,opts));
+      const r=await guard(work);if(my!==job)return;worker?.terminate();worker=null;if(!r?.blob?.size)throw Error();
       url=URL.createObjectURL(r.blob);const a=$('.dl');a.href=url;a.download=r.filename;const kb=r.blob.size/1024;$('.info').textContent=`${r.filename} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;files=[];step('done')}
     catch(e){if(my!==job)return;draw();msg(/password|encrypt/i.test(e?.message)?'This file is password protected. Unlock it first.':'Could not finish: '+(e?.message||'check the file and options.'))}}
   async function run(){const my=++job;msg('');const sel=files[0].tiles?.filter(t=>t.on).map(t=>t.n-1),each=!!$('[value=each]')?.checked;bar(0,cfg.busy);
-    try{const buffers=files.map(f=>f.data.slice(0)),name=each?'pages.zip':cfg.out;
-      const out=await guard(new Promise((res,rej)=>{const w=engine();w.onmessage=e=>e.data.pct!==undefined?bar(e.data.pct,cfg.busy):e.data.error?rej(Error(e.data.error)):res(e.data.out);w.onerror=()=>rej(Error('engine'));w.postMessage(sel?{data:buffers[0],sel,each}:buffers,buffers)}));if(my!==job)return;
+    try{const inputs=files.map(f=>f.file),name=each?'pages.zip':cfg.out;
+      const out=await guard(new Promise((res,rej)=>{const w=engine();w.onmessage=e=>e.data.pct!==undefined?bar(e.data.pct,cfg.busy):e.data.error?rej(Error(e.data.error)):res(e.data.out);w.onerror=()=>rej(Error('engine'));w.postMessage(sel?{data:inputs[0],sel,each}:inputs)}));if(my!==job)return;
       url=URL.createObjectURL(new Blob([out],{type:each?'application/zip':'application/pdf'}));const a=$('.dl');a.href=url;a.download=name;const n=files.length,kb=out.byteLength/1024;
       $('.info').textContent=`${name} · ${sel?sel.length+' pages':n+' files joined'} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;files=[];step('done');msg('');}
-    catch(e){if(my!==job)return;draw();msg(/too long/.test(e.message)?e.message:'Could not finish. A file may be password protected or damaged.')}
+    catch(e){if(my!==job)return;draw();msg(/memory|allocation/i.test(e.message)?'Your device ran out of memory. Try fewer or smaller files.':'Could not finish. A file may be password protected or damaged.')}
     finally{if(my===job){worker?.terminate();worker=null}}}
   main.addEventListener('change',e=>{if(e.target.type!=='file')return;add(e.target.files);e.target.value=''});
   main.addEventListener('dragover',e=>e.preventDefault());
   main.addEventListener('drop',e=>{e.preventDefault();add(e.dataTransfer.files)});
   main.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,a=b.dataset.a;
-    if(a==='pick')$('input').click();else if(a==='go')(cfg.base?runEngine:run)();else if(a==='reset')reset();else if(a==='cancel'){cancel();draw();msg('Cancelled.')}
+    if(a==='pick')$('input').click();else if(a==='go')(cfg.base?runEngine:run)();else if(a==='reset')reset();else if(a==='cancel'){const id=main.dataset.tool;if(cfg.base&&!OWN.has(id)&&!POOL.has(id)&&$('progress').position<0)return location.reload();cancel();draw();msg('Cancelled.')}
     else{if(a==='toggle'){files[0].tiles[i].on^=true}else if(a==='all'||a==='none')files[0].tiles.forEach(t=>t.on=a==='all');else if(a==='az')files.sort((x,y)=>x.file.name.localeCompare(y.file.name,undefined,{numeric:true}));else if(a==='del')files.splice(i,1);else if(a){const j=a==='up'?i-1:i+1;[files[i],files[j]]=[files[j],files[i]]}draw()}});
   return reset;
 }
