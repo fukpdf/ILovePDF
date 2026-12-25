@@ -2,7 +2,7 @@
 const TOOLS={merge:{min:2,go:'Merge PDF',out:'merged.pdf',busy:'Merging'},split:{min:1,pages:true,out:'pages.pdf',busy:'Splitting'}};
 const CDN='https://cdn.jsdelivr.net/npm/';
 export function mount(main){
-  const cfg=TOOLS[main.dataset.tool]||{min:1,base:true},input=main.querySelector('input[type=file]'),exts=input.accept.split(',').filter(x=>x[0]==='.'),ok_=f=>exts.some(x=>f.name.toLowerCase().endsWith(x)),$=s=>main.querySelector(s);let files=[],worker,url,pdfjs;
+  const cfg=TOOLS[main.dataset.tool]||{min:main.dataset.tool==='compare'?2:1,base:true},input=main.querySelector('input[type=file]'),exts=input.accept.split(',').filter(x=>x[0]==='.'),ok_=f=>exts.some(x=>f.name.toLowerCase().endsWith(x)),$=s=>main.querySelector(s);let files=[],worker,url,pdfjs;
   const msg=t=>$('.msg').textContent=t;
   const engine=()=>worker||(worker=new Worker(`/shell/${main.dataset.tool}-worker.js`));
   const lib=()=>pdfjs||(pdfjs=import(CDN+'pdfjs-dist@4.10.38/build/pdf.min.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc=CDN+'pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';return m}));
@@ -32,6 +32,15 @@ export function mount(main){
     try{for(const file of ok){const data=await read(file,n=>bar((done+n)/total*100,'Loading files'));done+=file.size;bar(done/total*100,'Loading files');if(cfg.pages)return pages(file,data);const item={file,data};files.push(item);thumb(item)}}
     catch{msg('A file could not be read.')}draw();}
   function reset(){worker?.terminate();worker=null;if(url)URL.revokeObjectURL(url);url=null;files=[];$('input').value='';msg('');draw();}
+  const script=src=>new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{s.remove();rej(Error('A tool file could not load.'))};document.head.append(s)});
+  // The worker pool refuses to run without runtime-security.js, so it loads first.
+  const load=async()=>{await script('/js/runtime-security.js');await script('/js/browser-tools.js')};
+  // Tools that reuse the existing browser engine. Progress is indeterminate: the engine reports none.
+  async function runEngine(){msg('');step('busy');$('progress').removeAttribute('value');$('.label').textContent='Processing…';
+    try{await load();const opts={};main.querySelectorAll('[name]').forEach(e=>{if(e.value!=='')opts[e.name]=e.value});
+      const r=await window.BrowserTools.process(main.dataset.tool,files.map(f=>f.file),opts);if(!r?.blob?.size)throw Error();
+      url=URL.createObjectURL(r.blob);const a=$('.dl');a.href=url;a.download=r.filename;const kb=r.blob.size/1024;$('.info').textContent=`${r.filename} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;files=[];step('done')}
+    catch(e){draw();msg('Could not finish: '+(e?.message||'check the file and options.'))}}
   async function run(){msg('');const sel=files[0].tiles?.filter(t=>t.on).map(t=>t.n-1),each=!!$('[value=each]')?.checked;bar(0,cfg.busy);
     try{const buffers=files.map(f=>f.data.slice(0)),name=each?'pages.zip':cfg.out;
       const out=await new Promise((res,rej)=>{const w=engine();w.onmessage=e=>e.data.pct!==undefined?bar(e.data.pct,cfg.busy):e.data.error?rej(Error(e.data.error)):res(e.data.out);w.onerror=()=>rej(Error('engine'));w.postMessage(sel?{data:buffers[0],sel,each}:buffers,buffers)});
@@ -43,7 +52,7 @@ export function mount(main){
   main.addEventListener('dragover',e=>e.preventDefault());
   main.addEventListener('drop',e=>{e.preventDefault();add(e.dataTransfer.files)});
   main.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,a=b.dataset.a;
-    if(a==='pick')$('input').click();else if(a==='go')run();else if(a==='reset')reset();
+    if(a==='pick')$('input').click();else if(a==='go')(cfg.base?runEngine:run)();else if(a==='reset')reset();
     else{if(a==='toggle'){files[0].tiles[i].on^=true}else if(a==='all'||a==='none')files[0].tiles.forEach(t=>t.on=a==='all');else if(a==='az')files.sort((x,y)=>x.file.name.localeCompare(y.file.name,undefined,{numeric:true}));else if(a==='del')files.splice(i,1);else if(a){const j=a==='up'?i-1:i+1;[files[i],files[j]]=[files[j],files[i]]}draw()}});
   return reset;
 }

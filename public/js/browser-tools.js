@@ -962,7 +962,7 @@
     const XLSX = await loadXlsx();
     const file = files && files[0];
     if (!file) throw new Error('No Word document was provided.');
-    if (!/\\.docx$/i.test(file.name || '')) {
+    if (!/\.docx$/i.test(file.name || '')) {
       throw new Error('Only .docx Word documents are supported for browser conversion.');
     }
     const ab = await file.arrayBuffer();
@@ -983,7 +983,7 @@
     tables.forEach(function (table, index) {
       const rows = Array.from(table.rows).map(function (row) {
         return Array.from(row.cells).map(function (cell) {
-          return String(cell.textContent || '').replace(/\\s+/g, ' ').trim();
+          return String(cell.textContent || '').replace(/\s+/g, ' ').trim();
         });
       }).filter(function (row) {
         return row.some(function (cell) { return cell.length > 0; });
@@ -996,7 +996,7 @@
 
     if (!sheetCount) {
       const rows = Array.from(doc.body.querySelectorAll('p, li')).map(function (node) {
-        return [String(node.textContent || '').replace(/\\s+/g, ' ').trim()];
+        return [String(node.textContent || '').replace(/\s+/g, ' ').trim()];
       }).filter(function (row) { return row[0]; });
       if (!rows.length) throw new Error('No tables or readable text were found in this Word document.');
       XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), 'Content');
@@ -4117,7 +4117,7 @@
       });
     }
 
-    const blob = await pptx.write({ outputType: 'blob' });
+    const blob = new Blob([await pptx.write({ outputType: 'blob' })], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
     if (!blob || blob.size < 500) throw new Error('Presentation generation failed — output appears empty.');
     return { blob, ext: '.pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
   }
@@ -4722,9 +4722,9 @@
       try {
         const text = await blob.text();
         const stripped = text.replace(/={3,}/g, '').replace(/-{3,}/g, '')
-          .replace(/ILovePDF[^\\n]*/gi, '').replace(/Page\\s*\\d+/gi, '')
-          .replace(/Source\\s*:/gi, '').replace(/File\\s*[AB]\\s*:/gi, '')
-          .trim().replace(/\\s+/g, '');
+          .replace(/ILovePDF[^\n]*/gi, '').replace(/Page\s*\d+/gi, '')
+          .replace(/Source\s*:/gi, '').replace(/File\s*[AB]\s*:/gi, '')
+          .trim().replace(/\s+/g, '');
         if (stripped.length < 3) return { ok: false, code: 'OUTPUT_VALIDATION_FAILED', msg: 'No readable content was found. For scanned documents, try the OCR tool.' };
       } catch (_) {}
     }
