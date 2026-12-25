@@ -1,4 +1,4 @@
-"""Browser tests for the new tool screen. Needs: playwright, reportlab, pypdf, python-docx, openpyxl, python-pptx, pillow."""
+"""Browser tests for the new tool screen. Needs: playwright, reportlab, pypdf, cryptography, python-docx, openpyxl, python-pptx, pillow."""
 import io, os, re, sys, mimetypes, zipfile
 from playwright.sync_api import sync_playwright
 from reportlab.pdfgen import canvas
@@ -62,7 +62,17 @@ with sync_playwright() as p:
     test('merge', 'merge', [pdf('A', 2), pdf('B', 1)], merge)
     test('split', 'split', [pdf('P', 3)], split)
     test('split zip', 'split', [pdf('P', 3)], split_zip)
-    for tool in ENGINE:
+    def protect(pg):
+        pg.wait_for_selector('.go:not([disabled])'); pg.fill('[name=password]', 'secret9'); r = PdfReader(io.BytesIO(result(pg)[1]))
+        assert r.is_encrypted and r.decrypt('secret9') and 'A1' in r.pages[0].extract_text()
+    test('protect encrypts', 'protect', [pdf('A', 1)], protect)
+    o = io.BytesIO(); c = canvas.Canvas(o, encrypt='secret9'); c.drawString(100, 600, 'L1'); c.showPage(); c.save(); locked = upload('l.pdf', o.getvalue())
+    def unlock(pg):
+        pg.wait_for_selector('.go:not([disabled])'); pg.fill('[name=password]', 'wrong'); pg.click('.go')
+        pg.wait_for_function("document.querySelector('.msg').textContent.includes('not correct')")
+        pg.fill('[name=password]', 'secret9'); r = PdfReader(io.BytesIO(result(pg)[1])); assert not r.is_encrypted and r.pages[0].extract_text().strip() == 'L1'
+    test('unlock decrypts, rejects wrong password', 'unlock', [locked], unlock)
+    for tool in [t for t in ENGINE if t not in ('protect', 'unlock')]:
         accept = re.search(r'accept="([^"]+)"', open(f'{ROOT}/{tool}-v2.html').read())[1].split(',')
         ext = next((e for e in accept if e in INPUT), accept[0])
         files = [pdf('Z', 3, tool.startswith('pdf-to'))] if ext == '.pdf' else [INPUT[ext]]

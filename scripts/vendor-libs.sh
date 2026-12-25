@@ -13,4 +13,5 @@ put html2pdf.js@0.10.3 dist/html2pdf.bundle.min.js
 put xlsx@0.18.5 dist/xlsx.full.min.js
 put pptxgenjs@3.12.0 dist/pptxgen.bundle.js
 put dompurify@3.2.6 dist/purify.min.js
+put @neslinesli93/qpdf-wasm@0.3.0 dist/qpdf.js dist/qpdf.wasm
 rm -rf "$tmp"
