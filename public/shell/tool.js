@@ -1,6 +1,6 @@
 // One upload -> preview -> download screen. A tool differs only by its entry here.
 const TOOLS={merge:{min:2,go:'Merge PDF',out:'merged.pdf',busy:'Merging'},split:{min:1,pages:true,out:'pages.pdf',busy:'Splitting'}};
-const CDN='https://cdn.jsdelivr.net/npm/';
+const CDN='/vendor/';
 export function mount(main){
   const cfg=TOOLS[main.dataset.tool]||{min:main.dataset.tool==='compare'?2:1,base:true},input=main.querySelector('input[type=file]'),exts=input.accept.split(',').filter(x=>x[0]==='.'),ok_=f=>exts.some(x=>f.name.toLowerCase().endsWith(x)),$=s=>main.querySelector(s);let files=[],worker,url,pdfjs;
   const msg=t=>$('.msg').textContent=t;

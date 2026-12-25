@@ -9,9 +9,9 @@
 
 // ── LAZY LIBRARY LOADING ───────────────────────────────────────────────────────
 var _jszip = false, _xlsx = false, _pptx = false;
-function ensureJszip() { if (!_jszip) { importScripts('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'); _jszip = true; } }
-function ensureXlsx()  { if (!_xlsx)  { importScripts('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'); _xlsx = true; } }
-function ensurePptx()  { if (!_pptx)  { importScripts('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); _pptx = true; } }
+function ensureJszip() { if (!_jszip) { importScripts('/vendor/jszip@3.10.1/dist/jszip.min.js'); _jszip = true; } }
+function ensureXlsx()  { if (!_xlsx)  { importScripts('/vendor/xlsx@0.18.5/dist/xlsx.full.min.js'); _xlsx = true; } }
+function ensurePptx()  { if (!_pptx)  { importScripts('/vendor/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); _pptx = true; } }
 
 // ── XML ESCAPE ─────────────────────────────────────────────────────────────────
 function esc(s) {

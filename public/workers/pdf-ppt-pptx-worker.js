@@ -14,7 +14,7 @@ var _pptxLoaded = false;
 
 function _ensurePptx() {
   if (!_pptxLoaded) {
-    importScripts('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js');
+    importScripts('/vendor/pptxgenjs@3.12.0/dist/pptxgen.bundle.js');
     _pptxLoaded = true;
   }
 }

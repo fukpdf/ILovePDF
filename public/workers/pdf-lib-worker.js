@@ -8,7 +8,7 @@
 // Supported ops: merge, split, rotate, crop, protect, unlock, watermark,
 //                page-numbers, organize, sign, edit, redact
 
-importScripts('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js');
+importScripts('/vendor/pdf-lib@1.17.1/dist/pdf-lib.min.js');
 
 const { PDFDocument, StandardFonts, rgb, degrees } = self.PDFLib;
 

@@ -1,4 +1,4 @@
-const CDN='https://cdn.jsdelivr.net/npm/';
+const CDN='/vendor/';
 importScripts(CDN+'pdf-lib@1.17.1/dist/pdf-lib.min.js');
 onmessage=async({data:{data,sel,each}})=>{try{const src=await PDFLib.PDFDocument.load(data);
   const make=async ids=>{const d=await PDFLib.PDFDocument.create();(await d.copyPages(src,ids)).forEach(p=>d.addPage(p));return d.save()};

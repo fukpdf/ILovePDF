@@ -33,13 +33,13 @@
 //   OUT success: { buffer: ArrayBuffer, jobId }
 //   OUT error:   { __error: string, jobId }
 
-importScripts('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js');
+importScripts('/vendor/pdf-lib@1.17.1/dist/pdf-lib.min.js');
 importScripts('/workers/p4-heartbeat-mixin.js');
 
 const { PDFDocument } = self.PDFLib;
 
-var PDFJS_URL    = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
-var PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+var PDFJS_URL    = '/vendor/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+var PDFJS_WORKER = '/vendor/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
 var _pdfjsPromise = null;
 
 function loadPdfJs() {

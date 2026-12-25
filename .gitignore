@@ -61,3 +61,9 @@ data/
 *.db
 *.db-shm
 *.db-wal
+
+# vendored browser libraries must ship with the site
+!public/vendor/**/dist/
+!public/vendor/**/dist/**
+!public/vendor/**/build/
+!public/vendor/**/build/**

@@ -3,8 +3,8 @@
 // -> {op:'result',pageNum,width,height,mimeType,buffer:ArrayBuffer,jobId:string}
 // The worker owns PDF.js parsing and OffscreenCanvas rendering; Tesseract remains
 // outside this worker until its nested-worker/browser contract is independently verified.
-var PDFJS_URL='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
-var PDFJS_WORKER='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+var PDFJS_URL='/vendor/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+var PDFJS_WORKER='/vendor/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
 var _libPromise=null;
 async function loadPdfJs(){
   if(_libPromise)return _libPromise;

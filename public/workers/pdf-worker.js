@@ -3,7 +3,7 @@
 // Receives: { tool, buffers: ArrayBuffer[], options: {} }
 // Responds: { buffer: ArrayBuffer } | { __error: 'message' }
 
-importScripts('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js');
+importScripts('/vendor/pdf-lib@1.17.1/dist/pdf-lib.min.js');
 
 const { PDFDocument, StandardFonts, rgb, degrees } = self.PDFLib;
 

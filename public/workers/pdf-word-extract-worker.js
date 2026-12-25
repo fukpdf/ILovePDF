@@ -1,7 +1,7 @@
 // pdf-word-extract-worker.js — PDF.js text extraction worker for PDF→Word.
 // Protocol: {op:'extract-text',buffer:ArrayBuffer,jobId} -> {pages:[{pageNum,items}],jobId}
-var PDFJS_URL='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
-var PDFJS_WORKER='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+var PDFJS_URL='/vendor/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+var PDFJS_WORKER='/vendor/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
 function normSym(t){return (t||'').replace(/[☑✓✔☒✗✘]/g,'[x]').replace(/[☐□\u2610]/g,'[ ]').replace(/[\u2611\u2612]/g,'[x]');}
 function isSignLine(t){var s=(t||'').trim();return /^[_]{6,}$/.test(s)||/^[-]{8,}$/.test(s)||/^[=]{8,}$/.test(s)||/^\.{8,}$/.test(s)||/^_{3,}\s*(Date|Sign|Name|Title|Signature|Witness)[:\s]*_{0,}$/i.test(s);}
 function isFormLine(t){return /^[A-Za-z\u0600-\u06FF\s]{2,40}:\s*\S/.test(t)||/^[A-Za-z\u0600-\u06FF\s]{2,40}[.]{5,}\s*\S/.test(t);}

@@ -14,7 +14,7 @@ var _xlsxLoaded = false;
 
 function _ensureXlsx() {
   if (!_xlsxLoaded) {
-    importScripts('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+    importScripts('/vendor/xlsx@0.18.5/dist/xlsx.full.min.js');
     _xlsxLoaded = true;
   }
 }

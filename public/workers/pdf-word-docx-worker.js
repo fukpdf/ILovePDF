@@ -13,7 +13,7 @@
 var _jszipLoaded = false;
 function _ensureJsZip() {
   if (!_jszipLoaded) {
-    importScripts('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js');
+    importScripts('/vendor/jszip@3.10.1/dist/jszip.min.js');
     _jszipLoaded = true;
   }
 }

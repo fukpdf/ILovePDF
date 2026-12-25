@@ -5,15 +5,15 @@
 // Usage: window.BrowserTools.process(toolId, files, optionsObj)
 //        -> Promise<{ blob, filename }>
 (function () {
-  const PDFLIB_URL    = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
-  const PDFJS_URL     = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
-  const PDFJS_WORKER  = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
-  const JSZIP_URL     = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
-  const MAMMOTH_URL   = 'https://cdn.jsdelivr.net/npm/mammoth@1.9.0/mammoth.browser.min.js';
-  const HTML2PDF_URL  = 'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.3/dist/html2pdf.bundle.min.js';
-  const XLSX_URL      = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+  const PDFLIB_URL    = '/vendor/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+  const PDFJS_URL     = '/vendor/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+  const PDFJS_WORKER  = '/vendor/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+  const JSZIP_URL     = '/vendor/jszip@3.10.1/dist/jszip.min.js';
+  const MAMMOTH_URL   = '/vendor/mammoth@1.9.0/mammoth.browser.min.js';
+  const HTML2PDF_URL  = '/vendor/html2pdf.js@0.10.3/dist/html2pdf.bundle.min.js';
+  const XLSX_URL      = '/vendor/xlsx@0.18.5/dist/xlsx.full.min.js';
   const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
-  const PPTXGEN_URL   = 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js';
+  const PPTXGEN_URL   = '/vendor/pptxgenjs@3.12.0/dist/pptxgen.bundle.js';
 
   // ── IDB-backed CDN script loader ─────────────────────────────────────────
   // On first load: fetches from CDN, executes via script tag, then stores
@@ -88,7 +88,7 @@
   function loadHtml2Pdf() { return loadScriptCached(HTML2PDF_URL, 'html2pdf',  _html2pdfSlot); }
   // Uploaded HTML/DOCX content is untrusted: strip scripts and handlers before it touches the page.
   const _purifySlot = {};
-  function loadPurify() { return loadScriptCached('https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js', 'DOMPurify', _purifySlot); }
+  function loadPurify() { return loadScriptCached('/vendor/dompurify@3.2.6/dist/purify.min.js', 'DOMPurify', _purifySlot); }
   function loadXlsx()     { return loadScriptCached(XLSX_URL,     'XLSX',      _xlsxSlot); }
   function loadPptxGen()  { return loadScriptCached(PPTXGEN_URL,  'PptxGenJS', _pptxSlot); }
 

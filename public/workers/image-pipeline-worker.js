@@ -18,7 +18,7 @@
 // deps: pdf-lib@1.17.1 (CDN)
 
 'use strict';
-importScripts('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js');
+importScripts('/vendor/pdf-lib@1.17.1/dist/pdf-lib.min.js');
 
 var PDFDocument = self.PDFLib.PDFDocument;
 
