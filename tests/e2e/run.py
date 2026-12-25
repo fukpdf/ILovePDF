@@ -111,6 +111,19 @@ with sync_playwright() as p:
         assert len(r.pages) == 2 and all(not p.extract_text().strip() for p in r.pages) and b'SECRET' not in data
         im = r.pages[0].images[0].image.convert('L'); assert im.getpixel((im.width // 2, im.height // 5)) < 30 and im.getpixel((im.width // 2, im.height * 3 // 4)) > 220
     test('redact removes text', 'redact', [pdf('SECRET', 2)], redact)
+    def words(pg):
+        pg.fill('[name=number]', '1250'); pg.wait_for_function("document.querySelector('output').textContent.includes('thousand')")
+        pg.select_option('[name=mode]', 'check'); t = pg.inner_text('output'); print('  N2W', t); assert 'only' in t.lower() and 'dollar' in t.lower()
+        pg.fill('[name=number]', 'abc'); assert 'valid number' in pg.inner_text('output')
+    ctx.route('**/currencies/usd.json', lambda r: r.fulfill(json={'date': '2026-12-25', 'usd': {'pkr': 280, 'eur': 0.5}}, headers={'Access-Control-Allow-Origin': '*'}))
+    def money(pg):
+        pg.fill('[name=amount]', '10'); pg.wait_for_function("document.querySelector('output').textContent.includes('2,800')")
+        pg.click('[data-a=swap]'); assert '0.0357' in pg.inner_text('output')
+    for name, tool, fn in [('numbers to words', 'numbers-to-words', words), ('currency', 'currency-converter', money)]:
+        page = ctx.new_page(); errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
+        try: page.goto(f'http://site.test/{tool}-v2'); fn(page); assert not errors, errors; print('PASS', name)
+        except Exception as e: failed.append(name); print('FAIL', name, str(e)[:200])
+        page.close()
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):
