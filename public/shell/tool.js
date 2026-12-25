@@ -10,7 +10,7 @@ export function mount(main){
   const thumb=item=>queue=queue.then(()=>preview(item));
   async function preview(item){if(!files.includes(item))return;if(item.file.size>BIG){item.info=Math.round(item.file.size/MB)+' MB';return draw()}const n=item.file.name;if(!/\.pdf$/i.test(n)){if(/\.(jpe?g|png|webp)$/i.test(n))item.img=URL.createObjectURL(item.file);item.info=Math.max(1,Math.round(item.file.size/1024))+' KB';return draw()}try{const m=await lib(),task=m.getDocument({data:await item.file.arrayBuffer(),isEvalSupported:false}),doc=await task.promise,page=await doc.getPage(1),v=page.getViewport({scale:1}),vp=page.getViewport({scale:150/v.width}),c=document.createElement('canvas');
     c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;item.img=c.toDataURL('image/jpeg',.7);item.info=doc.numPages+(doc.numPages>1?' pages':' page');await task.destroy();}
-    catch{item.info='Cannot read this file';item.bad=true}draw();}
+    catch(e){const locked=main.dataset.tool==='unlock'&&e?.name==='PasswordException';item.info=locked?'Password protected':'Cannot read this file';item.bad=!locked}draw();}
   async function pages(file,data){let task;const tiles=[];
     try{task=(await lib()).getDocument({data:data.slice(0),isEvalSupported:false});const doc=await task.promise,my={file,data,tiles};files=[my];
       for(let n=1;n<=doc.numPages;n++)tiles.push({n,on:true});draw();
@@ -31,7 +31,7 @@ export function mount(main){
   // No size or count limit. Device memory only decides how much preview work is done.
   const MB=1048576,LOW=(navigator.deviceMemory||4)<=4,BIG=(LOW?100:300)*MB,THUMBS=LOW?40:100;
   // Engines that run correctly in engine-worker.js, and engines that already use WorkerPool.
-  const OWN=new Set(['repair','jpg-to-pdf','crop-image','resize-image','image-filters']),POOL=new Set(['compress','workflow','rotate','organize','crop','page-numbers','watermark','sign','edit','compare']);
+  const OWN=new Set(['protect','unlock','repair','jpg-to-pdf','crop-image','resize-image','image-filters']),POOL=new Set(['compress','workflow','rotate','organize','crop','page-numbers','watermark','sign','edit','compare']);
   let queue=Promise.resolve();
   const SIG={pdf:'%PDF-',docx:'PK',xlsx:'PK',pptx:'PK',jpg:'\xFF\xD8',jpeg:'\xFF\xD8',png:'\x89PNG',webp:'RIFF'};
   async function problem(f){if(!f.size)return `${f.name} is empty.`;const ext=f.name.split('.').pop().toLowerCase(),sig=SIG[ext];if(!sig)return '';
@@ -58,10 +58,10 @@ export function mount(main){
   async function runEngine(){const my=++job;msg('');step('busy');$('progress').removeAttribute('value');$('.label').textContent='Processing…';
     try{const opts={};main.querySelectorAll('[name]').forEach(e=>{if(e.value!=='')opts[e.name]=e.value});
       const input_=files.map(f=>f.file);
-      const id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker('/shell/engine-worker.js');worker.onmessage=({data})=>data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):load().then(()=>window.BrowserTools.process(id,input_,opts));
+      const id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker(/^(un)?(protect|lock)$/.test(id)?'/shell/qpdf-worker.js':'/shell/engine-worker.js');worker.onmessage=({data})=>data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):load().then(()=>window.BrowserTools.process(id,input_,opts));
       const r=await guard(work);if(my!==job)return;worker?.terminate();worker=null;if(!r?.blob?.size)throw Error();
       url=URL.createObjectURL(r.blob);const a=$('.dl');a.href=url;a.download=r.filename;const kb=r.blob.size/1024;$('.info').textContent=`${r.filename} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;files=[];step('done')}
-    catch(e){if(my!==job)return;draw();msg(/password|encrypt/i.test(e?.message)?'This file is password protected. Unlock it first.':'Could not finish: '+(e?.message||'check the file and options.'))}}
+    catch(e){if(my!==job)return;draw();msg(!/unlock|protect/.test(main.dataset.tool)&&/password|encrypt/i.test(e?.message)?'This file is password protected. Unlock it first.':'Could not finish: '+(e?.message||'check the file and options.'))}}
   async function run(){const my=++job;msg('');const sel=files[0].tiles?.filter(t=>t.on).map(t=>t.n-1),each=!!$('[value=each]')?.checked;bar(0,cfg.busy);
     try{const inputs=files.map(f=>f.file),name=each?'pages.zip':cfg.out;
       const out=await guard(new Promise((res,rej)=>{const w=engine();w.onmessage=e=>e.data.pct!==undefined?bar(e.data.pct,cfg.busy):e.data.error?rej(Error(e.data.error)):res(e.data.out);w.onerror=()=>rej(Error('engine'));w.postMessage(sel?{data:inputs[0],sel,each}:inputs)}));if(my!==job)return;
