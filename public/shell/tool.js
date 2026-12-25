@@ -25,7 +25,8 @@ export function mount(main){
   async function run(){msg('');bar(0,'Merging');
     try{const buffers=files.map(f=>f.data.slice(0));
       const out=await new Promise((res,rej)=>{const w=engine();w.onmessage=e=>e.data.pct!==undefined?bar(e.data.pct,'Merging'):e.data.error?rej(Error(e.data.error)):res(e.data.out);w.onerror=()=>rej(Error('engine'));w.postMessage(buffers,buffers)});
-      url=URL.createObjectURL(new Blob([out],{type:'application/pdf'}));const a=$('.dl');a.href=url;a.download=cfg.out;files=[];step('done');msg('');}
+      url=URL.createObjectURL(new Blob([out],{type:'application/pdf'}));const a=$('.dl');a.href=url;a.download=cfg.out;const n=files.length,kb=out.byteLength/1024;
+      $('.info').textContent=`${cfg.out} · ${n} files joined · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;files=[];step('done');msg('');}
     catch{draw();msg('Could not merge. A file may be password protected or damaged.')}
     finally{worker?.terminate();worker=null}}
   main.addEventListener('change',e=>{add(e.target.files);e.target.value=''});
