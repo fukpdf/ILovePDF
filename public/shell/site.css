@@ -57,3 +57,4 @@ html{scrollbar-gutter:stable;color-scheme:light}.top{background:#fff3c4;border-c
 @keyframes letter{from{opacity:0;transform:translateY(.45em)}}@keyframes pop{from{opacity:0;transform:scale(.6)}}@keyframes fill{from{transform:scaleX(0)}}
 @keyframes rise{from{opacity:0;transform:translateY(60px)}to{opacity:1;transform:none}}@keyframes giveup{to{visibility:hidden}}
 .custom{display:flex}.custom .opt{flex:1}.current{display:block!important;font-size:13px;margin:4px 8px}
+main:has(input[type=file]:not([multiple])) .files [data-a=up],main:has(input[type=file]:not([multiple])) .files [data-a=down]{display:none}
