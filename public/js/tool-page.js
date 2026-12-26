@@ -211,7 +211,7 @@ function setMetaForStep(step) {
     setMeta('description', `Review your file and run ${name}. Free online tool by ILovePDF — no signup required.`);
   } else if (step === 'download') {
     document.title = `Your file is ready — ${name} | ILovePDF`;
-    setMeta('description', `Your file is ready. Files are deleted automatically — free online ${name} by ILovePDF.`);
+    setMeta('description', `Your file is ready. Files are never uploaded — free online ${name} by ILovePDF.`);
   } else {
     document.title = `${name} Online Free — ILovePDF`;
     setMeta('description', `Free online ${name} tool. ${currentTool.description}. No signup required — fast, secure, and free on ILovePDF.`);

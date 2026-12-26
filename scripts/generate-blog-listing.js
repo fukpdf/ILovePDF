@@ -168,7 +168,7 @@ ${allCardsHtml}
           <span class="brand-mark"><i data-lucide="file-text"></i></span>
           <span class="brand-name">ILove<span>PDF</span></span>
         </a>
-        <p>Free PDF &amp; Image tools online. Files are deleted automatically after processing &mdash; your privacy comes first.</p>
+        <p>Free PDF &amp; Image tools online. Your files stay on your device &mdash; your privacy comes first.</p>
       </div>
       <div class="footer-col">
         <h4>Product</h4>
@@ -194,7 +194,7 @@ ${allCardsHtml}
     </div>
     <div class="footer-bottom">
       <span>&copy; 2026 ILovePDF &mdash; All rights reserved.</span>
-      <span>Files are deleted automatically within seconds.</span>
+      <span>Files are processed in your browser and are not uploaded to our servers.</span>
     </div>
   </footer>
 

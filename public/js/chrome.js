@@ -884,7 +884,7 @@ const SHARED_FOOTER_HTML = `
         <span class="brand-mark"><i data-lucide="file-text"></i></span>
         <span class="brand-name">ILove<span>PDF</span></span>
       </a>
-      <p data-i18n="hls.footer_desc">Free PDF &amp; Image tools online. Files are deleted automatically after processing — your privacy comes first.</p>
+      <p data-i18n="hls.footer_desc">Free PDF &amp; Image tools online. Your files stay on your device — your privacy comes first.</p>
     </div>
     <div class="footer-col">
       <h4 class="footer-section-title"><span class="footer-section-sticker footer-sticker-product"><i data-lucide="box"></i></span><span data-i18n="footer.product">Product</span></h4>
@@ -921,7 +921,7 @@ const SHARED_FOOTER_HTML = `
       </div>
     </div>
   </div>
-  <div class="footer-bottom"><span data-i18n="hls.footer_rights">© 2026 ILovePDF — All rights reserved.</span><span data-i18n="hls.footer_deleted">Files are deleted automatically within seconds.</span></div>
+  <div class="footer-bottom"><span data-i18n="hls.footer_rights">© 2026 ILovePDF — All rights reserved.</span><span data-i18n="hls.footer_deleted">Files are processed in your browser and are not uploaded to our servers.</span></div>
 </footer>`;
 
 function ensureSharedAccessibility() {
@@ -991,7 +991,7 @@ function ensureSharedShell() {
   }
 
   /* Replace every page footer with the canonical homepage footer. */
-  const currentFooters = [...document.querySelectorAll('footer.footer')];
+  const currentFooters = [...document.querySelectorAll('footer.footer, footer.site-footer')];
   const holder = document.createElement('div');
   holder.innerHTML = SHARED_FOOTER_HTML.trim();
   const canonicalFooter = holder.firstElementChild;

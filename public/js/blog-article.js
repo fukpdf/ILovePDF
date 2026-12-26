@@ -311,7 +311,7 @@
 
     const benefits = [
       { icon: 'zap',          title: 'Instant results',          desc: 'Files are processed instantly — no waiting.' },
-      { icon: 'shield-check', title: 'Private & secure',         desc: 'Your files are handled securely and deleted automatically after processing.' },
+      { icon: 'shield-check', title: 'Private & secure',         desc: 'Your files are processed in your browser.' },
       { icon: 'sparkles',     title: 'Free, no signup',          desc: 'No account required for files under 100 MB. Use as often as you need.' },
     ];
 

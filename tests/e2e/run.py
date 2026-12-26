@@ -33,7 +33,7 @@ outside = []
 URDU_FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 def serve(route):
     u = route.request.url
-    if not u.startswith(('http://site.test', 'blob:', 'data:')): outside.append(u); return route.abort()
+    if not u.startswith(('http://site.test', 'blob:', 'data:')): ('googlesyndication' in u) or outside.append(u); return route.abort()
     f = ROOT + u.split('site.test', 1)[1].split('?')[0]
     if not os.path.isfile(f): f += '.html'
     if not os.path.isfile(f): return route.fulfill(status=404, body='')
