@@ -2,14 +2,14 @@
 
 ## Where things stand
 - Repo `fukpdf/ILovePDF`. Work on branch `ui-home-v2`, then merge into `main` with `[skip ci]` (no force push).
-- Locked design is tagged `design-lock-v1`. Previous main: branch `backup/main-before-merge-20261225`.
+- Locked design is tagged `design-lock-v2`. Previous main: branch `backup/main-before-merge-20261225`.
 - NOT LIVE: the last deploys failed at "Deploy to Firebase Hosting". Error log not yet seen.
 
 ## Locked: do not change without the owner's permission
 - Homepage layout, 41 tool cards and their icons, category tabs, header, footer.
 - Opening animation (cloud, one file per letter, logo, shine) and the logo.
 - Colours: #F38020 accent, #D96B12 hover, #FAAD3F highlight, #0F172A footer, white surfaces.
-- Tool flow and the large centred upload button.
+- Tool flow, the large centred upload button, tool icons above names and the processing animation.
 - AdSense script stays. No login, no ads placeholders, no language selector.
 - Files are processed in the browser; no uploading user files.
 - Do not use Replit Agent. Do not deploy or force push without asking.

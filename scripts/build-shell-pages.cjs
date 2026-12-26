@@ -118,3 +118,19 @@ let home=fs.readFileSync('public/home-v2.html','utf8').replace('<meta name="robo
   .replace('</head>','<!-- deploy check marker: home-fast-boot --></head>');
 fs.writeFileSync('public/index.html',home.split('"/home-v2').join('"/'));fs.unlinkSync('public/home-v2.html');
 for(const f of fs.readdirSync('public').filter(f=>f.endsWith('.html'))){const p='public/'+f,s=fs.readFileSync(p,'utf8');if(s.includes('"/home-v2'))fs.writeFileSync(p,s.split('"/home-v2').join('"/'));}}
+
+// Every tool page reuses its card drawing (inline, no extra request) above the name and in the processing animation.
+{const idOf=name=>Object.keys(box.S).find(k=>k===name)?box.S[name].id:null;
+const svg=(body,view,cls)=>`<svg class="${cls}" viewBox="${view}" aria-hidden="true">${body}</svg>`;
+const anim=id=>{const to=id.match(/^(\w+)-to-(\w+)$/),pair=pairs[id]||(to&&ART[to[1]]&&ART[to[2]]?[to[1],to[2]]:null);
+  const base=/image|background/.test(id)?'jpg':'pdf',[from,into]=pair||[base,base],file=(k,c)=>svg(ART[k],'-2 0 48 53','af '+c);
+  const kind=id==='merge'?'many-one':id==='split'?'one-many':id==='compress'?'shrink':'one-one';
+  const src=kind==='many-one'?file(from,'s1')+file(from,'s2'):file(from,'s0'),out=kind==='one-many'?file(into,'o1')+file(into,'o2'):file(into,'o0');
+  return `<div class="anim ${kind}" aria-hidden="true">${src}<i></i><i></i><i></i>${out}</div>`;};
+for(const f of fs.readdirSync('public').filter(f=>f.endsWith('.html'))){const p='public/'+f;let s=fs.readFileSync(p,'utf8');
+  const id=(s.match(/<main data-shell data-tool="([\w-]+)"/)||[])[1];if(!id)continue;
+  const badgeIcon=`<div class="ticon">${icon(id)}</div>`;
+  s=s.replace('<div data-step="upload"><h1>',`<div data-step="upload">${badgeIcon}<h1>`).replace('class="wrap work calc"><h1>',`class="wrap work calc">${badgeIcon}<h1>`)
+   .replace('<aside><h1>',`<aside><div class="ticon small">${icon(id)}</div><h1>`).replace('<div data-step="busy" class="busy" hidden>',`<div data-step="busy" class="busy" hidden>${anim(id)}`)
+   .replace(/<div class="next">([\s\S]*?)<\/div>/,(m,links)=>`<div class="next">${links.replace(/<a href="\/([\w-]+)">/g,(a,k)=>{const t=idOf(k);return t?a+icon(t):a;})}</div>`);
+  fs.writeFileSync(p,s);}}

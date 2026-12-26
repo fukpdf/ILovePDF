@@ -78,7 +78,7 @@ async function pictures(page, OPS) {
   return found;
 }
 
-export async function convert(file, stopped) {
+export async function convert(file, stopped, progress = () => {}) {
   const [lib] = await Promise.all([import(PDFJS + 'pdf.min.mjs'), zipLib()]);
   lib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
   const doc = await lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
@@ -92,6 +92,7 @@ export async function convert(file, stopped) {
   try {
     for (let n = 1; n <= doc.numPages; n++) {
       if (stopped()) throw Error('cancelled');
+      progress((n - 1) / doc.numPages * 100);
       const page = await doc.getPage(n), lines = linesOf((await page.getTextContent()).items);
       if (n > 1) xml += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
       if (!lines.length) {
