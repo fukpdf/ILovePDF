@@ -66,3 +66,9 @@ for(const f of shellPages){const id=f.slice(0,-8),p='public/'+f;let s=relink(fs.
   s=s.replace('<meta name="robots" content="noindex">',`<meta name="description" content="${esc(t.description)} Free, and your files stay on your device."><link rel="canonical" href="${url}"><meta property="og:type" content="website"><meta property="og:title" content="${esc(t.name)} – ILovePDF"><meta property="og:description" content="${esc(t.description)}"><meta property="og:url" content="${url}"><script type="application/ld+json">${JSON.stringify({"@context":"https://schema.org","@type":"SoftwareApplication",name:t.name,url,description:t.description,applicationCategory:"UtilitiesApplication",operatingSystem:"Any",offers:{"@type":"Offer",price:"0",priceCurrency:"USD"}}).replace(/</g,"\\u003c")}</script>`);
   fs.writeFileSync(`public/${slugOf(id)}.html`,s);fs.unlinkSync(p);}
 console.log('live tool URLs',live.length);
+
+// Opening animation, homepage only: logo, name letter by letter, loading bar, then the site rises in.
+{const p='public/home-v2.html';let s=fs.readFileSync(p,'utf8');
+const gate=`<script>try{if(!sessionStorage.getItem('intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('intro')}catch(e){}</script>`;
+const splash=`<div id="splash" aria-hidden="true"><img src="/favicon.svg" alt="" width="72" height="72"><div class="word" translate="no">${[...'ILovePDF'].map((c,i)=>`<span style="--i:${i}"${i>0&&i<5?' class="love"':''}>${c}</span>`).join('')}</div><div class="track"><i></i></div></div>`;
+s=s.replace('</head>',gate+'<script src="/shell/intro.js" defer></script></head>').replace('<body>','<body>'+splash);fs.writeFileSync(p,s);}
