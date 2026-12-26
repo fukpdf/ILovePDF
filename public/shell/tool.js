@@ -25,7 +25,7 @@ export function mount(main){
       li.innerHTML=`<div class="thumb">${f.img?`<img alt="" src="${f.img}">`:''}</div><b></b><small>${f.info||'Reading…'}</small><div><button data-a="up" data-i="${i}" aria-label="Move earlier" ${i?'':'disabled'}>◀</button><button data-a="del" data-i="${i}" aria-label="Remove">✕</button><button data-a="down" data-i="${i}" aria-label="Move later" ${i<files.length-1?'':'disabled'}>▶</button></div>`;
       li.querySelector('b').textContent=f.file.name;li.querySelector('b').translate=false;li.draggable=true;li.ondragstart=e=>e.dataTransfer.setData('i',i);
       li.ondrop=e=>{const from=e.dataTransfer.getData('i');if(from==='')return;e.preventDefault();e.stopPropagation();files.splice(i,0,...files.splice(+from,1));draw()};return li}));
-    const go=$('.go');if(go)go.disabled=files.length<cfg.min||files.some(f=>f.bad||!f.info);}
+    sizeUi();const go=$('.go');if(go)go.disabled=files.length<cfg.min||files.some(f=>f.bad||!f.info);}
   // Every load or run is a numbered job; Cancel bumps the number so late results are ignored.
   let job=0,abort=null,running=Promise.resolve();
   // No size or count limit. Device memory only decides how much preview work is done.
@@ -55,12 +55,21 @@ export function mount(main){
   // The worker pool refuses to run without runtime-security.js, so it loads first.
   const load=async()=>{await script('/js/runtime-security.js');await script('/js/browser-tools.js')};
   // Tools that reuse the existing browser engine. Progress is indeterminate: the engine reports none.
-  async function runEngine(){const my=++job;msg('');step('busy');$('progress').removeAttribute('value');$('.label').textContent='Processing…';
+  const human=n=>n<MB?Math.ceil(n/1024)+' KB':n<1024*MB?(n/MB).toFixed(2)+' MB':(n/1024/MB).toFixed(2)+' GB';
+  const target=()=>Math.floor(Number($('.amount').value)*Number($('.unit').value));
+  // Returns why the custom size cannot be used, or '' when it can.
+  function sizeProblem(){if($('[name=level]')?.value!=='custom'||!files[0])return '';const t=target(),now=files[0].file.size;
+    if(!(t>0))return 'Enter the size you want.';return t>=now?`Your file is ${human(now)}. Enter a smaller size.`:''}
+  function sizeUi(){const box=$('.custom');if(!box)return;box.hidden=$('[name=level]').value!=='custom';$('.current').textContent=files[0]?`Current size: ${human(files[0].file.size)}`:'';
+    msg(box.hidden||$('.amount').value===''?'':sizeProblem())}
+  main.addEventListener('input',sizeUi);
+  async function runEngine(){const bad=sizeProblem();if(bad)return msg(bad);const asked=$('[name=level]')?.value==='custom'?target():0,my=++job;msg('');step('busy');$('progress').removeAttribute('value');$('.label').textContent='Processing…';
     try{const opts={};main.querySelectorAll('[name]').forEach(e=>{if(e.value!=='')opts[e.name]=e.value});
+      if(opts.level==='custom')opts.target=target();
       const input_=files.map(f=>f.file);
       const was=files[0].file.size,id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker(/^(un)?(protect|lock)$/.test(id)?'/shell/qpdf-worker.js':id==='compress'?'/shell/compress-worker.js':'/shell/engine-worker.js');worker.onmessage=({data})=>data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):load().then(()=>window.BrowserTools.process(id,input_,opts));
       const r=await guard(work);if(my!==job)return;worker?.terminate();worker=null;if(!r?.blob?.size)throw Error();
-      url=URL.createObjectURL(r.blob);const a=$('.dl');a.href=url;a.download=r.filename;const kb=r.blob.size/1024;$('.info').textContent=`${r.filename} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;if(id==='compress'){const size=n=>n<MB?Math.ceil(n/1024)+' KB':(n/MB).toFixed(2)+' MB',gain=Math.round((1-r.blob.size/was)*100);$('.info').textContent=gain>0?`${size(was)} → ${size(r.blob.size)} · ${gain}% smaller`:'This PDF is already well compressed, so it was left unchanged.'}files=[];step('done')}
+      url=URL.createObjectURL(r.blob);const a=$('.dl');a.href=url;a.download=r.filename;const kb=r.blob.size/1024;$('.info').textContent=`${r.filename} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;if(id==='compress'){const size=n=>n<MB?Math.ceil(n/1024)+' KB':(n/MB).toFixed(2)+' MB',gain=Math.round((1-r.blob.size/was)*100);$('.info').textContent=(gain>0?`${size(was)} → ${size(r.blob.size)} · ${gain}% smaller`:'This PDF is already well compressed, so it was left unchanged.')+(asked&&r.reached===false?` · ${human(asked)} is not possible without blurring; this is the smallest sharp result.`:'')}files=[];step('done')}
     catch(e){if(my!==job)return;draw();msg(!/unlock|protect/.test(main.dataset.tool)&&/password|encrypt/i.test(e?.message)?'This file is password protected. Unlock it first.':'Could not finish: '+(e?.message||'check the file and options.'))}}
   async function run(){const my=++job;msg('');const sel=files[0].tiles?.filter(t=>t.on).map(t=>t.n-1),each=!!$('[value=each]')?.checked;bar(0,cfg.busy);
     try{const inputs=files.map(f=>f.file),name=each?'pages.zip':cfg.out;

@@ -135,6 +135,13 @@ with sync_playwright() as p:
     shot = io.BytesIO(); Image.effect_noise((600, 800), 40).resize((2400, 3200)).convert('RGB').save(shot, 'JPEG', quality=96); shot.seek(0)
     o = io.BytesIO(); c = canvas.Canvas(o); c.drawImage(ImageReader(shot), 0, 0, 595, 842); c.drawString(50, 800, 'KEEP'); c.showPage(); c.save(); photo_size = len(o.getvalue())
     test('compress shrinks images, keeps text', 'compress', [upload('p.pdf', o.getvalue())], squeeze)
+    def custom(pg):
+        pg.wait_for_selector('.go:not([disabled])'); pg.select_option('[name=level]', 'custom')
+        pg.fill('.amount', '1'); pg.select_option('.unit', '1073741824'); pg.click('.go')
+        assert 'smaller size' in pg.inner_text('.msg') and pg.is_hidden('.dl'), 'oversize value was processed'
+        want = photo_size // 2; pg.select_option('.unit', '1024'); pg.fill('.amount', str(want // 1024)); data = result(pg)[1]
+        assert len(data) <= want and 'KEEP' in PdfReader(io.BytesIO(data)).pages[0].extract_text(), (len(data), want)
+    test('compress custom size, blocks bigger value', 'compress', [upload('p.pdf', o.getvalue())], custom)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):
