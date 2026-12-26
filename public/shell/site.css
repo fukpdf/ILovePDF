@@ -8,7 +8,7 @@ a{color:inherit;text-decoration:none}button,input,select,output{font-family:inhe
 .wrap{max-width:1180px;margin:auto;padding:0 16px}h1,h2{letter-spacing:-.025em;line-height:1.15}h1{font-size:clamp(28px,5vw,44px);text-align:center;padding-top:36px}.sub{text-align:center;color:var(--mute);max-width:600px;margin:10px auto 22px}
 /* header */
 .top{position:sticky;top:0;z-index:5;background:#ffffffd9;backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.top .wrap{display:flex;align-items:center;gap:14px;height:68px}.logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:19px;letter-spacing:-.02em}.logo img{width:30px;height:30px}
+.top .wrap{display:flex;align-items:center;gap:14px;height:68px}.logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:19px;letter-spacing:-.02em}.logo img{width:40px;height:40px}
 .pill{font:500 11px var(--mono);border:1px solid var(--accent-soft);border-radius:20px;padding:2px 8px;color:#8a4308}
 .top nav{display:flex;gap:4px;margin:auto}.top nav a{font-size:14px;font-weight:600;color:var(--mute);padding:8px 10px;border-radius:var(--r)}.top nav a:hover{color:var(--ink);background:var(--surface)}
 .actions{display:flex;gap:8px;margin-left:auto}
@@ -68,3 +68,5 @@ section .next{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1f
 .intro main,.intro footer{opacity:0}.intro.reveal main{animation:rise .7s cubic-bezier(.2,.8,.2,1) forwards}
 @keyframes letter{from{opacity:0;transform:translateY(.45em)}}@keyframes pop{from{opacity:0;transform:scale(.6)}}@keyframes fill{from{transform:scaleX(0)}}@keyframes rise{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}@keyframes giveup{to{visibility:hidden}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* warm hero wash and orange accents on the homepage */
+main:has(#q){background:linear-gradient(180deg,#fff1e2 0,#fff8ef 240px,#fff 460px);max-width:none}main:has(#q)>*{max-width:1148px;margin-inline:auto}main:has(#q)>h1,main:has(#q)>.sub{max-width:760px}.tool:hover{background:#fff7ee}
