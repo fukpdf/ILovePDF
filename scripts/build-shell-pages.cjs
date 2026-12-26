@@ -53,3 +53,16 @@ const calc=(id,title,sub,fields)=>fs.writeFileSync(`public/${id}-v2.html`,page(`
 calc('numbers-to-words','Numbers to Words','Type a number and read it in words, currency or cheque style.',`<label class="opt">Number<input name="number" inputmode="decimal" autocomplete="off"></label><label class="opt">Style<select name="mode">${opt([['words','Words'],['currency','Currency'],['check','Cheque']])}</select></label><label class="opt cur">Currency<select name="currency">${money}</select></label><label class="opt">Letter case<select name="case">${opt([['lowercase','lowercase'],['UPPERCASE','UPPERCASE'],['Title Case','Title Case'],['Sentence Case','Sentence case']])}</select></label>`);
 const list2=fx.map(([c,n])=>[c,`${c} — ${n}`]),sel=(n,d)=>`<label class="opt">${n==='from'?'From':'To'}<select name="${n}">${opt(list2).replace(`value="${d}"`,`value="${d}" selected`)}</select></label>`;
 calc('currency-converter','Currency Converter','Convert between currencies with published daily rates.',`<label class="opt">Amount<input name="amount" type="number" min="0" step="any" value="1"></label>${sel('from','USD')}<button class="link" data-a="swap">⇅ Swap</button>${sel('to','PKR')}`);
+
+// Publish finished tools at their public URLs (merge-v2.html -> merge-pdf.html).
+// Pages that already exist with their own content (numbers-to-words, currency-converter) are left alone for now.
+const slugOf=id=>Object.keys(box.S).find(k=>box.S[k].id===id);
+const live=['merge','split','redact',...ENGINE].filter(id=>{const k=slugOf(id);return k&&fs.existsSync(`public/${id}-v2.html`)&&!['numbers-to-words','currency-converter'].includes(k);});
+const relink=s=>live.reduce((t,id)=>t.split(`"/${id}-v2"`).join(`"/${slugOf(id)}"`),s);
+const shellPages=fs.readdirSync('public').filter(f=>f.endsWith('-v2.html'));
+for(const f of shellPages){const id=f.slice(0,-8),p='public/'+f;let s=relink(fs.readFileSync(p,'utf8'));
+  if(!live.includes(id)){fs.writeFileSync(p,s);continue;}
+  const t=list.find(t=>t.id===id),url='https://ilovepdf.cyou/'+slugOf(id);
+  s=s.replace('<meta name="robots" content="noindex">',`<meta name="description" content="${esc(t.description)} Free, and your files stay on your device."><link rel="canonical" href="${url}">`);
+  fs.writeFileSync(`public/${slugOf(id)}.html`,s);fs.unlinkSync(p);}
+console.log('live tool URLs',live.length);
