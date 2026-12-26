@@ -61,12 +61,21 @@ section .next{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1f
 .calc .card{max-width:440px;margin:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}output{display:block;font:700 20px var(--mono);min-height:34px;margin:12px 8px;overflow-wrap:anywhere}.note{color:var(--mute);font-size:13px}
 .sheet{padding:0 14px 12px}.sheet canvas{width:100%;max-width:720px;height:auto;border:1px solid var(--line);background:#fff;touch-action:none;cursor:crosshair}.at{align-self:center;font-size:13px}
 /* opening screen */
-#splash{display:none}.intro #splash{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;position:fixed;inset:0;z-index:20;background:#fff;animation:giveup 0s 5s forwards}
-.intro body{overflow:hidden}.intro .top .logo{opacity:0}#splash img{animation:pop .5s cubic-bezier(.2,1.4,.4,1) both}
-.word{font-weight:800;font-size:clamp(38px,11vw,64px);letter-spacing:-.03em;line-height:1.2;white-space:nowrap}.word span{display:inline-block;animation:letter .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(.25s + var(--i)*.1s)}
-.track{width:min(240px,60vw);height:3px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:var(--accent);transform-origin:left;animation:fill 1.5s .2s cubic-bezier(.5,0,.3,1) both}
+#splash{display:none}.intro #splash{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;position:fixed;inset:0;z-index:20;background:#fff;animation:giveup 0s 7s forwards}
+.intro body{overflow:hidden}.intro .top .logo{opacity:0}
+.word{font-weight:800;font-size:clamp(38px,11vw,64px);letter-spacing:-.03em;line-height:1.2;white-space:nowrap}.word span{display:inline-block;animation:letter .24s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(.6s + var(--i)*.28s)}
+.track{width:min(240px,60vw);height:3px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:var(--accent);transform-origin:left;animation:fill 2.3s .5s linear both}
 .intro main,.intro footer{opacity:0}.intro.reveal main{animation:rise .7s cubic-bezier(.2,.8,.2,1) forwards}
 @keyframes letter{from{opacity:0;transform:translateY(.45em)}}@keyframes pop{from{opacity:0;transform:scale(.6)}}@keyframes fill{from{transform:scaleX(0)}}@keyframes rise{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}@keyframes giveup{to{visibility:hidden}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* warm hero wash and orange accents on the homepage */
 main:has(#q){background:linear-gradient(180deg,#fff1e2 0,#fff8ef 240px,#fff 460px);max-width:none}main:has(#q)>*{max-width:1148px;margin-inline:auto}main:has(#q)>h1,main:has(#q)>.sub{max-width:760px}.tool:hover{background:#fff7ee}
+/* logo build-up: the cloud lands, one file drops in with each letter, then it becomes the logo and shines */
+.stage{position:relative;width:200px;height:170px}.stage>*{position:absolute}
+.cloud{width:180px;left:10px;top:48px;animation:land .55s cubic-bezier(.3,1.5,.5,1) both,gone .25s 2.55s forwards}
+.f{width:42px;left:79px;top:70px;opacity:0;filter:drop-shadow(0 3px 4px #0f172a33);animation:dropin .52s cubic-bezier(.3,.7,.4,1) calc(.6s + var(--i)*.28s) both}
+.final{width:192px;height:192px;left:4px;top:-11px;animation:become .45s 2.55s cubic-bezier(.2,1.5,.4,1) both}
+.shine{width:192px;height:192px;left:4px;top:-11px;-webkit-mask:url(/shell/logo.png) center/contain no-repeat;mask:url(/shell/logo.png) center/contain no-repeat;background:linear-gradient(115deg,#0000 40%,#fffd 50%,#0000 60%) 150% 0/300% 100% no-repeat;animation:shine .65s 2.95s ease-in-out both}
+@keyframes land{from{opacity:0;transform:translateY(-120px)}}@keyframes gone{to{opacity:0}}
+@keyframes dropin{0%{opacity:0;transform:translate(var(--x),-105px) rotate(-14deg)}25%{opacity:1}75%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(0,14px) scale(.45)}}
+@keyframes become{from{opacity:0;transform:scale(.55)}}@keyframes shine{from{background-position:150% 0}to{background-position:-50% 0}}
