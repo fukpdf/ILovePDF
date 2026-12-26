@@ -13,11 +13,11 @@
     if (b && word.animate) {
       word.style.transformOrigin = '0 0';
       word.animate([{ transform: 'none' }, { transform: `translate(${b.left - a.left}px,${b.top - a.top}px) scale(${b.width / a.width})` }], opts);
-      splash.querySelectorAll('img,.track').forEach(e => e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }));
+      splash.querySelectorAll('.stage,.track').forEach(e => e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }));
       splash.animate([{ backgroundColor: '#ffffff' }, { backgroundColor: 'rgba(255,255,255,0)' }], opts);
     }
     setTimeout(() => { splash.remove(); root.classList.remove('intro', 'reveal'); }, 720);
   };
-  setTimeout(finish, Math.max(0, 1800 - performance.now()));
+  setTimeout(finish, Math.max(0, 3750 - performance.now()));
   splash.addEventListener('click', finish);
 })();
