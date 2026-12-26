@@ -73,7 +73,7 @@ main:has(#q){background:linear-gradient(180deg,#fff1e2 0,#fff8ef 240px,#fff 460p
 /* logo build-up: the cloud lands, one file drops in with each letter, then it becomes the logo and shines */
 .stage{position:relative;width:200px;height:170px}.stage>*{position:absolute}
 .cloud{width:180px;left:10px;top:48px;animation:land .55s cubic-bezier(.3,1.5,.5,1) both,gone .25s 2.55s forwards}
-.f{width:42px;left:79px;top:70px;opacity:0;filter:drop-shadow(0 3px 4px #0f172a33);animation:dropin .52s cubic-bezier(.3,.7,.4,1) calc(.6s + var(--i)*.28s) both}
+.f{width:64px;left:68px;top:58px;opacity:0;filter:drop-shadow(0 3px 4px #0f172a33);animation:dropin .52s cubic-bezier(.3,.7,.4,1) calc(.6s + var(--i)*.28s) both}
 .final{width:192px;height:192px;left:4px;top:-11px;animation:become .45s 2.55s cubic-bezier(.2,1.5,.4,1) both}
 .shine{width:192px;height:192px;left:4px;top:-11px;-webkit-mask:url(/shell/logo.png) center/contain no-repeat;mask:url(/shell/logo.png) center/contain no-repeat;background:linear-gradient(115deg,#0000 40%,#fffd 50%,#0000 60%) 150% 0/300% 100% no-repeat;animation:shine .65s 2.95s ease-in-out both}
 @keyframes land{from{opacity:0;transform:translateY(-120px)}}@keyframes gone{to{opacity:0}}
