@@ -1,6 +1,9 @@
 // Real compression: re-encodes the images inside a PDF. Text and vectors are left untouched.
 importScripts('/vendor/pdf-lib@1.17.1/dist/pdf-lib.min.js');
-const LEVELS = { light: [0.82, 2600], recommended: [0.65, 1800], strong: [0.45, 1200] };
+// [MozJPEG quality, longest image side]. The side never drops below 1400 px (about 120 DPI on A4), so zooming stays readable.
+const LADDER = [[85, 3000], [78, 2600], [72, 2200], [62, 2000], [50, 1800], [40, 1600], [30, 1400]];
+const LEVELS = { light: LADDER[0], recommended: LADDER[2], strong: LADDER[6] };
+let mozjpeg;
 const { PDFDocument, PDFName, PDFRawStream, PDFArray, PDFDict, PDFNumber, decodePDFRawStream } = PDFLib;
 
 // Undo PNG row filters used by /Predictor 10-15.
@@ -49,11 +52,7 @@ async function bitmapOf(doc, stream) {
   return createImageBitmap(new ImageData(rgba, width, height));
 }
 
-onmessage = async ({ data: { files, opts } }) => {
-  try {
-    if (!self.OffscreenCanvas) throw new Error('This browser is too old to compress PDFs. Please update it.');
-    const [quality, maxSide] = LEVELS[opts.level] || LEVELS.recommended;
-    const original = new Uint8Array(await files[0].arrayBuffer());
+async function squeeze(original, [quality, maxSide]) {
     const doc = await PDFDocument.load(original, { updateMetadata: false });
     const objects = doc.context.enumerateIndirectObjects();
     const masks = new Set();
@@ -65,7 +64,8 @@ onmessage = async ({ data: { files, opts } }) => {
         const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
         const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
         canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
-        const small = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality })).arrayBuffer());
+        const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+        const small = new Uint8Array(await mozjpeg(pixels, { quality }));
         if (small.length > stream.contents.length * 0.9) continue;
         const dict = stream.dict.clone(doc.context);
         dict.delete(PDFName.of('DecodeParms'));
@@ -75,8 +75,28 @@ onmessage = async ({ data: { files, opts } }) => {
         doc.context.assign(ref, PDFRawStream.of(dict, small));
       } catch (e) { /* an image this browser cannot decode stays as it is */ }
     }
-    const saved = await doc.save({ useObjectStreams: true });
-    const best = saved.length < original.length ? saved : original;
-    postMessage({ blob: new Blob([best], { type: 'application/pdf' }), filename: 'compressed.pdf' });
+  return doc.save({ useObjectStreams: true });
+}
+
+onmessage = async ({ data: { files, opts } }) => {
+  try {
+    if (!self.OffscreenCanvas) throw new Error('This browser is too old to compress PDFs. Please update it.');
+    const original = new Uint8Array(await files[0].arrayBuffer());
+    mozjpeg = (await import('/vendor/@jsquash/jpeg@1.6.0/encode.js')).default;
+    let best, reached = true;
+    if (opts.level === 'custom') {
+      const target = Number(opts.target);
+      if (!(target > 0) || target >= original.length) throw new Error('Enter a size smaller than the current file.');
+      // Binary search for the gentlest setting that fits the requested size.
+      let low = 0, high = LADDER.length - 1, smallest;
+      while (low <= high) {
+        const mid = (low + high) >> 1, out = await squeeze(original, LADDER[mid]);
+        if (!smallest || out.length < smallest.length) smallest = out;
+        if (out.length <= target) { best = out; high = mid - 1; } else low = mid + 1;
+      }
+      if (!best) { best = smallest; reached = false; }
+    } else best = await squeeze(original, LEVELS[opts.level] || LEVELS.recommended);
+    if (best.length >= original.length) best = original;
+    postMessage({ blob: new Blob([best], { type: 'application/pdf' }), filename: 'compressed.pdf', reached });
   } catch (e) { postMessage({ error: String((e && e.message) || e) }); }
 };
