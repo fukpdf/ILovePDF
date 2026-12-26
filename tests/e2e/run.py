@@ -30,6 +30,10 @@ OPTIONS = {'rotate': {'degrees': '90'}, 'crop': {'cropLeft': '10'}, 'organize': 
            'sign': {'signatureText': 'X'}, 'crop-image': {'width': '50', 'height': '50'}, 'resize-image': {'width': '100', 'height': '80'},
            'image-filters': {'filter': 'grayscale'}, 'workflow': {'step1': 'rotate-90'}}
 outside = []
+CONFIG = open(os.path.join(ROOT, 'js', 'tools-config.js')).read()
+def slug(tool):
+    found = re.search(r"'([a-z0-9-]+)'\s*:\s*\{\s*id:\s*'%s'" % tool, CONFIG)
+    return found[1] if found and os.path.isfile(f'{ROOT}/{found[1]}.html') and tool not in ('numbers-to-words', 'currency-converter') else tool + '-v2'
 URDU_FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 def serve(route):
     u = route.request.url
@@ -50,7 +54,7 @@ with sync_playwright() as p:
     def test(name, tool, files, check):
         page = ctx.new_page(); errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
         try:
-            page.goto(f'http://site.test/{tool}-v2'); page.wait_for_timeout(300); page.set_input_files('input[type=file]', files)
+            page.goto(f'http://site.test/{slug(tool)}'); page.wait_for_timeout(300); page.set_input_files('input[type=file]', files)
             check(page); assert not errors, errors; print('PASS', name, flush=True)
         except Exception as e: failed.append(name); print('FAIL', name, str(e)[:200], flush=True)
         page.close()
@@ -74,7 +78,7 @@ with sync_playwright() as p:
         pg.fill('[name=password]', 'secret9'); r = PdfReader(io.BytesIO(result(pg)[1])); assert not r.is_encrypted and r.pages[0].extract_text().strip() == 'L1'
     test('unlock decrypts, rejects wrong password', 'unlock', [locked], unlock)
     for tool in [t for t in ENGINE if t not in ('protect', 'unlock', 'ocr')]:
-        accept = re.search(r'accept="([^"]+)"', open(f'{ROOT}/{tool}-v2.html').read())[1].split(',')
+        accept = re.search(r'accept="([^"]+)"', open(f'{ROOT}/{slug(tool)}.html').read())[1].split(',')
         ext = next((e for e in accept if e in INPUT), accept[0])
         files = [pdf('Z', 3, tool.startswith('pdf-to'))] if ext == '.pdf' else [INPUT[ext]]
         if tool == 'compare': files.append(pdf('Y', 2))
@@ -121,13 +125,13 @@ with sync_playwright() as p:
         pg.click('[data-a=swap]'); assert '0.0357' in pg.inner_text('output')
     for name, tool, fn in [('numbers to words', 'numbers-to-words', words), ('currency', 'currency-converter', money)]:
         page = ctx.new_page(); errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
-        try: page.goto(f'http://site.test/{tool}-v2'); fn(page); assert not errors, errors; print('PASS', name)
+        try: page.goto(f'http://site.test/{slug(tool)}'); fn(page); assert not errors, errors; print('PASS', name)
         except Exception as e: failed.append(name); print('FAIL', name, str(e)[:200])
         page.close()
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):
-        pg.goto('http://site.test/merge-v2'); pg.wait_for_timeout(300)
+        pg.goto('http://site.test/merge-pdf'); pg.wait_for_timeout(300)
         pg.evaluate("()=>{window.Worker=class{postMessage(){}terminate(){window.killed=1}}}")
         pg.set_input_files('input[type=file]', [pdf('A', 1), pdf('B', 1)]); pg.wait_for_selector('.go:not([disabled])'); pg.click('.go'); pg.click('[data-a=cancel]'); assert pg.evaluate('window.killed') == 1 and pg.is_visible('.go')
     test('cancel stops worker', 'merge', [pdf('A', 1), pdf('B', 1)], cancel_kills)
