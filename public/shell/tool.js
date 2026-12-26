@@ -40,6 +40,8 @@ export function mount(main){
   const cancel=()=>{job++;abort?.();abort=null;worker?.terminate();worker=null;window.WorkerPool?.terminateAll?.()};
   const guard=work=>new Promise((res,rej)=>{abort=()=>rej(Error('cancelled'));work.then(res,rej)});
   const stop=document.createElement('button');stop.className='link';stop.dataset.a='cancel';stop.textContent='Cancel';$('[data-step=busy]')?.append(stop);
+  // Keeps the animation on screen long enough to be seen on very small files.
+  const hold=began=>new Promise(res=>setTimeout(res,Math.max(0,900-(Date.now()-began))));
   const bar=(pct,label)=>{step('busy');$('progress').value=pct;$('.label').textContent=label+' '+Math.round(pct)+'%'};
   const read=async(file,on)=>{const r=file.stream().getReader();let n=0;for(;;){const {done,value}=await r.read();if(done)return;n+=value.length;on(n)}};
   async function add(list){let ok=[...list].filter(ok_);const notes=ok.length<list.length?[`Only ${exts.join(', ')} files can be added.`]:[];
@@ -63,18 +65,18 @@ export function mount(main){
   function sizeUi(){const box=$('.custom');if(!box)return;box.hidden=$('[name=level]').value!=='custom';$('.current').textContent=files[0]?`Current size: ${human(files[0].file.size)}`:'';
     msg(box.hidden||$('.amount').value===''?'':sizeProblem())}
   main.addEventListener('input',sizeUi);
-  async function runEngine(){const bad=sizeProblem();if(bad)return msg(bad);const asked=$('[name=level]')?.value==='custom'?target():0,my=++job;msg('');step('busy');$('progress').removeAttribute('value');$('.label').textContent='Processing…';
+  async function runEngine(){const bad=sizeProblem();if(bad)return msg(bad);const asked=$('[name=level]')?.value==='custom'?target():0,my=++job;msg('');step('busy');$('progress').removeAttribute('value');$('.label').textContent='Processing…';const began=Date.now(),clock=setInterval(()=>{if(my!==job||$('[data-step=busy]').hidden)return clearInterval(clock);if(!$('progress').hasAttribute('value'))$('.label').textContent=`Processing… ${Math.round((Date.now()-began)/1000)}s`},1000);
     try{const opts={};main.querySelectorAll('[name]').forEach(e=>{if(e.value!=='')opts[e.name]=e.value});
       if(opts.level==='custom')opts.target=target();
       const input_=files.map(f=>f.file);
-      const was=files[0].file.size,id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker(/^(un)?(protect|lock)$/.test(id)?'/shell/qpdf-worker.js':id==='compress'?'/shell/compress-worker.js':'/shell/engine-worker.js');worker.onmessage=({data})=>data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):id==='pdf-to-word'?import('/shell/pdf2word.js').then(m=>m.convert(input_[0],()=>my!==job)):load().then(()=>window.BrowserTools.process(id,input_,opts));
-      const r=await guard(work);if(my!==job)return;worker?.terminate();worker=null;if(!r?.blob?.size)throw Error();
+      const was=files[0].file.size,id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker(/^(un)?(protect|lock)$/.test(id)?'/shell/qpdf-worker.js':id==='compress'?'/shell/compress-worker.js':'/shell/engine-worker.js');worker.onmessage=({data})=>data.pct!==undefined?my===job&&bar(data.pct,'Compressing'):data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):id==='pdf-to-word'?import('/shell/pdf2word.js').then(m=>m.convert(input_[0],()=>my!==job,pct=>my===job&&bar(pct,'Converting'))):load().then(()=>window.BrowserTools.process(id,input_,opts));
+      const r=await guard(work);await hold(began);if(my!==job)return;worker?.terminate();worker=null;if(!r?.blob?.size)throw Error();
       url=URL.createObjectURL(r.blob);const a=$('.dl');a.href=url;a.download=r.filename;const kb=r.blob.size/1024;$('.info').textContent=`${r.filename} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;if(id==='compress'){const size=n=>n<MB?Math.ceil(n/1024)+' KB':(n/MB).toFixed(2)+' MB',gain=Math.round((1-r.blob.size/was)*100);$('.info').textContent=(gain>0?`${size(was)} → ${size(r.blob.size)} · ${gain}% smaller`:'This PDF is already well compressed, so it was left unchanged.')+(asked&&r.reached===false?` · ${human(asked)} is not possible without blurring; this is the smallest sharp result.`:'')}if(r.scanned)$('.info').textContent+=` · ${r.scanned} scanned page(s) kept as pictures. Use OCR PDF to get their text.`;files=[];step('done')}
     catch(e){if(my!==job)return;draw();msg(!/unlock|protect/.test(main.dataset.tool)&&/password|encrypt/i.test(e?.message)?'This file is password protected. Unlock it first.':'Could not finish: '+(e?.message||'check the file and options.'))}}
-  async function run(){const my=++job;msg('');const sel=files[0].tiles?.filter(t=>t.on).map(t=>t.n-1),each=!!$('[value=each]')?.checked;bar(0,cfg.busy);
+  async function run(){const my=++job;msg('');const sel=files[0].tiles?.filter(t=>t.on).map(t=>t.n-1),each=!!$('[value=each]')?.checked;bar(0,cfg.busy);const began=Date.now();
     try{const inputs=files.map(f=>f.file),name=each?'pages.zip':cfg.out;
       const out=await guard(new Promise((res,rej)=>{const w=engine();w.onmessage=e=>e.data.pct!==undefined?bar(e.data.pct,cfg.busy):e.data.error?rej(Error(e.data.error)):res(e.data.out);w.onerror=()=>rej(Error('engine'));w.postMessage(sel?{data:inputs[0],sel,each}:inputs)}));if(my!==job)return;
-      url=URL.createObjectURL(new Blob([out],{type:each?'application/zip':'application/pdf'}));const a=$('.dl');a.href=url;a.download=name;const n=files.length,kb=out.byteLength/1024;
+      bar(100,cfg.busy);await hold(began);if(my!==job)return;url=URL.createObjectURL(new Blob([out],{type:each?'application/zip':'application/pdf'}));const a=$('.dl');a.href=url;a.download=name;const n=files.length,kb=out.byteLength/1024;
       $('.info').textContent=`${name} · ${sel?sel.length+' pages':n+' files joined'} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;files=[];step('done');msg('');}
     catch(e){if(my!==job)return;draw();msg(/memory|allocation/i.test(e.message)?'Your device ran out of memory. Try fewer or smaller files.':'Could not finish. A file may be password protected or damaged.')}
     finally{if(my===job){worker?.terminate();worker=null}}}

@@ -52,12 +52,14 @@ async function bitmapOf(doc, stream) {
   return createImageBitmap(new ImageData(rgba, width, height));
 }
 
-async function squeeze(original, [quality, maxSide]) {
+async function squeeze(original, [quality, maxSide], progress) {
     const doc = await PDFDocument.load(original, { updateMetadata: false });
     const objects = doc.context.enumerateIndirectObjects();
     const masks = new Set();
     for (const [, o] of objects) if (o instanceof PDFRawStream) { const m = o.dict.get(PDFName.of('SMask')); if (m) masks.add(String(m)); }
+    let seen = 0;
     for (const [ref, stream] of objects) {
+      progress(seen++ / objects.length);
       if (!(stream instanceof PDFRawStream) || masks.has(String(ref)) || stream.dict.get(PDFName.of('Subtype')) !== PDFName.of('Image') || stream.contents.length < 10000) continue;
       try {
         const bitmap = await bitmapOf(doc, stream); if (!bitmap) continue;
@@ -83,19 +85,20 @@ onmessage = async ({ data: { files, opts } }) => {
     if (!self.OffscreenCanvas) throw new Error('This browser is too old to compress PDFs. Please update it.');
     const original = new Uint8Array(await files[0].arrayBuffer());
     mozjpeg = (await import('/vendor/@jsquash/jpeg@1.6.0/encode.js')).default;
-    let best, reached = true;
+    let best, reached = true, attempt = 0;
+    const total = opts.level === 'custom' ? 3 : 1, report = part => postMessage({ pct: Math.min(99, (attempt + part) / total * 100) });
     if (opts.level === 'custom') {
       const target = Number(opts.target);
       if (!(target > 0) || target >= original.length) throw new Error('Enter a size smaller than the current file.');
       // Binary search for the gentlest setting that fits the requested size.
       let low = 0, high = LADDER.length - 1, smallest;
       while (low <= high) {
-        const mid = (low + high) >> 1, out = await squeeze(original, LADDER[mid]);
+        const mid = (low + high) >> 1, out = await squeeze(original, LADDER[mid], report); attempt++;
         if (!smallest || out.length < smallest.length) smallest = out;
         if (out.length <= target) { best = out; high = mid - 1; } else low = mid + 1;
       }
       if (!best) { best = smallest; reached = false; }
-    } else best = await squeeze(original, LEVELS[opts.level] || LEVELS.recommended);
+    } else best = await squeeze(original, LEVELS[opts.level] || LEVELS.recommended, report);
     if (best.length >= original.length) best = original;
     postMessage({ blob: new Blob([best], { type: 'application/pdf' }), filename: 'compressed.pdf', reached });
   } catch (e) { postMessage({ error: String((e && e.message) || e) }); }
