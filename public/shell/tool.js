@@ -4,12 +4,15 @@ const CDN='/vendor/';
 export function mount(main){
   const cfg=TOOLS[main.dataset.tool]||{min:main.dataset.tool==='compare'?2:1,base:true},input=main.querySelector('input[type=file]'),exts=input.accept.split(',').filter(x=>x[0]==='.'),ok_=f=>exts.some(x=>f.name.toLowerCase().endsWith(x)),$=s=>main.querySelector(s);let files=[],worker,url,pdfjs;
   const msg=t=>$('.msg').textContent=t;
+  if(main.dataset.tool==='jpg-to-pdf'){const opt=(n,label,list)=>`<label class="opt">${label}<select name="${n}">${list.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label>`;
+    $('aside .go').insertAdjacentHTML('beforebegin',opt('orientation','Page orientation',[['','Fit to image'],['portrait','A4 portrait'],['landscape','A4 landscape']])+opt('margin','Margin',[['','None'],['small','Small'],['big','Big']]));
+    $('[data-step=preview] .tools').insertAdjacentHTML('beforeend','<button data-a="az">Sort A–Z</button>')}
   if(cfg.grid){main.querySelectorAll('aside label').forEach(e=>e.remove());const add=(a,t)=>{const b=document.createElement('button');b.className='link';b.dataset.a=a;b.textContent=t;$('aside .go').before(b)};add('rotall','Rotate all ⟳');if(main.dataset.tool==='organize')add('reverse','Reverse order')}
   const engine=()=>worker||(worker=new Worker(`/shell/${cfg.worker||main.dataset.tool}-worker.js`));
   const lib=()=>pdfjs||(pdfjs=import(CDN+'pdfjs-dist@4.10.38/build/pdf.min.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc=CDN+'pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';return m}));
   const step=n=>main.querySelectorAll('[data-step]').forEach(e=>e.hidden=e.dataset.step!==n);
   const thumb=item=>queue=queue.then(()=>preview(item));
-  async function preview(item){if(!files.includes(item))return;if(item.file.size>BIG){item.info=Math.round(item.file.size/MB)+' MB';return draw()}const n=item.file.name;if(!/\.pdf$/i.test(n)){if(/\.(jpe?g|png|webp)$/i.test(n))item.img=URL.createObjectURL(item.file);item.info=Math.max(1,Math.round(item.file.size/1024))+' KB';return draw()}try{const m=await lib(),task=m.getDocument({data:await item.file.arrayBuffer(),isEvalSupported:false}),doc=await task.promise,page=await doc.getPage(1),v=page.getViewport({scale:1}),vp=page.getViewport({scale:150/v.width}),c=document.createElement('canvas');
+  async function preview(item){if(!files.includes(item))return;if(item.file.size>BIG){item.info=Math.round(item.file.size/MB)+' MB';return draw()}const n=item.file.name;if(!/\.pdf$/i.test(n)){if(/\.(jpe?g|png|webp)$/i.test(n))item.img=URL.createObjectURL(item.file);item.info=Math.max(1,Math.round(item.file.size/1024))+' KB';if(!input.multiple)item.html=await docHtml(item.file).catch(()=>'');return draw()}try{const m=await lib(),task=m.getDocument({data:await item.file.arrayBuffer(),isEvalSupported:false}),doc=await task.promise,page=await doc.getPage(1),v=page.getViewport({scale:1}),vp=page.getViewport({scale:150/v.width}),c=document.createElement('canvas');
     c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;item.img=c.toDataURL('image/jpeg',.7);item.info=doc.numPages+(doc.numPages>1?' pages':' page');
     if(!input.multiple&&!cfg.pages){draw();item.views=[];for(let k=1;k<=Math.min(doc.numPages,THUMBS)&&files.includes(item);k++){const pg=await doc.getPage(k),vw=pg.getViewport({scale:140/pg.getViewport({scale:1}).width}),cv=document.createElement('canvas');cv.width=vw.width;cv.height=vw.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:vw}).promise;item.views.push({img:cv.toDataURL('image/jpeg',.6),w:cv.width,h:cv.height});draw()}}
     await task.destroy();}
@@ -33,12 +36,13 @@ export function mount(main){
       li.innerHTML=`<button class="page" data-a="toggle" data-i="${p.n-1}" aria-pressed="${p.on}"><span class="thumb">${p.img?`<img alt="" src="${p.img}">`:''}</span>Page ${p.n}</button>`;return li}));
     const k=t.filter(p=>p.on).length;$('.count').textContent=`${k} of ${t.length} pages selected`;$('.go').disabled=!k;}
   function draw(){if(cfg.pages&&files.length){step('preview');return drawPages()}step(files.length?'preview':'upload');$('.files').replaceChildren(...files.map((f,i)=>{const li=document.createElement('li');if(f.bad)li.className='bad';
-      li.innerHTML=`<div class="thumb">${f.img?`<img alt="" src="${f.img}">`:''}</div><b></b><small>${f.info||'Reading…'}</small><div><button data-a="up" data-i="${i}" aria-label="Move earlier" ${i?'':'disabled'}>◀</button><button data-a="del" data-i="${i}" aria-label="Remove">✕</button>${main.dataset.tool==='merge'?`<button data-a="rot" data-i="${i}" aria-label="Rotate 90 degrees">⟳</button>`:''}<button data-a="down" data-i="${i}" aria-label="Move later" ${i<files.length-1?'':'disabled'}>▶</button></div>`;
+      li.innerHTML=`<div class="thumb">${f.img?`<img alt="" src="${f.img}">`:''}</div><b></b><small>${f.info||'Reading…'}</small><div><button data-a="up" data-i="${i}" aria-label="Move earlier" ${i?'':'disabled'}>◀</button><button data-a="del" data-i="${i}" aria-label="Remove">✕</button>${/^(merge|jpg-to-pdf)$/.test(main.dataset.tool)?`<button data-a="rot" data-i="${i}" aria-label="Rotate 90 degrees">⟳</button>`:''}<button data-a="down" data-i="${i}" aria-label="Move later" ${i<files.length-1?'':'disabled'}>▶</button></div>`;
       const im=li.querySelector('img');if(im&&f.rot){im.style.transform=`rotate(${f.rot}deg)`;if(f.rot%180)im.style.maxWidth=im.style.maxHeight='128px'}
       li.querySelector('b').textContent=f.file.name;li.querySelector('b').translate=false;li.draggable=true;li.ondragstart=e=>e.dataTransfer.setData('i',i);
       li.ondrop=e=>{const from=e.dataTransfer.getData('i');if(from==='')return;e.preventDefault();e.stopPropagation();files.splice(i,0,...files.splice(+from,1));draw()};return li}));
     const v=!cfg.base||input.multiple?null:files[0]?.views;if(v&&(v.length>1||/^(watermark|page-numbers)$/.test(main.dataset.tool)))$('.files').append(...v.map(overlay));
     if(IMG.test(main.dataset.tool)&&files[0]?.img)$('.files').append(stage(files[0]));
+    if(files[0]?.html){const li=document.createElement('li');li.className='liveview';li.innerHTML='<iframe class="docview" sandbox="" title="Content preview"></iframe><small>Content preview. The final layout can differ.</small>';li.querySelector('iframe').srcdoc=files[0].html;$('.files').append(li)}
     sizeUi();const go=$('.go');if(go)go.disabled=files.length<cfg.min||files.some(f=>f.bad||!f.info);}
   function overlay(p,k){const li=document.createElement('li'),id=main.dataset.tool,val=n=>$(`[name=${n}]`)?.value||'';li.className='view';li.innerHTML=`<div class="pv" style="width:${p.w}px"><img alt="" src="${p.img}"><span></span></div><small>Page ${k+1}</small>`;const s=li.querySelector('span'),pos=val('position').toLowerCase();s.translate=false;
     if(id==='watermark'){s.textContent=val('text');s.className='wm '+(/top|bottom/.test(pos)?pos:'center');s.style.opacity=Math.min(.9,Math.max(.05,parseFloat(val('opacity')||.3)));s.style.fontSize=.07*Math.min(p.w,p.h)+'px'}
@@ -57,6 +61,12 @@ export function mount(main){
         fr.onpointermove=ev=>{const b=at(ev);if(a[0]===b[0]||a[1]===b[1])return;const set=(n,v)=>$(`[name=${n}]`).value=v;set('x',Math.min(a[0],b[0]));set('y',Math.min(a[1],b[1]));set('width',Math.abs(a[0]-b[0]));set('height',Math.abs(a[1]-b[1]));show()};fr.onpointerup=fr.onpointercancel=()=>fr.onpointermove=null}}
     return li}
   main.addEventListener('input',()=>{if(IMG.test(main.dataset.tool)&&files[0]?.img)draw()});
+  // Read-only look at Word, Excel and HTML content: no scripts run and nothing is fetched.
+  async function docHtml(file){const ext=file.name.split('.').pop().toLowerCase();let body;
+    if(ext==='docx'){await script(CDN+'mammoth@1.9.0/mammoth.browser.min.js');body=(await window.mammoth.convertToHtml({arrayBuffer:await file.arrayBuffer()})).value}
+    else if(ext==='xlsx'||ext==='xls'){await script(CDN+'xlsx@0.18.5/dist/xlsx.full.min.js');const X=window.XLSX,b=X.read(await file.arrayBuffer(),{sheetRows:100});body=X.utils.sheet_to_html(b.Sheets[b.SheetNames[0]])}
+    else if(ext==='html'||ext==='htm')body=await file.text();else return '';
+    return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>body{font:14px sans-serif;background:#fff;color:#111;padding:12px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}img{max-width:100%}</style>${body}`}
   // Every load or run is a numbered job; Cancel bumps the number so late results are ignored.
   let job=0,abort=null,running=Promise.resolve();
   // No size or count limit. Device memory only decides how much preview work is done.
@@ -97,8 +107,8 @@ export function mount(main){
     msg(box.hidden||$('.amount').value===''?'':sizeProblem())}
   main.addEventListener('input',sizeUi);
   async function runEngine(){const bad=sizeProblem();if(bad)return msg(bad);const asked=$('[name=level]')?.value==='custom'?target():0,my=++job;msg('');step('busy');$('progress').removeAttribute('value');$('.label').textContent='Processing…';const began=Date.now(),clock=setInterval(()=>{if(my!==job||$('[data-step=busy]').hidden)return clearInterval(clock);if(!$('progress').hasAttribute('value'))$('.label').textContent=`Processing… ${Math.round((Date.now()-began)/1000)}s`},1000);
-    try{const opts={};main.querySelectorAll('[name]').forEach(e=>{if(e.value!=='')opts[e.name]=e.value});
-      if(opts.level==='custom')opts.target=target();
+    try{const id_=main.dataset.tool,opts={};main.querySelectorAll('[name]').forEach(e=>{if(e.value!=='')opts[e.name]=e.value});
+      if(opts.level==='custom')opts.target=target();if(id_==='jpg-to-pdf')opts.rotations=files.map(f=>f.rot||0).join(',');
       const input_=files.map(f=>f.file);
       const was=files[0].file.size,id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker(/^(un)?(protect|lock)$/.test(id)?'/shell/qpdf-worker.js':id==='compress'?'/shell/compress-worker.js':'/shell/engine-worker.js');worker.onmessage=({data})=>data.pct!==undefined?my===job&&bar(data.pct,'Compressing'):data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):id==='pdf-to-word'?import('/shell/pdf2word.js').then(m=>m.convert(input_[0],()=>my!==job,pct=>my===job&&bar(pct,'Converting'))):load().then(()=>window.BrowserTools.process(id,input_,opts));
       const r=await guard(work);await hold(began);if(my!==job)return;worker?.terminate();worker=null;if(!r?.blob?.size)throw Error();

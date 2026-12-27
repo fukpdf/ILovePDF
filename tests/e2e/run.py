@@ -102,6 +102,19 @@ with sync_playwright() as p:
     test('crop drag', 'crop-image', [INPUT['.jpg']], crop_drag)
     test('resize preview', 'resize-image', [INPUT['.jpg']], resize_live)
     test('filter preview', 'image-filters', [INPUT['.jpg']], filter_live)
+    def doc_view(tool):
+        def run(pg):
+            pg.wait_for_selector('.docview'); pg.wait_for_timeout(500); assert not pg.evaluate('!!window.PWNED'); shot(pg, 'doc-' + tool)
+            assert len(pg.locator('.docview').get_attribute('srcdoc')) > 250
+        return run
+    for t, e in (('word-to-pdf', '.docx'), ('word-to-excel', '.docx'), ('excel-to-pdf', '.xlsx'), ('html-to-pdf', '.html')):
+        test('content preview ' + t, t, [INPUT[e]], doc_view(t))
+    def jpg_layout(pg):
+        pg.wait_for_selector('.go:not([disabled])'); pg.select_option('[name=orientation]', 'portrait'); pg.select_option('[name=margin]', 'small')
+        pg.click('[data-a=rot][data-i="0"]'); shot(pg, 'jpg-to-pdf')
+        got = [(round(float(p.mediabox.width)), round(float(p.mediabox.height)), p.rotation) for p in PdfReader(io.BytesIO(result(pg)[1])).pages]
+        assert got == [(842, 595, 90), (595, 842, 0)], got
+    test('jpg to pdf layout', 'jpg-to-pdf', [INPUT['.jpg'], {**INPUT['.jpg'], 'name': 'b.jpg'}], jpg_layout)
     test('merge', 'merge', [pdf('A', 2), pdf('B', 1)], merge)
     def merge_rotate(pg):
         pg.wait_for_selector('.go:not([disabled])'); pg.click('[data-a=az]'); pg.click('[data-a=az]')

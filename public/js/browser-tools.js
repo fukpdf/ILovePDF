@@ -347,10 +347,24 @@
   // ignores EXIF, so landscape shots appear sideways. We read the tag with
   // StreamHelpers.readExifOrientation, then re-draw on a corrected canvas
   // before embedding — ensuring upright images in the resulting PDF.
-  async function imagesToPdf(files) {
+  async function imagesToPdf(files, opts) {
     const { PDFDocument } = await loadPdfLib();
     const doc = await PDFDocument.create();
     const sh  = window.StreamHelpers; // Phase 23B helpers (graceful if absent)
+    // Page layout: optional rotation per image, A4 orientation and margin.
+    const { degrees } = window.PDFLib;
+    const turns = String((opts && opts.rotations) || '').split(',').map(Number);
+    let index = 0;
+    const add = (img, iw, ih) => {
+      const turn = turns[index++] || 0, side = turn % 180 !== 0;
+      const m = ({ small: 20, big: 50 })[opts && opts.margin] || 0;
+      const fixed = ({ portrait: [595, 842], landscape: [842, 595] })[opts && opts.orientation];
+      const [W, H] = fixed ? (side ? [fixed[1], fixed[0]] : fixed) : [iw + 2 * m, ih + 2 * m];
+      const s = fixed ? Math.min((W - 2 * m) / iw, (H - 2 * m) / ih) : 1;
+      const page = doc.addPage([W, H]);
+      page.drawImage(img, { x: (W - iw * s) / 2, y: (H - ih * s) / 2, width: iw * s, height: ih * s });
+      if (turn) page.setRotation(degrees(turn));
+    };
 
     for (const f of files) {
       const bytes = await readFileBytes(f);
@@ -380,27 +394,23 @@
             });
             corrected.width = 0; corrected.height = 0; // release canvas
             const img = await doc.embedJpg(correctedBytes);
-            const page = doc.addPage([img.width, img.height]);
-            page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+            add(img, img.width, img.height);
           } catch (_) {
             // Fallback: embed raw bytes without orientation correction
             const img = await doc.embedJpg(bytes);
-            const page = doc.addPage([img.width, img.height]);
-            page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+            add(img, img.width, img.height);
           } finally {
             URL.revokeObjectURL(blobUrl);
           }
         } else {
           // orientation === 1 (or absent) — no correction needed
           const img = await doc.embedJpg(bytes);
-          const page = doc.addPage([img.width, img.height]);
-          page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+          add(img, img.width, img.height);
         }
       } else {
         // PNG path (or no StreamHelpers) — embed directly
         const img = isPng ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
-        const page = doc.addPage([img.width, img.height]);
-        page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+        add(img, img.width, img.height);
       }
     }
     return new Blob([await doc.save()], { type: 'application/pdf' });
