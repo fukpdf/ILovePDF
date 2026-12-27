@@ -38,11 +38,25 @@ export function mount(main){
       li.querySelector('b').textContent=f.file.name;li.querySelector('b').translate=false;li.draggable=true;li.ondragstart=e=>e.dataTransfer.setData('i',i);
       li.ondrop=e=>{const from=e.dataTransfer.getData('i');if(from==='')return;e.preventDefault();e.stopPropagation();files.splice(i,0,...files.splice(+from,1));draw()};return li}));
     const v=!cfg.base||input.multiple?null:files[0]?.views;if(v&&(v.length>1||/^(watermark|page-numbers)$/.test(main.dataset.tool)))$('.files').append(...v.map(overlay));
+    if(IMG.test(main.dataset.tool)&&files[0]?.img)$('.files').append(stage(files[0]));
     sizeUi();const go=$('.go');if(go)go.disabled=files.length<cfg.min||files.some(f=>f.bad||!f.info);}
   function overlay(p,k){const li=document.createElement('li'),id=main.dataset.tool,val=n=>$(`[name=${n}]`)?.value||'';li.className='view';li.innerHTML=`<div class="pv" style="width:${p.w}px"><img alt="" src="${p.img}"><span></span></div><small>Page ${k+1}</small>`;const s=li.querySelector('span'),pos=val('position').toLowerCase();s.translate=false;
     if(id==='watermark'){s.textContent=val('text');s.className='wm '+(/top|bottom/.test(pos)?pos:'center');s.style.opacity=Math.min(.9,Math.max(.05,parseFloat(val('opacity')||.3)));s.style.fontSize=.07*Math.min(p.w,p.h)+'px'}
     else if(id==='page-numbers'){s.textContent=(parseInt(val('startFrom'),10)||1)+k;s.className='num '+(pos||'bottom-center')}return li}
   main.addEventListener('input',()=>{if(/^(watermark|page-numbers)$/.test(main.dataset.tool)&&files[0]?.views)draw()});
+  const IMG=/^(crop-image|resize-image|image-filters)$/,SIZES={'1:1':[1080,1080],'16:9':[1920,1080],a4:[2480,3508],hd:[1920,1080]},CSS={grayscale:'grayscale(1)',sepia:'sepia(1)',blur:'blur(2px)',brighten:'brightness(1.3)',contrast:'contrast(1.5)',invert:'invert(1)'};
+  const pct=(n,d)=>{const v=parseFloat($(`[name=${n}]`).value);return Number.isFinite(v)?Math.min(100,Math.max(0,v)):d};
+  const place=box=>Object.assign(box.style,{left:pct('x',0)+'%',top:pct('y',0)+'%',width:pct('width',100)+'%',height:pct('height',100)+'%'});
+  function stage(f){const id=main.dataset.tool,li=document.createElement('li');li.className='liveview';li.innerHTML=`<div class="frame"><img alt="" src="${f.img}" draggable="false">${id==='crop-image'?'<i class="cropbox"></i>':''}</div><small></small>`;
+    const img=li.querySelector('img'),cap=li.querySelector('small'),show=()=>{const W=img.naturalWidth,H=img.naturalHeight;
+      if(id==='crop-image'){place(li.querySelector('i'));cap.textContent=`Drag on the picture to choose the area · ${Math.floor(W*pct('width',100)/100)} × ${Math.floor(H*pct('height',100)/100)} px`}
+      else if(id==='resize-image'){const [w,h]=SIZES[$('[name=preset]').value]||[parseInt($('[name=width]').value,10)||W,parseInt($('[name=height]').value,10)||H];img.style.aspectRatio=`${w}/${h}`;img.style.width=`min(100%, ${420*w/h}px)`;cap.textContent=`${W} × ${H} px → ${w} × ${h} px`}
+      else{const k=$('[name=filter]').value;img.style.filter=CSS[k]||'';cap.textContent=CSS[k]?'Preview is approximate':'No live preview for this filter'}};
+    img.onload=show;
+    if(id==='crop-image'){const fr=li.querySelector('.frame');fr.style.touchAction='none';fr.onpointerdown=e=>{e.preventDefault();const r=fr.getBoundingClientRect(),at=ev=>[Math.round(Math.min(100,Math.max(0,(ev.clientX-r.left)/r.width*100))),Math.round(Math.min(100,Math.max(0,(ev.clientY-r.top)/r.height*100)))],a=at(e);fr.setPointerCapture(e.pointerId);
+        fr.onpointermove=ev=>{const b=at(ev);if(a[0]===b[0]||a[1]===b[1])return;const set=(n,v)=>$(`[name=${n}]`).value=v;set('x',Math.min(a[0],b[0]));set('y',Math.min(a[1],b[1]));set('width',Math.abs(a[0]-b[0]));set('height',Math.abs(a[1]-b[1]));show()};fr.onpointerup=fr.onpointercancel=()=>fr.onpointermove=null}}
+    return li}
+  main.addEventListener('input',()=>{if(IMG.test(main.dataset.tool)&&files[0]?.img)draw()});
   // Every load or run is a numbered job; Cancel bumps the number so late results are ignored.
   let job=0,abort=null,running=Promise.resolve();
   // No size or count limit. Device memory only decides how much preview work is done.
