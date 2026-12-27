@@ -1,0 +1,103 @@
+<section class="seo-block" aria-label="Numbers to Words Converter">
+      <div class="seo-inner">
+        <h1 class="seo-h1">Numbers to Words Converter — free online tool</h1>
+        <p>
+          Turn any number — from a single digit to a 300-character integer — into clean,
+          human-readable English words. The <strong>Numbers to Words</strong> tool also
+          handles decimals, scientific notation, currency amounts and bank-ready cheque
+          formatting in eight currencies, with four letter-case styles.
+        </p>
+
+        <!-- Converter card (matches the homepage calculator style) -->
+        <div class="calc-card" style="max-width:680px">
+          <div class="calc-head">
+            <span class="ico"><i data-lucide="calculator"></i></span>
+            <div>
+              <h3 style="margin:0">Enter a number</h3>
+              <p style="margin:0">Supports decimals, scientific notation and 300-digit integers</p>
+            </div>
+          </div>
+          <div class="calc-body">
+            <input id="calc-input" class="calc-input" type="text" inputmode="decimal"
+                   placeholder="e.g. 1234567890.45 or 1.23e25" autocomplete="off">
+
+            <div class="fx-row" style="margin-top:10px">
+              <div>
+                <label class="calc-label" for="calc-mode">Mode</label>
+                <select id="calc-mode" class="calc-input">
+                  <option value="words">Words</option>
+                  <option value="currency">Currency</option>
+                  <option value="check">Cheque</option>
+                </select>
+              </div>
+              <div id="calc-currency-wrap">
+                <label class="calc-label" for="calc-currency">Currency</label>
+                <select id="calc-currency" class="calc-input calc-currency">
+                  <option value="USD">USD — US Dollar</option>
+                  <option value="EUR">EUR — Euro</option>
+                  <option value="GBP">GBP — British Pound</option>
+                  <option value="INR">INR — Indian Rupee</option>
+                  <option value="JPY">JPY — Japanese Yen</option>
+                  <option value="CNY">CNY — Chinese Yuan</option>
+                  <option value="AUD">AUD — Australian Dollar</option>
+                  <option value="CAD">CAD — Canadian Dollar</option>
+                </select>
+              </div>
+              <div>
+                <label class="calc-label" for="calc-case">Letter case</label>
+                <select id="calc-case" class="calc-input">
+                  <option value="lowercase">lowercase</option>
+                  <option value="UPPERCASE">UPPERCASE</option>
+                  <option value="Title Case">Title Case</option>
+                  <option value="Sentence Case">Sentence case</option>
+                </select>
+              </div>
+            </div>
+
+            <button id="calc-go" class="calc-btn" type="button">Convert</button>
+
+            <div class="calc-out-wrap" id="calc-out-wrap" style="display:none">
+              <div id="calc-out" class="calc-out show" aria-live="polite"></div>
+              <button type="button" id="calc-copy" class="calc-copy" aria-label="Copy to clipboard">
+                <i data-lucide="copy"></i><span>Copy</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <h2>How to use Numbers to Words</h2>
+        <ol>
+          <li>Type or paste your number into the input box (digits, commas, decimals or scientific notation are all accepted).</li>
+          <li>Pick a <strong>mode</strong>: <em>Words</em> for plain spelling, <em>Currency</em> for amounts like “twelve dollars and fifty cents”, or <em>Cheque</em> for the bank-ready “Only” suffix.</li>
+          <li>Choose a <strong>currency</strong> if you selected Currency or Cheque mode, then a <strong>letter case</strong> for the output.</li>
+          <li>Click <strong>Convert</strong> and copy the result with one tap.</li>
+        </ol>
+
+        <h2>Why use this Numbers to Words tool?</h2>
+        <ul>
+          <li><strong>Massive range</strong> — accurately spells numbers up to 10<sup>102</sup> (centillion).</li>
+          <li><strong>Cheque-ready output</strong> — produces bank-standard wording for personal and business cheques.</li>
+          <li><strong>Eight currencies</strong> — USD, EUR, GBP, INR, JPY, CNY, AUD and CAD with correct major/minor unit names.</li>
+          <li><strong>Four letter cases</strong> — lowercase, UPPERCASE, Title Case and Sentence case.</li>
+          <li><strong>Private and free</strong> — runs entirely in your browser, with nothing uploaded to a server.</li>
+        </ul>
+
+        <h2>Frequently asked questions</h2>
+        <details><summary>What number formats does Numbers to Words accept?</summary>
+          <p>Plain integers, decimals, scientific notation (e.g. <code>1.23e25</code>) and very large numbers up to 10<sup>102</sup>. Commas, spaces and underscores are ignored so you can paste formatted numbers freely.</p></details>
+        <details><summary>Can it write cheque amounts?</summary>
+          <p>Yes. Switch to <em>Cheque</em> mode and the tool produces bank-ready wording such as <em>“One Thousand Two Hundred Fifty Dollars and Seventy-Five Cents Only”</em>.</p></details>
+        <details><summary>Which currencies are supported?</summary>
+          <p>USD, EUR, GBP, INR, JPY, CNY, AUD and CAD — with the correct major and minor unit names (dollars/cents, pounds/pence, rupees/paise, etc.).</p></details>
+        <details><summary>Is the tool free?</summary>
+          <p>Yes — Numbers to Words is completely free, runs in your browser, and has no usage limits or signup.</p></details>
+
+        <h2>Related tools</h2>
+        <div class="related-grid">
+          <a class="related-card" href="/currency-converter"><span class="related-name">Currency Converter</span><span class="related-arrow">→</span></a>
+          <a class="related-card" href="/ai-summarizer"><span class="related-name">AI Summarizer</span><span class="related-arrow">→</span></a>
+          <a class="related-card" href="/translate-pdf"><span class="related-name">Translate PDF</span><span class="related-arrow">→</span></a>
+          <a class="related-card" href="/ocr-pdf"><span class="related-name">OCR PDF</span><span class="related-arrow">→</span></a>
+        </div>
+      </div>
+    </section>
