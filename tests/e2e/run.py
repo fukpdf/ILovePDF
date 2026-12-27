@@ -88,6 +88,20 @@ with sync_playwright() as p:
     test('watermark preview', 'watermark', [pdf('P', 3)], overlays('watermark', 'text', 'DRAFT', 'DRAFT'))
     test('page number preview', 'page-numbers', [pdf('P', 3)], overlays('page-numbers', 'startFrom', '5', '7'))
     test('all pages preview', 'protect', [pdf('P', 3)], lambda pg: (pg.wait_for_selector('.view >> nth=2'), shot(pg, 'all-pages')))
+    def crop_drag(pg):
+        pg.wait_for_selector('.cropbox'); pg.wait_for_timeout(200); b = pg.locator('.frame').bounding_box()
+        pg.mouse.move(b['x'], b['y']); pg.mouse.down(); pg.mouse.move(b['x'] + b['width'] / 2, b['y'] + b['height'] / 2); pg.mouse.up()
+        shot(pg, 'crop'); assert Image.open(io.BytesIO(result(pg)[1])).size == (200, 150)
+    def resize_live(pg):
+        pg.wait_for_selector('.liveview'); pg.fill('[name=width]', '200'); pg.fill('[name=height]', '100')
+        pg.wait_for_function("document.querySelector('.liveview small').textContent.includes('200 × 100')"); shot(pg, 'resize')
+        assert Image.open(io.BytesIO(result(pg)[1])).size == (200, 100)
+    def filter_live(pg):
+        pg.wait_for_selector('.liveview'); pg.select_option('[name=filter]', 'grayscale')
+        pg.wait_for_function("document.querySelector('.liveview img').style.filter === 'grayscale(1)'"); shot(pg, 'filter')
+    test('crop drag', 'crop-image', [INPUT['.jpg']], crop_drag)
+    test('resize preview', 'resize-image', [INPUT['.jpg']], resize_live)
+    test('filter preview', 'image-filters', [INPUT['.jpg']], filter_live)
     test('merge', 'merge', [pdf('A', 2), pdf('B', 1)], merge)
     def merge_rotate(pg):
         pg.wait_for_selector('.go:not([disabled])'); pg.click('[data-a=az]'); pg.click('[data-a=az]')
