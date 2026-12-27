@@ -1,3 +1,4 @@
+from pypdf import PdfWriter
 """Browser tests for the new tool screen. Needs: playwright, reportlab, pypdf, cryptography, python-docx, openpyxl, python-pptx, pillow."""
 import io, os, re, sys, mimetypes, zipfile
 from playwright.sync_api import sync_playwright
@@ -115,6 +116,19 @@ with sync_playwright() as p:
         got = [(round(float(p.mediabox.width)), round(float(p.mediabox.height)), p.rotation) for p in PdfReader(io.BytesIO(result(pg)[1])).pages]
         assert got == [(842, 595, 90), (595, 842, 0)], got
     test('jpg to pdf layout', 'jpg-to-pdf', [INPUT['.jpg'], {**INPUT['.jpg'], 'name': 'b.jpg'}], jpg_layout)
+    test('content preview powerpoint', 'powerpoint-to-pdf', [INPUT['.pptx']], doc_view('powerpoint-to-pdf'))
+    def compare_view(pg):
+        pg.wait_for_selector('.cmpgrid figure >> nth=5'); assert pg.locator('.cmpgrid span').count() == 1; shot(pg, 'compare')
+    test('compare side by side', 'compare', [pdf('A', 3), pdf('B', 2)], compare_view)
+    def scan_rotate(pg):
+        pg.wait_for_selector('.go:not([disabled])'); pg.click('[data-a=rot][data-i="0"]'); shot(pg, 'scan')
+        box = PdfReader(io.BytesIO(result(pg)[1])).pages[0].mediabox; assert box.height > box.width, box
+    test('scan rotate', 'scan-to-pdf', [INPUT['.jpg']], scan_rotate)
+    def unlock_view(pg):
+        w = PdfWriter(); [w.add_page(p) for p in PdfReader(io.BytesIO(pdf('L', 2)['buffer'])).pages]; w.encrypt('abc', algorithm='AES-256')
+        pg.set_input_files('input[type=file]', [upload('l.pdf', saved(w.write))]); pg.wait_for_function("document.querySelector('.files').textContent.includes('Password protected')")
+        assert pg.locator('.view').count() == 0; pg.fill('[name=password]', 'abc'); pg.wait_for_selector('.view >> nth=1'); shot(pg, 'unlock')
+    test('unlock preview', 'unlock', [pdf('P', 1)], unlock_view)
     test('merge', 'merge', [pdf('A', 2), pdf('B', 1)], merge)
     def merge_rotate(pg):
         pg.wait_for_selector('.go:not([disabled])'); pg.click('[data-a=az]'); pg.click('[data-a=az]')
