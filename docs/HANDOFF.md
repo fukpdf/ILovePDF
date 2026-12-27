@@ -35,3 +35,6 @@
 - Pages are generated: edit `scripts/build-shell-pages.cjs` and `public/shell/`, never the generated HTML.
 - `node scripts/assemble-homepage-index.js`, then `python3 tests/e2e/run.py`, `npm test`,
   `node scripts/homepage-deep-audit-check.js`.
+
+## Previews (27 Dec 2026)
+See docs/PREVIEWS.md for what was added, how it was tested and what is still missing.
