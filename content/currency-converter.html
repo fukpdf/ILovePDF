@@ -1,0 +1,87 @@
+<section class="seo-block" aria-label="Currency Converter">
+      <div class="seo-inner">
+        <h1 class="seo-h1">Currency Converter — live exchange rates for 160+ currencies</h1>
+        <p>
+          Convert any amount between <strong>160+ world currencies</strong> in real time.
+          Rates are pulled from public mid-market sources and refreshed several times a day,
+          so what you see is the same number used by banks and financial apps before they add
+          a margin. No signup, no rate limits, no popups.
+        </p>
+
+        <!-- Converter card -->
+        <div class="calc-card" style="max-width:680px">
+          <div class="calc-head alt">
+            <span class="ico"><i data-lucide="dollar-sign"></i></span>
+            <div>
+              <h3 style="margin:0">Live Currency Converter</h3>
+              <p style="margin:0">Mid-market rates · 160+ currencies</p>
+            </div>
+          </div>
+          <div class="calc-body">
+            <label class="calc-label" for="fx-amount">Amount</label>
+            <input id="fx-amount" class="calc-input" type="number" inputmode="decimal" value="1" min="0" step="any">
+            <div class="fx-row">
+              <div>
+                <label class="calc-label" for="fx-from">From</label>
+                <select id="fx-from" class="calc-input"></select>
+              </div>
+              <button id="fx-swap" class="fx-swap" aria-label="Swap currencies" title="Swap" type="button">
+                <i data-lucide="arrow-left-right"></i>
+              </button>
+              <div>
+                <label class="calc-label" for="fx-to">To</label>
+                <select id="fx-to" class="calc-input"></select>
+              </div>
+            </div>
+            <button id="fx-go" class="calc-btn" type="button">Convert</button>
+            <div id="fx-out" class="calc-out show fx-out">
+              <div class="fx-result" id="fx-result">—</div>
+              <div class="fx-rate" id="fx-rate">Loading rates…</div>
+            </div>
+          </div>
+        </div>
+
+        <h2>How to convert currencies</h2>
+        <ol>
+          <li>Enter an <strong>amount</strong> in the box above (decimal values are fine).</li>
+          <li>Pick the <strong>From</strong> and <strong>To</strong> currencies — search by code (USD, EUR, INR…) or browse 160+ options.</li>
+          <li>Tap the <strong>swap</strong> button to flip direction, or hit <strong>Convert</strong> to see the result and the current rate.</li>
+          <li>Update the amount any time — the result re-calculates instantly without reloading.</li>
+        </ol>
+
+        <h2>Why use our Currency Converter?</h2>
+        <ul>
+          <li><strong>Mid-market rates</strong> — the same rate banks use before adding their fee.</li>
+          <li><strong>160+ currencies</strong> — every major fiat plus dozens of regional currencies.</li>
+          <li><strong>Offline-safe fallback</strong> — if the rate API is unreachable, we still show approximate rates so you never see a blank screen.</li>
+          <li><strong>Privacy-first</strong> — conversions happen entirely in your browser; we never log your amounts.</li>
+          <li><strong>Free forever</strong> — unlimited conversions, no signup, no ads inside the converter.</li>
+        </ul>
+
+        <h2>Popular conversions</h2>
+        <ul>
+          <li>USD to EUR · USD to GBP · USD to INR · USD to JPY · USD to CAD · USD to AUD</li>
+          <li>EUR to USD · EUR to GBP · GBP to EUR · GBP to INR</li>
+          <li>INR to USD · INR to AED · INR to SAR · INR to GBP</li>
+          <li>AED to INR · SAR to PKR · CAD to USD · AUD to USD · CNY to USD</li>
+        </ul>
+
+        <h2>Frequently asked questions</h2>
+        <details><summary>How accurate are the exchange rates?</summary>
+          <p>We use mid-market rates pulled from public providers, refreshed several times per day. They match what financial apps quote before adding a margin or fee. Real bank or card rates may differ slightly because of those fees.</p></details>
+        <details><summary>Which currencies are supported?</summary>
+          <p>160+ — every major fiat (USD, EUR, GBP, INR, JPY, CNY, AUD, CAD…) plus regional currencies across Africa, Asia, Latin America and the Middle East. A few precious metals and major cryptocurrencies are also included.</p></details>
+        <details><summary>Is the converter free?</summary>
+          <p>Yes. Unlimited conversions, no signup, no rate limits, and no ads inside the converter widget itself.</p></details>
+        <details><summary>Can I use this for travel or shopping?</summary>
+          <p>Absolutely. The converter is ideal for trip budgets, online shopping, freelance invoices and quick price comparisons across countries.</p></details>
+
+        <h2>Related tools</h2>
+        <div class="related-grid">
+          <a class="related-card" href="/numbers-to-words"><span class="related-name">Numbers to Words</span><span class="related-arrow">→</span></a>
+          <a class="related-card" href="/ai-summarizer"><span class="related-name">AI Summarizer</span><span class="related-arrow">→</span></a>
+          <a class="related-card" href="/translate-pdf"><span class="related-name">Translate PDF</span><span class="related-arrow">→</span></a>
+          <a class="related-card" href="/ocr-pdf"><span class="related-name">OCR PDF</span><span class="related-arrow">→</span></a>
+        </div>
+      </div>
+    </section>

@@ -34,7 +34,7 @@ outside = []
 CONFIG = open(os.path.join(ROOT, 'js', 'tools-config.js')).read()
 def slug(tool):
     found = re.search(r"'([a-z0-9-]+)'\s*:\s*\{\s*id:\s*'%s'" % tool, CONFIG)
-    return found[1] if found and os.path.isfile(f'{ROOT}/{found[1]}.html') and tool not in ('numbers-to-words', 'currency-converter') else tool + '-v2'
+    return found[1] if found and os.path.isfile(f'{ROOT}/{found[1]}.html') else tool + '-v2'
 URDU_FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 def serve(route):
     u = route.request.url
