@@ -91,3 +91,6 @@ section .next a svg{width:36px;height:28px;flex:none;margin-right:8px}section .n
 .many-one i:nth-of-type(odd){top:14px;--to:30px}.many-one i:nth-of-type(2){top:78px;--to:-32px}.one-many i:nth-of-type(odd){--to:-30px}.one-many i:nth-of-type(2){--to:30px}.shrink i{--end:.5}
 @keyframes fly{0%{opacity:0;transform:translate(0,0)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translate(min(145px,46vw),var(--to,0)) scale(var(--end,1)) rotate(8deg)}}@keyframes ready{50%{transform:scale(1.09)}}
 @media(prefers-reduced-motion:reduce){.anim *{animation:none!important}.anim i{display:none}}
+.pv{position:relative;margin:auto;max-width:100%;overflow:hidden}.pv img{display:block;width:100%;border:1px solid var(--line)}.pv span{position:absolute;white-space:nowrap;font-weight:700;color:#999;line-height:1}
+.pv .center{left:50%;top:50%;transform:translate(-50%,-50%) rotate(-45deg)}.pv .top{left:50%;top:7px;transform:translateX(-50%)}.pv .bottom{left:50%;bottom:7px;transform:translateX(-50%)}
+.pv .num{font-size:9px;color:#111;left:50%;bottom:3px;transform:translateX(-50%)}.pv .num[class*=top]{top:3px;bottom:auto}.pv .num[class*=left]{left:6px;transform:none}.pv .num[class*=right]{left:auto;right:6px;transform:none}
