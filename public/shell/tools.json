@@ -220,16 +220,16 @@
   "name": "Image Compressor",
   "category": "Image Tools",
   "url": "/image-compressor",
-  "accept": null,
-  "multiple": false
+  "accept": ".jpg,.jpeg,.png,.webp",
+  "multiple": true
  },
  {
   "id": "image-converter",
   "name": "Image Converter",
   "category": "Image Tools",
   "url": "/image-converter",
-  "accept": null,
-  "multiple": false
+  "accept": ".jpg,.jpeg,.png,.webp",
+  "multiple": true
  },
  {
   "id": "numbers-to-words",
@@ -324,7 +324,7 @@
   "name": "ZIP Builder",
   "category": "Advanced Tools",
   "url": "/zip-builder",
-  "accept": null,
-  "multiple": false
+  "accept": "*",
+  "multiple": true
  }
 ]
