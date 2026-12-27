@@ -3,7 +3,7 @@ import {showResult,clearResult} from './result.js';
 const TOOLS={merge:{min:2,go:'Merge PDF',out:'merged.pdf',busy:'Merging'},split:{min:1,pages:true,out:'pages.pdf',busy:'Splitting'},organize:{min:1,pages:true,grid:true,worker:'split',out:'organized.pdf',busy:'Organizing'},rotate:{min:1,pages:true,grid:true,worker:'split',out:'rotated.pdf',busy:'Rotating'}};
 const CDN='/vendor/';
 export function mount(main){
-  const cfg=TOOLS[main.dataset.tool]||{min:main.dataset.tool==='compare'?2:1,base:true},input=main.querySelector('input[type=file]'),exts=input.accept.split(',').filter(x=>x[0]==='.'),ok_=f=>exts.some(x=>f.name.toLowerCase().endsWith(x)),$=s=>main.querySelector(s);let files=[],worker,pdfjs;
+  const cfg=TOOLS[main.dataset.tool]||{min:main.dataset.tool==='compare'?2:1,base:true},input=main.querySelector('input[type=file]'),exts=input.accept.split(',').filter(x=>x[0]==='.'),ok_=f=>!exts.length||exts.some(x=>f.name.toLowerCase().endsWith(x)),$=s=>main.querySelector(s);let files=[],worker,pdfjs;
   const msg=t=>$('.msg').textContent=t;
   if(main.dataset.tool==='sign')$('aside .go').insertAdjacentHTML('beforebegin','<input type="hidden" name="x"><input type="hidden" name="y">');
   const hint={crop:'Drag on a page to choose the area to keep.',edit:'Click a page to place your text.',sign:'Click a page to place your signature.'}[main.dataset.tool];
@@ -102,7 +102,7 @@ export function mount(main){
   // No size or count limit. Device memory only decides how much preview work is done.
   const MB=1048576,LOW=(navigator.deviceMemory||4)<=4,BIG=(LOW?100:300)*MB,THUMBS=LOW?40:100;
   // Engines that run correctly in engine-worker.js, and engines that already use WorkerPool.
-  const OWN=new Set(['compress','protect','unlock','repair','jpg-to-pdf','crop-image','resize-image','image-filters']),POOL=new Set(['pdf-to-word','workflow','rotate','organize','crop','page-numbers','watermark','sign','edit','compare']);
+  const OWN=new Set(['compress','protect','unlock','repair','jpg-to-pdf','crop-image','resize-image','image-filters']),FILES=new Set(['image-compressor','image-converter','zip-builder']),POOL=new Set([...FILES,'pdf-to-word','workflow','rotate','organize','crop','page-numbers','watermark','sign','edit','compare']);
   let queue=Promise.resolve();
   const SIG={pdf:'%PDF-',docx:'PK',xlsx:'PK',pptx:'PK',jpg:'\xFF\xD8',jpeg:'\xFF\xD8',png:'\x89PNG',webp:'RIFF'};
   async function problem(f){if(!f.size)return `${f.name} is empty.`;const ext=f.name.split('.').pop().toLowerCase(),sig=SIG[ext];if(!sig)return '';
@@ -140,7 +140,7 @@ export function mount(main){
     try{const id_=main.dataset.tool,opts={};main.querySelectorAll('[name]').forEach(e=>{if(e.value!=='')opts[e.name]=e.value});
       if(opts.level==='custom')opts.target=target();if(id_==='jpg-to-pdf')opts.rotations=files.map(f=>f.rot||0).join(',');
       const input_=main.dataset.tool==='scan-to-pdf'?await Promise.all(files.map(turned)):files.map(f=>f.file);if(my!==job)return;
-      const was=files[0].file.size,id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker(/^(un)?(protect|lock)$/.test(id)?'/shell/qpdf-worker.js':id==='compress'?'/shell/compress-worker.js':'/shell/engine-worker.js');worker.onmessage=({data})=>data.pct!==undefined?my===job&&bar(data.pct,'Compressing'):data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):id==='pdf-to-word'?import('/shell/pdf2word.js').then(m=>m.convert(input_[0],()=>my!==job,pct=>my===job&&bar(pct,'Converting'))):load().then(()=>window.BrowserTools.process(id,input_,opts));
+      const was=files[0].file.size,id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker(/^(un)?(protect|lock)$/.test(id)?'/shell/qpdf-worker.js':id==='compress'?'/shell/compress-worker.js':'/shell/engine-worker.js');worker.onmessage=({data})=>data.pct!==undefined?my===job&&bar(data.pct,'Compressing'):data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):FILES.has(id)?import('/shell/files.js').then(m=>m.run(id,input_,opts,()=>my!==job,pct=>my===job&&bar(pct,'Processing'))):id==='pdf-to-word'?import('/shell/pdf2word.js').then(m=>m.convert(input_[0],()=>my!==job,pct=>my===job&&bar(pct,'Converting'))):load().then(()=>window.BrowserTools.process(id,input_,opts));
       const r=await guard(work);await hold(began);if(my!==job)return;worker?.terminate();worker=null;if(!r?.blob?.size)throw Error();
       const notes=[];if(id==='compress'){const gain=Math.round((1-r.blob.size/was)*100);notes.push(gain>0?`${gain}% smaller than ${human(was)}`:'already well compressed, left unchanged');if(asked&&r.reached===false)notes.push(`${human(asked)} is not possible without blurring`)}if(r.scanned)notes.push(`${r.scanned} scanned page(s) kept as pictures; use OCR PDF for their text`);showResult(main,{blob:r.blob,name:r.filename,detail:notes.join(' · ')});files=[];step('done')}
     catch(e){if(my!==job)return;draw();msg(!/unlock|protect/.test(main.dataset.tool)&&/password|encrypt/i.test(e?.message)?'This file is password protected. Unlock it first.':'Could not finish: '+(e?.message||'check the file and options.'))}}

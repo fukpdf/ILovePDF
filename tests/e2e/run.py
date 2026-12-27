@@ -3,7 +3,7 @@ from pypdf import PdfWriter
 import io, os, re, sys, mimetypes, zipfile
 from playwright.sync_api import sync_playwright
 from reportlab.pdfgen import canvas
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 from docx import Document
 from openpyxl import Workbook
 from pptx import Presentation
@@ -140,7 +140,12 @@ with sync_playwright() as p:
         def run(pg):
             pg.wait_for_selector('.pv >> nth=1'); pg.wait_for_timeout(300); pg.fill(f'[name={field}]', 'MARK'); place(pg, 1, .2, .3); shot(pg, name)
             at = []; got = out(pg); page = got[1]
-            page.extract_text(visitor_text=lambda t, cm, tm, f, s: at.append((tm[4] / float(page.mediabox.width), tm[5] / float(page.mediabox.height))) if 'MARK' in t else None)
+            import subprocess, tempfile
+            with tempfile.NamedTemporaryFile(suffix='.pdf') as tmp:
+                w = PdfWriter(); w.add_page(page); w.write(tmp.name)
+                xml = subprocess.run(['pdftotext', '-bbox', tmp.name, '-'], capture_output=True, text=True, check=True).stdout
+            box = re.search(r'xMin="([\d.]+)" yMin="[\d.]+" xMax="[\d.]+" yMax="([\d.]+)">MARK', xml)
+            if box: at.append((float(box[1]) / float(page.mediabox.width), 1 - float(box[2]) / float(page.mediabox.height)))
             assert at and abs(at[0][0] - .2) < .03 and abs(at[0][1] - .7) < .03, at
             assert 'MARK' not in got[0].extract_text()
         return run
@@ -234,6 +239,18 @@ with sync_playwright() as p:
         want = photo_size // 2; pg.select_option('.unit', '1024'); pg.fill('.amount', str(want // 1024)); data = result(pg)[1]
         assert len(data) <= want and 'KEEP' in PdfReader(io.BytesIO(data)).pages[0].extract_text(), (len(data), want)
     test('compress custom size, blocks bigger value', 'compress', [upload('p.pdf', o.getvalue())], custom)
+    pic = lambda n, fmt, ext: upload(n + ext, saved(lambda o: Image.effect_noise((600, 400), 60).convert('RGB').save(o, fmt, quality=98)))
+    def smaller(pg):
+        pg.wait_for_selector('.go:not([disabled])'); name, data = result(pg); assert name.endswith('.jpg') and len(data) < len(photo['buffer']) * .8, (name, len(data))
+    photo = pic('a', 'JPEG', '.jpg'); test('image compressor', 'image-compressor', [photo], smaller)
+    def converted(pg):
+        pg.wait_for_selector('.go:not([disabled])'); pg.select_option('[name=format]', 'image/png'); name, data = result(pg)
+        assert sorted(zipfile.ZipFile(io.BytesIO(data)).namelist()) == ['a.png', 'b.png']
+    test('image converter, two files', 'image-converter', [pic('a', 'JPEG', '.jpg'), pic('b', 'JPEG', '.jpg')], converted)
+    def zipped(pg):
+        pg.wait_for_selector('.go:not([disabled])'); name, data = result(pg); z = zipfile.ZipFile(io.BytesIO(data))
+        assert z.read('n.txt') == b'hello' and z.read('n-2.txt') == b'again' and z.testzip() is None
+    test('zip builder', 'zip-builder', [upload('n.txt', b'hello'), upload('n.txt', b'again')], zipped)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):

@@ -3,13 +3,18 @@ const fs=require('fs'),vm=require('vm');
 const box={window:{},document:{},console};vm.createContext(box);
 vm.runInContext(fs.readFileSync('public/js/tools-config.js','utf8')+';this.T=TOOLS;this.S=window.SLUG_MAP',box);
 // Only tools whose output passed a content test in the new screen.
-const ENGINE=(process.env.ENGINE||'ocr,pdf-to-excel,protect,unlock,word-to-pdf,html-to-pdf,rotate,crop,organize,compress,pdf-to-word,pdf-to-powerpoint,pdf-to-jpg,powerpoint-to-pdf,excel-to-pdf,word-to-excel,jpg-to-pdf,edit,watermark,sign,page-numbers,repair,scan-to-pdf,compare,crop-image,resize-image,image-filters,workflow').split(',');
+const ENGINE=(process.env.ENGINE||'ocr,pdf-to-excel,protect,unlock,word-to-pdf,html-to-pdf,rotate,crop,organize,compress,pdf-to-word,pdf-to-powerpoint,pdf-to-jpg,powerpoint-to-pdf,excel-to-pdf,word-to-excel,jpg-to-pdf,edit,watermark,sign,page-numbers,repair,scan-to-pdf,compare,crop-image,resize-image,image-filters,workflow').split(',').concat('image-compressor','image-converter','zip-builder');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const href=t=>t.url||'/'+(Object.keys(box.S).find(k=>box.S[k].id===t.id)||'');
 const list=Object.values(box.T).filter(t=>t.working!==false&&href(t)!=='/');
-// Tools that keep their own pages.
+// Tools that keep their own pages, and the three file tools that now use the shared screen.
+const choose=(id,label,opts)=>({id,label,type:'select',options:opts.map(([value,label])=>({value,label}))});
+const IMG='.jpg,.jpeg,.png,.webp',QUALITY=choose('quality','Quality',[['0.8','Balanced'],['0.6','Smaller file'],['0.92','Best quality']]);
+const FILE_TOOLS={'image-compressor':{acceptedFiles:IMG,multipleFiles:true,options:[QUALITY,choose('format','Format',[['keep','Keep original'],['image/jpeg','JPEG'],['image/webp','WebP']])]},
+ 'image-converter':{acceptedFiles:IMG,multipleFiles:true,options:[choose('format','Convert to',[['image/jpeg','JPEG'],['image/png','PNG'],['image/webp','WebP']]),QUALITY]},
+ 'zip-builder':{acceptedFiles:'*',multipleFiles:true,options:[choose('level','Compression',[['6','Balanced'],['9','Smallest'],['1','Fastest'],['0','None']])]}};
 for(const[id,name,description,category]of[['image-compressor','Image Compressor','Make image files smaller','Image Tools'],['image-converter','Image Converter','Change image formats','Image Tools'],['qr-code-generator','QR Code Generator','Create QR codes','Advanced Tools'],['barcode-generator','Barcode Generator','Create barcodes','Advanced Tools'],['zip-builder','ZIP Builder','Bundle files into a ZIP','Advanced Tools']])
-  if(!list.some(t=>t.id===id))list.push({id,name,description,category,url:'/'+id,own:true});
+  if(!list.some(t=>t.id===id))list.push({id,name,description,category,url:'/'+id,...(FILE_TOOLS[id]||{own:true})});
 list.sort((a,b)=>(a.category==='Advanced Tools')-(b.category==='Advanced Tools'));const cats=[...new Set(list.map(t=>t.category))],colors=['#d99200','#2f6fd6','#1f8a5b','#c97a10','#7a4fc4','#0f8792','#b83b7a'];
 // One brand constant: change the name here and every shell page follows.
 const BRAND='ILovePDF';
@@ -121,8 +126,8 @@ for(const f of fs.readdirSync('public').filter(f=>f.endsWith('.html'))){const p=
 {
 // One download page for all tools: only the title and the suggested tools differ.
 const TITLES={merge:'PDFs have been merged',split:'Your PDF has been split',compress:'Your PDF is compressed',redact:'Your PDF is redacted',protect:'Your PDF is protected',unlock:'Your PDF is unlocked',rotate:'Your PDF is rotated',ocr:'Your text is ready'};
-const NEXT={pdf:['compress','merge','split','rotate','protect','watermark','sign'],jpg:['jpg-to-pdf','crop-image','resize-image','image-filters'],word:['word-to-pdf','word-to-excel'],excel:['excel-to-pdf'],powerpoint:['powerpoint-to-pdf']};
-const donePage=id=>{const out=(id.match(/-to-(\w+)$/)||[])[1]||(/-image|image-/.test(id)?'jpg':'pdf');
+const NEXT={zip:['image-compressor','image-converter','merge','compress'],pdf:['compress','merge','split','rotate','protect','watermark','sign'],jpg:['jpg-to-pdf','crop-image','resize-image','image-filters'],word:['word-to-pdf','word-to-excel'],excel:['excel-to-pdf'],powerpoint:['powerpoint-to-pdf']};
+const donePage=id=>{const out=id==='zip-builder'?'zip':(id.match(/-to-(\w+)$/)||[])[1]||(/-image|image-/.test(id)?'jpg':'pdf');
   const links=(NEXT[out]||NEXT.pdf).filter(n=>n!==id).map(n=>list.find(t=>t.id===n)).filter(Boolean).slice(0,6)
     .map(t=>`<a href="${slugOf(t.id)&&live.includes(t.id)?'/'+slugOf(t.id):href(t)}">${icon(t.id)}${esc(t.name)}</a>`).join('');
   return `<div data-step="done" hidden><div class="tick" aria-hidden="true">✓</div><h1>${TITLES[id]||'Your file is ready'}</h1><p class="sub info"></p><a class="big dl">Download</a><button class="big alt share" hidden>Share</button><br><button class="link" data-a="reset">← Start again</button><section><h2>Continue with another tool</h2><p>Select the downloaded file there.</p><div class="next">${links}</div></section></div>`;};
