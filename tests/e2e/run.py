@@ -129,6 +129,24 @@ with sync_playwright() as p:
         pg.set_input_files('input[type=file]', [upload('l.pdf', saved(w.write))]); pg.wait_for_function("document.querySelector('.files').textContent.includes('Password protected')")
         assert pg.locator('.view').count() == 0; pg.fill('[name=password]', 'abc'); pg.wait_for_selector('.view >> nth=1'); shot(pg, 'unlock')
     test('unlock preview', 'unlock', [pdf('P', 1)], unlock_view)
+    def out(pg): return PdfReader(io.BytesIO(result(pg)[1])).pages
+    def place(pg, k, fx, fy):
+        b = pg.locator('.pv').nth(k).bounding_box(); pg.mouse.click(b['x'] + b['width'] * fx, b['y'] + b['height'] * fy)
+    def crop_pdf(pg):
+        pg.wait_for_selector('.pv >> nth=1'); pg.wait_for_timeout(300); b = pg.locator('.pv').first.bounding_box()
+        pg.mouse.move(b['x'] + b['width'] * .25, b['y'] + b['height'] * .25); pg.mouse.down(); pg.mouse.move(b['x'] + b['width'] * .75, b['y'] + b['height'] * .75); pg.mouse.up(); shot(pg, 'pdf-crop')
+        got = out(pg)[1]; assert abs(float(got.cropbox.width) / float(got.mediabox.width) - .5) < .03, got.cropbox
+    def placed(field, name):
+        def run(pg):
+            pg.wait_for_selector('.pv >> nth=1'); pg.wait_for_timeout(300); pg.fill(f'[name={field}]', 'MARK'); place(pg, 1, .2, .3); shot(pg, name)
+            at = []; got = out(pg); page = got[1]
+            page.extract_text(visitor_text=lambda t, cm, tm, f, s: at.append((tm[4] / float(page.mediabox.width), tm[5] / float(page.mediabox.height))) if 'MARK' in t else None)
+            assert at and abs(at[0][0] - .2) < .03 and abs(at[0][1] - .7) < .03, at
+            assert 'MARK' not in got[0].extract_text()
+        return run
+    test('crop pdf drag', 'crop', [pdf('P', 2)], crop_pdf)
+    test('edit click placement', 'edit', [pdf('P', 2)], placed('text', 'pdf-edit'))
+    test('sign click placement', 'sign', [pdf('P', 2)], placed('signatureText', 'pdf-sign'))
     test('merge', 'merge', [pdf('A', 2), pdf('B', 1)], merge)
     def merge_rotate(pg):
         pg.wait_for_selector('.go:not([disabled])'); pg.click('[data-a=az]'); pg.click('[data-a=az]')

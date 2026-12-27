@@ -98,3 +98,4 @@ section .next a svg{width:36px;height:28px;flex:none;margin-right:8px}section .n
 .cropbox{position:absolute;border:2px solid #f38020;box-shadow:0 0 0 999px rgba(0,0,0,.45);box-sizing:border-box;pointer-events:none}
 .docview{width:100%;height:420px;border:1px solid var(--line);background:#fff}
 .files li>div.cmpgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cmpgrid figure{margin:0;min-width:0}.cmpgrid img{max-width:100%;border:1px solid var(--line)}
+.pv .mark{color:#111;font-weight:400}
