@@ -251,6 +251,15 @@ with sync_playwright() as p:
         pg.wait_for_selector('.go:not([disabled])'); name, data = result(pg); z = zipfile.ZipFile(io.BytesIO(data))
         assert z.read('n.txt') == b'hello' and z.read('n-2.txt') == b'again' and z.testzip() is None
     test('zip builder', 'zip-builder', [upload('n.txt', b'hello'), upload('n.txt', b'again')], zipped)
+    for tool, value in [('qr-code-generator', 'hello'), ('barcode-generator', 'ABC-123')]:
+        page = ctx.new_page()
+        try:
+            page.goto(f'http://site.test/{tool}'); page.fill('[name=text]', value); page.wait_for_selector('[data-a=png]:not([disabled])'); page.click('[data-a=png]')
+            page.wait_for_selector('.dl', state='visible')
+            with page.expect_download() as dl: page.click('.dl')
+            Image.open(dl.value.path()).verify(); assert page.evaluate('scrollY') < 200; print('PASS', tool)
+        except Exception as e: failed.append(tool); print('FAIL', tool, str(e)[:200])
+        page.close()
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):

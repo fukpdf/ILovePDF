@@ -21,4 +21,6 @@ for l in eng urd ara; do npm pack --silent --ignore-scripts "@tesseract.js-data/
 put @jsquash/jpeg@1.6.0 encode.js meta.js utils.js codec/enc/mozjpeg_enc.js codec/enc/mozjpeg_enc.wasm
 put @fontsource-variable/inter@5.2.5 files/inter-latin-wght-normal.woff2
 put @fontsource-variable/jetbrains-mono@5.2.5 files/jetbrains-mono-latin-wght-normal.woff2
+put qrcode-generator@1.4.4 qrcode.js
+put jsbarcode@3.11.5 dist/JsBarcode.all.min.js
 rm -rf "$tmp"
