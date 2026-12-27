@@ -12,12 +12,15 @@ export function mount(main){
     c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;item.img=c.toDataURL('image/jpeg',.7);item.info=doc.numPages+(doc.numPages>1?' pages':' page');await task.destroy();}
     catch(e){const locked=main.dataset.tool==='unlock'&&e?.name==='PasswordException';item.info=locked?'Password protected':'Cannot read this file';item.bad=!locked}draw();}
   async function pages(file,data){let task;const tiles=[];
-    try{task=(await lib()).getDocument({data:data.slice(0),isEvalSupported:false});const doc=await task.promise,my={file,data,tiles};files=[my];
+    try{task=(await lib()).getDocument({data:data.slice(0),isEvalSupported:false});const doc=await task.promise,my={file,data,tiles};files=[my];const box_=$('.range');if(box_)box_.value='';
       for(let n=1;n<=doc.numPages;n++)tiles.push({n,on:true});draw();
       for(const t of tiles){if(files[0]!==my||t.n>THUMBS)break;const pg=await doc.getPage(t.n),vp=pg.getViewport({scale:140/pg.getViewport({scale:1}).width}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
         await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;t.img=c.toDataURL('image/jpeg',.6);const box=$(`[data-n="${t.n}"] .thumb`);if(box&&files[0]===my)box.innerHTML=`<img alt="" src="${t.img}">`}}
     catch{files=[];draw();msg('Cannot read this file. It may be password protected or damaged.')}
     finally{task?.destroy()}}
+  // "1-3, 5" -> [[0,1,2],[4]]; null when any part is not a real page or range.
+  function ranges(){const max=files[0]?.tiles?.length,out=[];for(const part of ($('.range')?.value||'').split(',')){const m=part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);if(!m)return null;const a=+m[1],z=+(m[2]||a);if(a<1||z<a||z>max)return null;out.push(Array.from({length:z-a+1},(_,i)=>a-1+i))}return out}
+  main.addEventListener('input',e=>{if(!e.target.matches('.range')||!files[0]?.tiles)return;const v=e.target.value.trim(),r=v&&ranges();if(r){const on=new Set(r.flat());files[0].tiles.forEach((t,i)=>t.on=on.has(i))}drawPages();const bad=v&&!r;if(bad)$('.go').disabled=true;msg(bad?`Use page numbers from 1 to ${files[0].tiles.length}, like 1-3, 5.`:'')});
   function drawPages(){const t=files[0].tiles;$('.files').replaceChildren(...t.map(p=>{const li=document.createElement('li');li.dataset.n=p.n;
       li.innerHTML=`<button class="page" data-a="toggle" data-i="${p.n-1}" aria-pressed="${p.on}"><span class="thumb">${p.img?`<img alt="" src="${p.img}">`:''}</span>Page ${p.n}</button>`;return li}));
     const k=t.filter(p=>p.on).length;$('.count').textContent=`${k} of ${t.length} pages selected`;$('.go').disabled=!k;}
@@ -74,10 +77,10 @@ export function mount(main){
       const r=await guard(work);await hold(began);if(my!==job)return;worker?.terminate();worker=null;if(!r?.blob?.size)throw Error();
       url=URL.createObjectURL(r.blob);const a=$('.dl');a.href=url;a.download=r.filename;const kb=r.blob.size/1024;$('.info').textContent=`${r.filename} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;if(id==='compress'){const size=n=>n<MB?Math.ceil(n/1024)+' KB':(n/MB).toFixed(2)+' MB',gain=Math.round((1-r.blob.size/was)*100);$('.info').textContent=(gain>0?`${size(was)} → ${size(r.blob.size)} · ${gain}% smaller`:'This PDF is already well compressed, so it was left unchanged.')+(asked&&r.reached===false?` · ${human(asked)} is not possible without blurring; this is the smallest sharp result.`:'')}if(r.scanned)$('.info').textContent+=` · ${r.scanned} scanned page(s) kept as pictures. Use OCR PDF to get their text.`;files=[];step('done')}
     catch(e){if(my!==job)return;draw();msg(!/unlock|protect/.test(main.dataset.tool)&&/password|encrypt/i.test(e?.message)?'This file is password protected. Unlock it first.':'Could not finish: '+(e?.message||'check the file and options.'))}}
-  async function run(){const my=++job;msg('');const sel=files[0].tiles?.filter(t=>t.on).map(t=>t.n-1),each=!!$('[value=each]')?.checked;bar(0,cfg.busy);const began=Date.now();
-    try{const inputs=files.map(f=>f.file),name=each?'pages.zip':cfg.out;
-      const out=await guard(new Promise((res,rej)=>{const w=engine();w.onmessage=e=>e.data.pct!==undefined?bar(e.data.pct,cfg.busy):e.data.error?rej(Error(e.data.error)):res(e.data.out);w.onerror=()=>rej(Error('engine'));w.postMessage(sel?{data:inputs[0],sel,each}:main.dataset.tool==='merge'?{files:inputs,rot:files.map(f=>f.rot||0)}:inputs)}));if(my!==job)return;
-      bar(100,cfg.busy);await hold(began);if(my!==job)return;url=URL.createObjectURL(new Blob([out],{type:each?'application/zip':'application/pdf'}));const a=$('.dl');a.href=url;a.download=name;const n=files.length,kb=out.byteLength/1024;
+  async function run(){const my=++job;msg('');const sel=files[0].tiles?.filter(t=>t.on).map(t=>t.n-1),each=!!$('[value=each]')?.checked,split_=!!$('[value=ranges]')?.checked,groups=split_?$('.range').value.trim()&&ranges():null;if(split_&&!groups)return msg('Enter page ranges first, like 1-3, 5.');const zip=each||split_;bar(0,cfg.busy);const began=Date.now();
+    try{const inputs=files.map(f=>f.file),name=zip?'pages.zip':cfg.out;
+      const out=await guard(new Promise((res,rej)=>{const w=engine();w.onmessage=e=>e.data.pct!==undefined?bar(e.data.pct,cfg.busy):e.data.error?rej(Error(e.data.error)):res(e.data.out);w.onerror=()=>rej(Error('engine'));w.postMessage(sel?{data:inputs[0],sel,each,groups}:main.dataset.tool==='merge'?{files:inputs,rot:files.map(f=>f.rot||0)}:inputs)}));if(my!==job)return;
+      bar(100,cfg.busy);await hold(began);if(my!==job)return;url=URL.createObjectURL(new Blob([out],{type:zip?'application/zip':'application/pdf'}));const a=$('.dl');a.href=url;a.download=name;const n=files.length,kb=out.byteLength/1024;
       $('.info').textContent=`${name} · ${sel?sel.length+' pages':n+' files joined'} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;files=[];step('done');msg('');}
     catch(e){if(my!==job)return;draw();msg(/memory|allocation/i.test(e.message)?'Your device ran out of memory. Try fewer or smaller files.':'Could not finish. A file may be password protected or damaged.')}
     finally{if(my===job){worker?.terminate();worker=null}}}
@@ -86,6 +89,6 @@ export function mount(main){
   main.addEventListener('drop',e=>{e.preventDefault();add(e.dataTransfer.files)});
   main.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,a=b.dataset.a;
     if(a==='pick')$('input').click();else if(a==='go')(cfg.base?runEngine:run)();else if(a==='reset')reset();else if(a==='cancel'){const id=main.dataset.tool;if(cfg.base&&!OWN.has(id)&&!POOL.has(id)&&$('progress').position<0)return location.reload();cancel();draw();msg('Cancelled.')}
-    else{if(a==='toggle'){files[0].tiles[i].on^=true}else if(a==='all'||a==='none')files[0].tiles.forEach(t=>t.on=a==='all');else if(a==='az'){const dir=b.dataset.dir==='1'?-1:1;files.sort((x,y)=>dir*x.file.name.localeCompare(y.file.name,undefined,{numeric:true}));b.dataset.dir=dir;b.textContent=dir>0?'Sort Z–A':'Sort A–Z'}else if(a==='rot')files[i].rot=((files[i].rot||0)+90)%360;else if(a==='del')files.splice(i,1);else if(a){const j=a==='up'?i-1:i+1;[files[i],files[j]]=[files[j],files[i]]}draw()}});
+    else{if((a==='toggle'||a==='all'||a==='none')&&$('.range')){$('.range').value='';msg('')}if(a==='toggle'){files[0].tiles[i].on^=true}else if(a==='all'||a==='none')files[0].tiles.forEach(t=>t.on=a==='all');else if(a==='az'){const dir=b.dataset.dir==='1'?-1:1;files.sort((x,y)=>dir*x.file.name.localeCompare(y.file.name,undefined,{numeric:true}));b.dataset.dir=dir;b.textContent=dir>0?'Sort Z–A':'Sort A–Z'}else if(a==='rot')files[i].rot=((files[i].rot||0)+90)%360;else if(a==='del')files.splice(i,1);else if(a){const j=a==='up'?i-1:i+1;[files[i],files[j]]=[files[j],files[i]]}draw()}});
   return reset;
 }
