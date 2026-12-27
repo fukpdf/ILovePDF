@@ -18,7 +18,8 @@ Code: `public/shell/tool.js`, `site.css`, `split-worker.js`, `merge-worker.js`. 
 | Redact | page preview with drag boxes (existed before) |
 
 ## Not done
-- AI Summarizer, Translate, Background Remover: new pages are placeholders linking to the old pages.
+- Added later: AI Summarizer, Translate (needs a consent tick; text goes to MyMemory) and Background Remover (model runtime from jsDelivr, image stays on device) now use the new design.
+- Removed 5 files that nothing loaded. The other old scripts are still used by old-design pages such as image compressor, QR and barcode.
 - Merge does not accept password-protected PDFs. Sign has typed name only.
 - Organize drag-and-drop is mouse only; on touch use the arrows.
 - Legacy `.doc` has no preview; PowerPoint preview is text only.

@@ -5,6 +5,8 @@ const CDN='/vendor/';
 export function mount(main){
   const cfg=TOOLS[main.dataset.tool]||{min:main.dataset.tool==='compare'?2:1,base:true},input=main.querySelector('input[type=file]'),exts=input.accept.split(',').filter(x=>x[0]==='.'),ok_=f=>!exts.length||exts.some(x=>f.name.toLowerCase().endsWith(x)),$=s=>main.querySelector(s);let files=[],worker,pdfjs;
   const msg=t=>$('.msg').textContent=t;
+  // Translation is the one tool that sends text out, so it needs an explicit yes.
+  if(main.dataset.tool==='translate')$('aside .go').insertAdjacentHTML('beforebegin','<label class="opt"><input type="checkbox" class="consent"> I agree that the text of this PDF is sent to the MyMemory translation service.</label>');
   if(main.dataset.tool==='sign')$('aside .go').insertAdjacentHTML('beforebegin','<input type="hidden" name="x"><input type="hidden" name="y">');
   const hint={crop:'Drag on a page to choose the area to keep.',edit:'Click a page to place your text.',sign:'Click a page to place your signature.'}[main.dataset.tool];
   if(hint)$('aside .go').insertAdjacentHTML('beforebegin',`<p class="count">${hint}</p>`);
@@ -69,13 +71,14 @@ export function mount(main){
     s.className='mark';s.textContent=$(`[name=${sign?'signatureText':'text'}]`).value||(sign?'Signed':'');const scale=p.w/p.pw;s.style.fontSize=(sign?26:parseFloat($('[name=fontSize]').value)||14)*scale+'px';
     const x=$('[name=x]').value,y=$('[name=y]').value;if(sign&&!x&&!y)Object.assign(s.style,{right:40*scale+'px',bottom:36*scale+'px'});else Object.assign(s.style,{left:(x===''?50:num('x'))+'%',bottom:100-(y===''?50:num('y'))+'%'})}
   main.addEventListener('input',()=>{if(/^(watermark|page-numbers|crop|edit|sign)$/.test(main.dataset.tool)&&files[0]?.views)draw()});
-  const IMG=/^(crop-image|resize-image|image-filters)$/,SIZES={'1:1':[1080,1080],'16:9':[1920,1080],a4:[2480,3508],hd:[1920,1080]},CSS={grayscale:'grayscale(1)',sepia:'sepia(1)',blur:'blur(2px)',brighten:'brightness(1.3)',contrast:'contrast(1.5)',invert:'invert(1)'};
+  const IMG=/^(crop-image|resize-image|image-filters|background-remover)$/,SIZES={'1:1':[1080,1080],'16:9':[1920,1080],a4:[2480,3508],hd:[1920,1080]},CSS={grayscale:'grayscale(1)',sepia:'sepia(1)',blur:'blur(2px)',brighten:'brightness(1.3)',contrast:'contrast(1.5)',invert:'invert(1)'};
   const pct=(n,d)=>{const v=parseFloat($(`[name=${n}]`).value);return Number.isFinite(v)?Math.min(100,Math.max(0,v)):d};
   const place=box=>Object.assign(box.style,{left:pct('x',0)+'%',top:pct('y',0)+'%',width:pct('width',100)+'%',height:pct('height',100)+'%'});
   function stage(f){const id=main.dataset.tool,li=document.createElement('li');li.className='liveview';li.innerHTML=`<div class="frame"><img alt="" src="${f.img}" draggable="false">${id==='crop-image'?'<i class="cropbox"></i>':''}</div><small></small>`;
     const img=li.querySelector('img'),cap=li.querySelector('small'),show=()=>{const W=img.naturalWidth,H=img.naturalHeight;
       if(id==='crop-image'){place(li.querySelector('i'));cap.textContent=`Drag on the picture to choose the area · ${Math.floor(W*pct('width',100)/100)} × ${Math.floor(H*pct('height',100)/100)} px`}
       else if(id==='resize-image'){const [w,h]=SIZES[$('[name=preset]').value]||[parseInt($('[name=width]').value,10)||W,parseInt($('[name=height]').value,10)||H];img.style.aspectRatio=`${w}/${h}`;img.style.width=`min(100%, ${420*w/h}px)`;cap.textContent=`${W} × ${H} px → ${w} × ${h} px`}
+      else if(id==='background-remover'){cap.textContent='Original picture. The background is removed on your device.'}
       else{const k=$('[name=filter]').value;img.style.filter=CSS[k]||'';cap.textContent=CSS[k]?'Preview is approximate':'No live preview for this filter'}};
     img.onload=show;
     if(id==='crop-image'){const fr=li.querySelector('.frame');fr.style.touchAction='none';fr.onpointerdown=e=>{e.preventDefault();const r=fr.getBoundingClientRect(),at=ev=>[Math.round(Math.min(100,Math.max(0,(ev.clientX-r.left)/r.width*100))),Math.round(Math.min(100,Math.max(0,(ev.clientY-r.top)/r.height*100)))],a=at(e);fr.setPointerCapture(e.pointerId);
@@ -137,7 +140,7 @@ export function mount(main){
     msg(box.hidden||$('.amount').value===''?'':sizeProblem())}
   main.addEventListener('input',sizeUi);
   async function runEngine(){const bad=sizeProblem();if(bad)return msg(bad);const asked=$('[name=level]')?.value==='custom'?target():0,my=++job;msg('');step('busy');$('progress').removeAttribute('value');$('.label').textContent='Processing…';const began=Date.now(),clock=setInterval(()=>{if(my!==job||$('[data-step=busy]').hidden)return clearInterval(clock);if(!$('progress').hasAttribute('value'))$('.label').textContent=`Processing… ${Math.round((Date.now()-began)/1000)}s`},1000);
-    try{const id_=main.dataset.tool,opts={};main.querySelectorAll('[name]').forEach(e=>{if(e.value!=='')opts[e.name]=e.value});
+    try{const id_=main.dataset.tool,opts={};if(id_==='translate'&&!$('.consent').checked){step('preview');return msg('Tick the box to allow translation first.')}if(id_==='background-remover')await script('/js/bg-ai-engine.js').catch(()=>{});main.querySelectorAll('[name]').forEach(e=>{if(e.value!=='')opts[e.name]=e.value});
       if(opts.level==='custom')opts.target=target();if(id_==='jpg-to-pdf')opts.rotations=files.map(f=>f.rot||0).join(',');
       const input_=main.dataset.tool==='scan-to-pdf'?await Promise.all(files.map(turned)):files.map(f=>f.file);if(my!==job)return;
       const was=files[0].file.size,id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker(/^(un)?(protect|lock)$/.test(id)?'/shell/qpdf-worker.js':id==='compress'?'/shell/compress-worker.js':'/shell/engine-worker.js');worker.onmessage=({data})=>data.pct!==undefined?my===job&&bar(data.pct,'Compressing'):data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):FILES.has(id)?import('/shell/files.js').then(m=>m.run(id,input_,opts,()=>my!==job,pct=>my===job&&bar(pct,'Processing'))):id==='pdf-to-word'?import('/shell/pdf2word.js').then(m=>m.convert(input_[0],()=>my!==job,pct=>my===job&&bar(pct,'Converting'))):load().then(()=>window.BrowserTools.process(id,input_,opts));
