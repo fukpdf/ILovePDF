@@ -1,8 +1,9 @@
 // Every page of the result is a flat image, so covered content cannot be recovered from the file.
+import { showResult, clearResult } from './result.js';
 const PDFJS = '/vendor/pdfjs-dist@4.10.38/build/';
 export function mount(main) {
   const $ = s => main.querySelector(s), input = $('input[type=file]'), view = $('.sheet canvas');
-  let doc, boxes = [], page = 1, start, live, url, job = 0, drawing = 0;
+  let doc, boxes = [], page = 1, start, live, job = 0, drawing = 0;
   const msg = t => ($('.msg').textContent = t);
   const step = n => main.querySelectorAll('[data-step]').forEach(e => (e.hidden = e.dataset.step !== n));
   const lib = () => import(PDFJS + 'pdf.min.mjs').then(m => ((m.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'), m));
@@ -32,7 +33,7 @@ export function mount(main) {
     $('[data-a=prev]').disabled = n === 1; $('[data-a=next]').disabled = n === doc.numPages; paint();
   }
   function reset() {
-    job++; drawing++; doc?.destroy(); doc = null; boxes = []; live = start = null; if (url) URL.revokeObjectURL(url); url = null; input.value = ''; msg(''); step('upload');
+    job++; drawing++; doc?.destroy(); doc = null; boxes = []; live = start = null; clearResult(); input.value = ''; msg(''); step('upload');
   }
   async function open(file) {
     reset(); const my = job;
@@ -56,8 +57,7 @@ export function mount(main) {
         $('progress').value = (n / (doc.numPages + 1)) * 100; $('.label').textContent = `Redacting page ${n} of ${doc.numPages}`;
       }
       const bytes = await out.save(); if (my !== job) return;
-      url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-      $('.dl').href = url; $('.dl').download = 'redacted.pdf'; step('done');
+      showResult(main, { blob: new Blob([bytes], { type: 'application/pdf' }), name: 'redacted.pdf', detail: 'check every page before sharing' }); step('done');
     } catch { if (my === job) { step('preview'); msg('Could not finish. Your device may be out of memory.'); } }
   }
   const at = e => { const r = view.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };

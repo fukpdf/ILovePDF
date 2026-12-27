@@ -1,0 +1,330 @@
+[
+ {
+  "id": "merge",
+  "name": "Merge",
+  "category": "Organize PDFs",
+  "url": "/merge-pdf",
+  "accept": ".pdf",
+  "multiple": true
+ },
+ {
+  "id": "split",
+  "name": "Split",
+  "category": "Organize PDFs",
+  "url": "/split-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "rotate",
+  "name": "Rotate PDF",
+  "category": "Organize PDFs",
+  "url": "/rotate-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "crop",
+  "name": "Crop",
+  "category": "Organize PDFs",
+  "url": "/crop-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "organize",
+  "name": "Organize PDF",
+  "category": "Organize PDFs",
+  "url": "/organize-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "compress",
+  "name": "Compress PDF",
+  "category": "Compress & Optimize",
+  "url": "/compress-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "pdf-to-word",
+  "name": "PDF to Word",
+  "category": "Convert From PDF",
+  "url": "/pdf-to-word",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "pdf-to-powerpoint",
+  "name": "PDF to PowerPoint",
+  "category": "Convert From PDF",
+  "url": "/pdf-to-powerpoint",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "pdf-to-excel",
+  "name": "PDF to Excel",
+  "category": "Convert From PDF",
+  "url": "/pdf-to-excel",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "pdf-to-jpg",
+  "name": "PDF to JPG",
+  "category": "Convert From PDF",
+  "url": "/pdf-to-jpg",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "word-to-pdf",
+  "name": "Word to PDF",
+  "category": "Convert To PDF",
+  "url": "/word-to-pdf",
+  "accept": ".doc,.docx",
+  "multiple": false
+ },
+ {
+  "id": "powerpoint-to-pdf",
+  "name": "PowerPoint to PDF",
+  "category": "Convert To PDF",
+  "url": "/powerpoint-to-pdf",
+  "accept": ".ppt,.pptx",
+  "multiple": false
+ },
+ {
+  "id": "excel-to-pdf",
+  "name": "Excel to PDF",
+  "category": "Convert To PDF",
+  "url": "/excel-to-pdf",
+  "accept": ".xls,.xlsx",
+  "multiple": false
+ },
+ {
+  "id": "word-to-excel",
+  "name": "Word to Excel",
+  "category": "Convert To PDF",
+  "url": "/word-to-excel",
+  "accept": ".docx",
+  "multiple": false
+ },
+ {
+  "id": "jpg-to-pdf",
+  "name": "JPG to PDF",
+  "category": "Convert To PDF",
+  "url": "/jpg-to-pdf",
+  "accept": ".jpg,.jpeg,.png",
+  "multiple": true
+ },
+ {
+  "id": "html-to-pdf",
+  "name": "HTML to PDF",
+  "category": "Convert To PDF",
+  "url": "/html-to-pdf",
+  "accept": ".html,.htm",
+  "multiple": false
+ },
+ {
+  "id": "edit",
+  "name": "Edit PDF",
+  "category": "Edit & Annotate",
+  "url": "/edit-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "watermark",
+  "name": "Watermark",
+  "category": "Edit & Annotate",
+  "url": "/watermark-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "sign",
+  "name": "Sign PDF",
+  "category": "Edit & Annotate",
+  "url": "/sign-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "page-numbers",
+  "name": "Add Page Numbers",
+  "category": "Edit & Annotate",
+  "url": "/add-page-numbers",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "redact",
+  "name": "Redact PDF",
+  "category": "Edit & Annotate",
+  "url": "/redact-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "protect",
+  "name": "Protect PDF",
+  "category": "Security",
+  "url": "/protect-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "unlock",
+  "name": "Unlock PDF",
+  "category": "Security",
+  "url": "/unlock-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "background-remover",
+  "name": "Background Remover",
+  "category": "Image Tools",
+  "url": "/background-remover",
+  "accept": ".jpg,.jpeg,.png,.webp",
+  "multiple": false
+ },
+ {
+  "id": "crop-image",
+  "name": "Crop Image",
+  "category": "Image Tools",
+  "url": "/crop-image",
+  "accept": ".jpg,.jpeg,.png,.webp",
+  "multiple": false
+ },
+ {
+  "id": "resize-image",
+  "name": "Image Resize",
+  "category": "Image Tools",
+  "url": "/resize-image",
+  "accept": ".jpg,.jpeg,.png,.webp",
+  "multiple": false
+ },
+ {
+  "id": "image-filters",
+  "name": "Image Filters",
+  "category": "Image Tools",
+  "url": "/image-filters",
+  "accept": ".jpg,.jpeg,.png,.webp",
+  "multiple": false
+ },
+ {
+  "id": "image-compressor",
+  "name": "Image Compressor",
+  "category": "Image Tools",
+  "url": "/image-compressor",
+  "accept": ".jpg,.jpeg,.png,.webp",
+  "multiple": true
+ },
+ {
+  "id": "image-converter",
+  "name": "Image Converter",
+  "category": "Image Tools",
+  "url": "/image-converter",
+  "accept": ".jpg,.jpeg,.png,.webp",
+  "multiple": true
+ },
+ {
+  "id": "numbers-to-words",
+  "name": "Numbers to Words",
+  "category": "Advanced Tools",
+  "url": "/numbers-to-words",
+  "accept": null,
+  "multiple": false
+ },
+ {
+  "id": "currency-converter",
+  "name": "Currency Converter",
+  "category": "Advanced Tools",
+  "url": "/currency-converter",
+  "accept": null,
+  "multiple": false
+ },
+ {
+  "id": "repair",
+  "name": "Repair",
+  "category": "Advanced Tools",
+  "url": "/repair-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "scan-to-pdf",
+  "name": "Scan",
+  "category": "Advanced Tools",
+  "url": "/scan-pdf",
+  "accept": ".jpg,.jpeg,.png",
+  "multiple": true
+ },
+ {
+  "id": "ocr",
+  "name": "OCR",
+  "category": "Advanced Tools",
+  "url": "/ocr-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "compare",
+  "name": "Compare",
+  "category": "Advanced Tools",
+  "url": "/compare-pdf",
+  "accept": ".pdf",
+  "multiple": true
+ },
+ {
+  "id": "ai-summarize",
+  "name": "AI Summarizer",
+  "category": "Advanced Tools",
+  "url": "/ai-summarizer",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "translate",
+  "name": "Translate",
+  "category": "Advanced Tools",
+  "url": "/translate-pdf",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "workflow",
+  "name": "Workflow Builder",
+  "category": "Advanced Tools",
+  "url": "/workflow-builder",
+  "accept": ".pdf",
+  "multiple": false
+ },
+ {
+  "id": "qr-code-generator",
+  "name": "QR Code Generator",
+  "category": "Advanced Tools",
+  "url": "/qr-code-generator",
+  "accept": null,
+  "multiple": false
+ },
+ {
+  "id": "barcode-generator",
+  "name": "Barcode Generator",
+  "category": "Advanced Tools",
+  "url": "/barcode-generator",
+  "accept": null,
+  "multiple": false
+ },
+ {
+  "id": "zip-builder",
+  "name": "ZIP Builder",
+  "category": "Advanced Tools",
+  "url": "/zip-builder",
+  "accept": "*",
+  "multiple": true
+ }
+]

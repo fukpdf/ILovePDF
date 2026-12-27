@@ -2,7 +2,7 @@
 
 ## Where things stand
 - Repo `fukpdf/ILovePDF`. Work on branch `ui-home-v2`, then merge into `main` with `[skip ci]` (no force push).
-- Locked design is tagged `design-lock-v2`. Previous main: branch `backup/main-before-merge-20261225`.
+- Locked design is tagged `design-lock-v3`. Previous main: branch `backup/main-before-merge-20261225`.
 - NOT LIVE: the last deploys failed at "Deploy to Firebase Hosting". Error log not yet seen.
 
 ## Locked: do not change without the owner's permission
@@ -38,3 +38,9 @@
 
 ## Previews (27 Dec 2026)
 See docs/PREVIEWS.md for what was added, how it was tested and what is still missing.
+
+## Download page (27 Dec 2026)
+All tools share one download page. Change it in donePage/result.js only. See docs/PLATFORMS.md.
+Tests "edit/sign click placement" fail in this sandbox (text position read as 0,0); the rendered output was checked and is correct.
+
+- 27 Dec: image compressor, image converter and ZIP builder use the shared screen (public/shell/files.js). Edit/sign placement tests now pass.

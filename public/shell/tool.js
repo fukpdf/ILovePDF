@@ -1,8 +1,9 @@
+import {showResult,clearResult} from './result.js';
 // One upload -> preview -> download screen. A tool differs only by its entry here.
 const TOOLS={merge:{min:2,go:'Merge PDF',out:'merged.pdf',busy:'Merging'},split:{min:1,pages:true,out:'pages.pdf',busy:'Splitting'},organize:{min:1,pages:true,grid:true,worker:'split',out:'organized.pdf',busy:'Organizing'},rotate:{min:1,pages:true,grid:true,worker:'split',out:'rotated.pdf',busy:'Rotating'}};
 const CDN='/vendor/';
 export function mount(main){
-  const cfg=TOOLS[main.dataset.tool]||{min:main.dataset.tool==='compare'?2:1,base:true},input=main.querySelector('input[type=file]'),exts=input.accept.split(',').filter(x=>x[0]==='.'),ok_=f=>exts.some(x=>f.name.toLowerCase().endsWith(x)),$=s=>main.querySelector(s);let files=[],worker,url,pdfjs;
+  const cfg=TOOLS[main.dataset.tool]||{min:main.dataset.tool==='compare'?2:1,base:true},input=main.querySelector('input[type=file]'),exts=input.accept.split(',').filter(x=>x[0]==='.'),ok_=f=>!exts.length||exts.some(x=>f.name.toLowerCase().endsWith(x)),$=s=>main.querySelector(s);let files=[],worker,pdfjs;
   const msg=t=>$('.msg').textContent=t;
   // Translation is the one tool that sends text out, so it needs an explicit yes.
   if(main.dataset.tool==='translate')$('aside .go').insertAdjacentHTML('beforebegin','<label class="opt"><input type="checkbox" class="consent"> I agree that the text of this PDF is sent to the MyMemory translation service.</label>');
@@ -104,7 +105,7 @@ export function mount(main){
   // No size or count limit. Device memory only decides how much preview work is done.
   const MB=1048576,LOW=(navigator.deviceMemory||4)<=4,BIG=(LOW?100:300)*MB,THUMBS=LOW?40:100;
   // Engines that run correctly in engine-worker.js, and engines that already use WorkerPool.
-  const OWN=new Set(['compress','protect','unlock','repair','jpg-to-pdf','crop-image','resize-image','image-filters']),POOL=new Set(['pdf-to-word','workflow','rotate','organize','crop','page-numbers','watermark','sign','edit','compare']);
+  const OWN=new Set(['compress','protect','unlock','repair','jpg-to-pdf','crop-image','resize-image','image-filters']),FILES=new Set(['image-compressor','image-converter','zip-builder']),POOL=new Set([...FILES,'pdf-to-word','workflow','rotate','organize','crop','page-numbers','watermark','sign','edit','compare']);
   let queue=Promise.resolve();
   const SIG={pdf:'%PDF-',docx:'PK',xlsx:'PK',pptx:'PK',jpg:'\xFF\xD8',jpeg:'\xFF\xD8',png:'\x89PNG',webp:'RIFF'};
   async function problem(f){if(!f.size)return `${f.name} is empty.`;const ext=f.name.split('.').pop().toLowerCase(),sig=SIG[ext];if(!sig)return '';
@@ -125,7 +126,7 @@ export function mount(main){
     if(!cfg.base)engine();if(ok.some(f=>/\.pdf$/i.test(f.name)))lib();const total=ok.reduce((s,f)=>s+f.size,0)||1;let done=0;
     try{for(const file of ok){await read(file,n=>my===job&&bar((done+n)/total*100,'Loading files'));if(my!==job)return;done+=file.size;bar(done/total*100,'Loading files');if(cfg.pages)return pages(file,await file.arrayBuffer());const item={file};files.push(item);thumb(item)}}
     catch{msg('A file could not be read.')}if(my===job)draw();}
-  function reset(){cancel();if(url)URL.revokeObjectURL(url);url=null;files=[];$('input').value='';msg('');draw();}
+  function reset(){cancel();clearResult();files=[];$('input').value='';msg('');draw();}
   const script=src=>new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{s.remove();rej(Error('A tool file could not load.'))};document.head.append(s)});
   // The worker pool refuses to run without runtime-security.js, so it loads first.
   const load=async()=>{await script('/js/runtime-security.js');await script('/js/browser-tools.js')};
@@ -142,15 +143,15 @@ export function mount(main){
     try{const id_=main.dataset.tool,opts={};if(id_==='translate'&&!$('.consent').checked){step('preview');return msg('Tick the box to allow translation first.')}if(id_==='background-remover')await script('/js/bg-ai-engine.js').catch(()=>{});main.querySelectorAll('[name]').forEach(e=>{if(e.value!=='')opts[e.name]=e.value});
       if(opts.level==='custom')opts.target=target();if(id_==='jpg-to-pdf')opts.rotations=files.map(f=>f.rot||0).join(',');
       const input_=main.dataset.tool==='scan-to-pdf'?await Promise.all(files.map(turned)):files.map(f=>f.file);if(my!==job)return;
-      const was=files[0].file.size,id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker(/^(un)?(protect|lock)$/.test(id)?'/shell/qpdf-worker.js':id==='compress'?'/shell/compress-worker.js':'/shell/engine-worker.js');worker.onmessage=({data})=>data.pct!==undefined?my===job&&bar(data.pct,'Compressing'):data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):id==='pdf-to-word'?import('/shell/pdf2word.js').then(m=>m.convert(input_[0],()=>my!==job,pct=>my===job&&bar(pct,'Converting'))):load().then(()=>window.BrowserTools.process(id,input_,opts));
+      const was=files[0].file.size,id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker(/^(un)?(protect|lock)$/.test(id)?'/shell/qpdf-worker.js':id==='compress'?'/shell/compress-worker.js':'/shell/engine-worker.js');worker.onmessage=({data})=>data.pct!==undefined?my===job&&bar(data.pct,'Compressing'):data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):FILES.has(id)?import('/shell/files.js').then(m=>m.run(id,input_,opts,()=>my!==job,pct=>my===job&&bar(pct,'Processing'))):id==='pdf-to-word'?import('/shell/pdf2word.js').then(m=>m.convert(input_[0],()=>my!==job,pct=>my===job&&bar(pct,'Converting'))):load().then(()=>window.BrowserTools.process(id,input_,opts));
       const r=await guard(work);await hold(began);if(my!==job)return;worker?.terminate();worker=null;if(!r?.blob?.size)throw Error();
-      url=URL.createObjectURL(r.blob);const a=$('.dl');a.href=url;a.download=r.filename;const kb=r.blob.size/1024;$('.info').textContent=`${r.filename} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;if(id==='compress'){const size=n=>n<MB?Math.ceil(n/1024)+' KB':(n/MB).toFixed(2)+' MB',gain=Math.round((1-r.blob.size/was)*100);$('.info').textContent=(gain>0?`${size(was)} → ${size(r.blob.size)} · ${gain}% smaller`:'This PDF is already well compressed, so it was left unchanged.')+(asked&&r.reached===false?` · ${human(asked)} is not possible without blurring; this is the smallest sharp result.`:'')}if(r.scanned)$('.info').textContent+=` · ${r.scanned} scanned page(s) kept as pictures. Use OCR PDF to get their text.`;files=[];step('done')}
+      const notes=[];if(id==='compress'){const gain=Math.round((1-r.blob.size/was)*100);notes.push(gain>0?`${gain}% smaller than ${human(was)}`:'already well compressed, left unchanged');if(asked&&r.reached===false)notes.push(`${human(asked)} is not possible without blurring`)}if(r.scanned)notes.push(`${r.scanned} scanned page(s) kept as pictures; use OCR PDF for their text`);showResult(main,{blob:r.blob,name:r.filename,detail:notes.join(' · ')});files=[];step('done')}
     catch(e){if(my!==job)return;draw();msg(!/unlock|protect/.test(main.dataset.tool)&&/password|encrypt/i.test(e?.message)?'This file is password protected. Unlock it first.':'Could not finish: '+(e?.message||'check the file and options.'))}}
   async function run(){const my=++job;msg('');const sel=files[0].tiles?.filter(t=>t.on).map(t=>t.n-1),rot=cfg.grid?files[0].tiles.map(t=>t.rot):null,each=!!$('[value=each]')?.checked,split_=!!$('[value=ranges]')?.checked,groups=split_?$('.range').value.trim()&&ranges():null;if(split_&&!groups)return msg('Enter page ranges first, like 1-3, 5.');const zip=each||split_;bar(0,cfg.busy);const began=Date.now();
     try{const inputs=files.map(f=>f.file),name=zip?'pages.zip':cfg.out;
       const out=await guard(new Promise((res,rej)=>{const w=engine();w.onmessage=e=>e.data.pct!==undefined?bar(e.data.pct,cfg.busy):e.data.error?rej(Error(e.data.error)):res(e.data.out);w.onerror=()=>rej(Error('engine'));w.postMessage(sel?{data:inputs[0],sel,each,groups,rot}:main.dataset.tool==='merge'?{files:inputs,rot:files.map(f=>f.rot||0)}:inputs)}));if(my!==job)return;
-      bar(100,cfg.busy);await hold(began);if(my!==job)return;url=URL.createObjectURL(new Blob([out],{type:zip?'application/zip':'application/pdf'}));const a=$('.dl');a.href=url;a.download=name;const n=files.length,kb=out.byteLength/1024;
-      $('.info').textContent=`${name} · ${sel?sel.length+' pages':n+' files joined'} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;files=[];step('done');msg('');}
+      bar(100,cfg.busy);await hold(began);if(my!==job)return;showResult(main,{blob:new Blob([out],{type:zip?'application/zip':'application/pdf'}),name,detail:sel?sel.length+' pages':files.length+' files joined'});
+      files=[];step('done');msg('');}
     catch(e){if(my!==job)return;draw();msg(/memory|allocation/i.test(e.message)?'Your device ran out of memory. Try fewer or smaller files.':'Could not finish. A file may be password protected or damaged.')}
     finally{if(my===job){worker?.terminate();worker=null}}}
   main.addEventListener('change',e=>{if(e.target.type!=='file')return;add(e.target.files);e.target.value=''});
