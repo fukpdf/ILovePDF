@@ -147,6 +147,18 @@ with sync_playwright() as p:
     test('crop pdf drag', 'crop', [pdf('P', 2)], crop_pdf)
     test('edit click placement', 'edit', [pdf('P', 2)], placed('text', 'pdf-edit'))
     test('sign click placement', 'sign', [pdf('P', 2)], placed('signatureText', 'pdf-sign'))
+    def translate_consent(pg):
+        pg.wait_for_selector('.go:not([disabled])'); sent = []; pg.on('request', lambda r: 'mymemory' in r.url and sent.append(r.url))
+        pg.click('.go'); pg.wait_for_function("document.querySelector('.msg').textContent.includes('Tick the box')"); assert not sent
+    def bg_view(pg):
+        pg.wait_for_selector('.liveview img'); shot(pg, 'bg')
+    test('translate needs consent', 'translate', [pdf('P', 2)], translate_consent)
+    test('background preview', 'background-remover', [INPUT['.jpg']], bg_view)
+    def summary(pg):
+        pg.wait_for_selector('.go:not([disabled])'); name, data = result(pg); assert name.endswith('.txt') and b'Sentence' in data, name
+    b = io.BytesIO(); c = canvas.Canvas(b)
+    for i in range(30): c.drawString(60, 800 - i * 22, f'Sentence {i} explains that the quarterly report shows steady growth in sales.')
+    c.save(); test('ai summary', 'ai-summarize', [{'name': 't.pdf', 'mimeType': 'application/pdf', 'buffer': b.getvalue()}], summary)
     test('merge', 'merge', [pdf('A', 2), pdf('B', 1)], merge)
     def merge_rotate(pg):
         pg.wait_for_selector('.go:not([disabled])'); pg.click('[data-a=az]'); pg.click('[data-a=az]')
@@ -171,6 +183,7 @@ with sync_playwright() as p:
     for tool in [t for t in ENGINE if t not in ('protect', 'unlock', 'ocr')]:
         accept = re.search(r'accept="([^"]+)"', open(f'{ROOT}/{slug(tool)}.html').read())[1].split(',')
         if tool in ('rotate', 'organize'): continue  # covered by the grid tests
+        if tool in ('translate', 'ai-summarize'): continue  # own tests (translate calls an outside service)
         ext = next((e for e in accept if e in INPUT), accept[0])
         files = [pdf('Z', 3, tool.startswith('pdf-to'))] if ext == '.pdf' else [INPUT[ext]]
         if tool == 'compare': files.append(pdf('Y', 2))
@@ -243,5 +256,6 @@ with sync_playwright() as p:
     test('cancel stops worker', 'merge', [pdf('A', 1), pdf('B', 1)], cancel_kills)
     def big(pg): pg.wait_for_selector('.go:not([disabled])'); assert len(PdfReader(io.BytesIO(result(pg)[1])).pages) == 1200
     test('60 files, 1200 pages', 'merge', [pdf(f'F{i}', 20) for i in range(60)], big)
+outside = [u for u in outside if 'onnxruntime-web' not in u]  # background remover model runtime, as on the old page
 if outside: failed.append('outside requests'); print('FAIL outside requests', outside[:5])
 print('failed:', failed); sys.exit(1 if failed else 0)
