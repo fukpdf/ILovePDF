@@ -64,6 +64,12 @@ with sync_playwright() as p:
         pg.wait_for_selector('.page'); pg.click('.page[data-i="1"]'); assert pages(result(pg)[1]) == ['P1', 'P3']
     def split_zip(pg):
         pg.wait_for_selector('.page'); pg.check('[value=each]'); assert len(zipfile.ZipFile(io.BytesIO(result(pg)[1])).namelist()) == 3
+    def split_ranges(pg):
+        pg.wait_for_selector('.page'); pg.fill('.range', '9'); assert pg.locator('.go').is_disabled()
+        pg.fill('.range', '1-2, 3'); pg.check('[value=ranges]')
+        if os.environ.get('SHOT2'): pg.screenshot(path=os.environ['SHOT2'])
+        z = zipfile.ZipFile(io.BytesIO(result(pg)[1])); assert [pages(z.read(n)) for n in z.namelist()] == [['P1', 'P2'], ['P3']]
+    test('split ranges', 'split', [pdf('P', 3)], split_ranges)
     test('merge', 'merge', [pdf('A', 2), pdf('B', 1)], merge)
     def merge_rotate(pg):
         pg.wait_for_selector('.go:not([disabled])'); pg.click('[data-a=az]'); pg.click('[data-a=az]')
