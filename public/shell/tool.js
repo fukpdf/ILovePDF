@@ -4,6 +4,9 @@ const CDN='/vendor/';
 export function mount(main){
   const cfg=TOOLS[main.dataset.tool]||{min:main.dataset.tool==='compare'?2:1,base:true},input=main.querySelector('input[type=file]'),exts=input.accept.split(',').filter(x=>x[0]==='.'),ok_=f=>exts.some(x=>f.name.toLowerCase().endsWith(x)),$=s=>main.querySelector(s);let files=[],worker,url,pdfjs;
   const msg=t=>$('.msg').textContent=t;
+  if(main.dataset.tool==='sign')$('aside .go').insertAdjacentHTML('beforebegin','<input type="hidden" name="x"><input type="hidden" name="y">');
+  const hint={crop:'Drag on a page to choose the area to keep.',edit:'Click a page to place your text.',sign:'Click a page to place your signature.'}[main.dataset.tool];
+  if(hint)$('aside .go').insertAdjacentHTML('beforebegin',`<p class="count">${hint}</p>`);
   if(main.dataset.tool==='scan-to-pdf')$('[data-step=preview] .tools').insertAdjacentHTML('beforeend','<button data-a="az">Sort A–Z</button>');
   async function turned(f){if(!f.rot)return f.file;const b=await createImageBitmap(f.file),side=f.rot%180,c=document.createElement('canvas');c.width=side?b.height:b.width;c.height=side?b.width:b.height;const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(f.rot*Math.PI/180);x.drawImage(b,-b.width/2,-b.height/2);
     const type=/png$/i.test(f.file.name)?'image/png':'image/jpeg',out=await new Promise(r=>c.toBlob(r,type,.95));c.width=c.height=0;return new File([out],f.file.name,{type})}
@@ -17,7 +20,7 @@ export function mount(main){
   const thumb=item=>queue=queue.then(()=>preview(item));
   async function preview(item){if(!files.includes(item))return;if(item.file.size>BIG){item.info=Math.round(item.file.size/MB)+' MB';return draw()}const n=item.file.name;if(!/\.pdf$/i.test(n)){if(/\.(jpe?g|png|webp)$/i.test(n))item.img=URL.createObjectURL(item.file);item.info=Math.max(1,Math.round(item.file.size/1024))+' KB';if(!input.multiple)item.html=await docHtml(item.file).catch(()=>'');return draw()}try{const m=await lib(),task=m.getDocument({data:await item.file.arrayBuffer(),isEvalSupported:false}),doc=await task.promise,page=await doc.getPage(1),v=page.getViewport({scale:1}),vp=page.getViewport({scale:150/v.width}),c=document.createElement('canvas');
     c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;item.img=c.toDataURL('image/jpeg',.7);item.info=doc.numPages+(doc.numPages>1?' pages':' page');
-    if((!input.multiple||main.dataset.tool==='compare')&&!cfg.pages){draw();item.views=[];for(let k=1;k<=Math.min(doc.numPages,THUMBS)&&files.includes(item);k++){const pg=await doc.getPage(k),vw=pg.getViewport({scale:140/pg.getViewport({scale:1}).width}),cv=document.createElement('canvas');cv.width=vw.width;cv.height=vw.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:vw}).promise;item.views.push({img:cv.toDataURL('image/jpeg',.6),w:cv.width,h:cv.height});draw()}}
+    if((!input.multiple||main.dataset.tool==='compare')&&!cfg.pages){draw();item.views=[];for(let k=1;k<=Math.min(doc.numPages,THUMBS)&&files.includes(item);k++){const pg=await doc.getPage(k),vw=pg.getViewport({scale:140/pg.getViewport({scale:1}).width}),cv=document.createElement('canvas');cv.width=vw.width;cv.height=vw.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:vw}).promise;item.views.push({img:cv.toDataURL('image/jpeg',.6),w:cv.width,h:cv.height,pw:vw.width/vw.scale});draw()}}
     await task.destroy();}
     catch(e){const locked=main.dataset.tool==='unlock'&&e?.name==='PasswordException';item.info=locked?'Password protected':'Cannot read this file';item.bad=!locked}draw();}
   async function pages(file,data){let task;const tiles=[];
@@ -43,14 +46,28 @@ export function mount(main){
       const im=li.querySelector('img');if(im&&f.rot){im.style.transform=`rotate(${f.rot}deg)`;if(f.rot%180)im.style.maxWidth=im.style.maxHeight='128px'}
       li.querySelector('b').textContent=f.file.name;li.querySelector('b').translate=false;li.draggable=true;li.ondragstart=e=>e.dataTransfer.setData('i',i);
       li.ondrop=e=>{const from=e.dataTransfer.getData('i');if(from==='')return;e.preventDefault();e.stopPropagation();files.splice(i,0,...files.splice(+from,1));draw()};return li}));
-    if(main.dataset.tool==='compare'&&files.length>1&&files[0].views&&files[1].views)$('.files').append(sideBySide());const v=!cfg.base||input.multiple?null:files[0]?.views;if(v&&(v.length>1||/^(watermark|page-numbers|unlock)$/.test(main.dataset.tool)))$('.files').append(...v.map(overlay));
+    if(main.dataset.tool==='compare'&&files.length>1&&files[0].views&&files[1].views)$('.files').append(sideBySide());const v=!cfg.base||input.multiple?null:files[0]?.views;if(v&&(v.length>1||/^(watermark|page-numbers|unlock|crop|edit|sign)$/.test(main.dataset.tool)))$('.files').append(...v.map(overlay));
     if(IMG.test(main.dataset.tool)&&files[0]?.img)$('.files').append(stage(files[0]));
     if(files[0]?.html){const li=document.createElement('li');li.className='liveview';li.innerHTML='<iframe class="docview" sandbox="" title="Content preview"></iframe><small>Content preview. The final layout can differ.</small>';li.querySelector('iframe').srcdoc=files[0].html;$('.files').append(li)}
     sizeUi();const go=$('.go');if(go)go.disabled=files.length<cfg.min||files.some(f=>f.bad||!f.info);}
   function overlay(p,k){const li=document.createElement('li'),id=main.dataset.tool,val=n=>$(`[name=${n}]`)?.value||'';li.className='view';li.innerHTML=`<div class="pv" style="width:${p.w}px"><img alt="" src="${p.img}"><span></span></div><small>Page ${k+1}</small>`;const s=li.querySelector('span'),pos=val('position').toLowerCase();s.translate=false;
     if(id==='watermark'){s.textContent=val('text');s.className='wm '+(/top|bottom/.test(pos)?pos:'center');s.style.opacity=Math.min(.9,Math.max(.05,parseFloat(val('opacity')||.3)));s.style.fontSize=.07*Math.min(p.w,p.h)+'px'}
-    else if(id==='page-numbers'){s.textContent=(parseInt(val('startFrom'),10)||1)+k;s.className='num '+(pos||'bottom-center')}return li}
-  main.addEventListener('input',()=>{if(/^(watermark|page-numbers)$/.test(main.dataset.tool)&&files[0]?.views)draw()});
+    else if(id==='page-numbers'){s.textContent=(parseInt(val('startFrom'),10)||1)+k;s.className='num '+(pos||'bottom-center')}
+    else if(id==='crop'){s.remove();const pv=li.querySelector('.pv'),box=document.createElement('i');box.className='cropbox';pv.append(box);insets(box);drag(pv)}
+    else if(id==='edit'||id==='sign')mark(li.querySelector('.pv'),s,p,k);return li}
+  const num=n=>Math.min(100,Math.max(0,parseFloat($(`[name=${n}]`).value)||0)),set=(n,v)=>$(`[name=${n}]`).value=v;
+  const insets=box=>Object.assign(box.style,{left:num('cropLeft')+'%',right:num('cropRight')+'%',top:num('cropTop')+'%',bottom:num('cropBottom')+'%'});
+  const point=(el,e)=>{const r=el.getBoundingClientRect(),c=v=>Math.round(Math.min(100,Math.max(0,v*100)));return [c((e.clientX-r.left)/r.width),c((e.clientY-r.top)/r.height)]};
+  function drag(pv){pv.style.touchAction='none';pv.onpointerdown=e=>{e.preventDefault();const a=point(pv,e);pv.setPointerCapture(e.pointerId);
+    pv.onpointermove=ev=>{const b=point(pv,ev);if(a[0]===b[0]||a[1]===b[1])return;set('cropLeft',Math.min(a[0],b[0]));set('cropRight',100-Math.max(a[0],b[0]));set('cropTop',Math.min(a[1],b[1]));set('cropBottom',100-Math.max(a[1],b[1]));main.querySelectorAll('.cropbox').forEach(insets)};
+    pv.onpointerup=pv.onpointercancel=()=>pv.onpointermove=null}}
+  // edit and sign: click a page to place the text there
+  function mark(pv,s,p,k){const id=main.dataset.tool,sign=id==='sign',want=($('[name=page]')?.value||'').trim().toLowerCase(),last=files[0].views.length,page=sign?parseInt(want,10)||last:want||'1';
+    pv.style.cursor='crosshair';pv.onclick=e=>{const [x,y]=point(pv,e);set('x',x);set('y',y);set('page',k+1);draw()};
+    if(!(page==='all'||Math.min(last,parseInt(page,10))===k+1))return s.remove();
+    s.className='mark';s.textContent=$(`[name=${sign?'signatureText':'text'}]`).value||(sign?'Signed':'');const scale=p.w/p.pw;s.style.fontSize=(sign?26:parseFloat($('[name=fontSize]').value)||14)*scale+'px';
+    const x=$('[name=x]').value,y=$('[name=y]').value;if(sign&&!x&&!y)Object.assign(s.style,{right:40*scale+'px',bottom:36*scale+'px'});else Object.assign(s.style,{left:(x===''?50:num('x'))+'%',bottom:100-(y===''?50:num('y'))+'%'})}
+  main.addEventListener('input',()=>{if(/^(watermark|page-numbers|crop|edit|sign)$/.test(main.dataset.tool)&&files[0]?.views)draw()});
   const IMG=/^(crop-image|resize-image|image-filters)$/,SIZES={'1:1':[1080,1080],'16:9':[1920,1080],a4:[2480,3508],hd:[1920,1080]},CSS={grayscale:'grayscale(1)',sepia:'sepia(1)',blur:'blur(2px)',brighten:'brightness(1.3)',contrast:'contrast(1.5)',invert:'invert(1)'};
   const pct=(n,d)=>{const v=parseFloat($(`[name=${n}]`).value);return Number.isFinite(v)?Math.min(100,Math.max(0,v)):d};
   const place=box=>Object.assign(box.style,{left:pct('x',0)+'%',top:pct('y',0)+'%',width:pct('width',100)+'%',height:pct('height',100)+'%'});

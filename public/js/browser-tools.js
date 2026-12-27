@@ -1195,8 +1195,9 @@
     const { width } = page.getSize();
     const fontSize = 26;
     const tw = font.widthOfTextAtSize(text, fontSize);
-    const x  = Math.max(10, width - tw - 40);
-    const y  = 36;
+    const placed = v => Math.max(0, Math.min(100, parseFloat(v))) / 100;
+    const x  = opts.x ? width * placed(opts.x) : Math.max(10, width - tw - 40);
+    const y  = opts.y ? page.getSize().height * (1 - placed(opts.y)) : 36;
     page.drawLine({ start: { x: x - 4, y: y - 5 }, end: { x: x + tw + 4, y: y - 5 }, thickness: 0.6, color: rgb(0.4, 0.4, 0.4) });
     page.drawText(text, { x, y, size: fontSize, font, color: rgb(0.1, 0.1, 0.55) });
     return new Blob([await doc.save()], { type: 'application/pdf' });

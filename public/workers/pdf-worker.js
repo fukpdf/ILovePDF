@@ -293,8 +293,8 @@ OPS.sign = async function (buffers, opts) {
   const { width } = page.getSize();
   const fontSize = 26;
   const tw       = font.widthOfTextAtSize(text, fontSize);
-  const x        = Math.max(10, width - tw - 40);
-  const y        = 36;
+  const x        = opts.x ? width * Math.min(100, Math.max(0, parseFloat(opts.x))) / 100 : Math.max(10, width - tw - 40);
+  const y        = opts.y ? page.getSize().height * (1 - Math.min(100, Math.max(0, parseFloat(opts.y))) / 100) : 36;
   page.drawLine({ start: { x: x - 4, y: y - 5 }, end: { x: x + tw + 4, y: y - 5 }, thickness: 0.6, color: rgb(0.4, 0.4, 0.4) });
   page.drawText(text, { x, y, size: fontSize, font, color: rgb(0.1, 0.1, 0.55) });
   const out = await doc.save();
