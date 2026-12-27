@@ -65,6 +65,14 @@ with sync_playwright() as p:
     def split_zip(pg):
         pg.wait_for_selector('.page'); pg.check('[value=each]'); assert len(zipfile.ZipFile(io.BytesIO(result(pg)[1])).namelist()) == 3
     test('merge', 'merge', [pdf('A', 2), pdf('B', 1)], merge)
+    def merge_rotate(pg):
+        pg.wait_for_selector('.go:not([disabled])'); pg.click('[data-a=az]'); pg.click('[data-a=az]')
+        assert pg.locator('.files li b').first.inner_text().startswith('B')
+        pg.click('[data-a=rot][data-i="0"]')
+        if os.environ.get('SHOT'): pg.screenshot(path=os.environ['SHOT'], full_page=True)
+        got = PdfReader(io.BytesIO(result(pg)[1])).pages
+        assert [p.rotation for p in got] == [90, 0, 0], [p.rotation for p in got]
+    test('merge rotate and sort', 'merge', [pdf('A', 2), pdf('B', 1)], merge_rotate)
     test('split', 'split', [pdf('P', 3)], split)
     test('split zip', 'split', [pdf('P', 3)], split_zip)
     def protect(pg):

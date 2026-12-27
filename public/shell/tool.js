@@ -22,7 +22,8 @@ export function mount(main){
       li.innerHTML=`<button class="page" data-a="toggle" data-i="${p.n-1}" aria-pressed="${p.on}"><span class="thumb">${p.img?`<img alt="" src="${p.img}">`:''}</span>Page ${p.n}</button>`;return li}));
     const k=t.filter(p=>p.on).length;$('.count').textContent=`${k} of ${t.length} pages selected`;$('.go').disabled=!k;}
   function draw(){if(cfg.pages&&files.length){step('preview');return drawPages()}step(files.length?'preview':'upload');$('.files').replaceChildren(...files.map((f,i)=>{const li=document.createElement('li');if(f.bad)li.className='bad';
-      li.innerHTML=`<div class="thumb">${f.img?`<img alt="" src="${f.img}">`:''}</div><b></b><small>${f.info||'Reading…'}</small><div><button data-a="up" data-i="${i}" aria-label="Move earlier" ${i?'':'disabled'}>◀</button><button data-a="del" data-i="${i}" aria-label="Remove">✕</button><button data-a="down" data-i="${i}" aria-label="Move later" ${i<files.length-1?'':'disabled'}>▶</button></div>`;
+      li.innerHTML=`<div class="thumb">${f.img?`<img alt="" src="${f.img}">`:''}</div><b></b><small>${f.info||'Reading…'}</small><div><button data-a="up" data-i="${i}" aria-label="Move earlier" ${i?'':'disabled'}>◀</button><button data-a="del" data-i="${i}" aria-label="Remove">✕</button>${main.dataset.tool==='merge'?`<button data-a="rot" data-i="${i}" aria-label="Rotate 90 degrees">⟳</button>`:''}<button data-a="down" data-i="${i}" aria-label="Move later" ${i<files.length-1?'':'disabled'}>▶</button></div>`;
+      const im=li.querySelector('img');if(im&&f.rot){im.style.transform=`rotate(${f.rot}deg)`;if(f.rot%180)im.style.maxWidth=im.style.maxHeight='128px'}
       li.querySelector('b').textContent=f.file.name;li.querySelector('b').translate=false;li.draggable=true;li.ondragstart=e=>e.dataTransfer.setData('i',i);
       li.ondrop=e=>{const from=e.dataTransfer.getData('i');if(from==='')return;e.preventDefault();e.stopPropagation();files.splice(i,0,...files.splice(+from,1));draw()};return li}));
     sizeUi();const go=$('.go');if(go)go.disabled=files.length<cfg.min||files.some(f=>f.bad||!f.info);}
@@ -75,7 +76,7 @@ export function mount(main){
     catch(e){if(my!==job)return;draw();msg(!/unlock|protect/.test(main.dataset.tool)&&/password|encrypt/i.test(e?.message)?'This file is password protected. Unlock it first.':'Could not finish: '+(e?.message||'check the file and options.'))}}
   async function run(){const my=++job;msg('');const sel=files[0].tiles?.filter(t=>t.on).map(t=>t.n-1),each=!!$('[value=each]')?.checked;bar(0,cfg.busy);const began=Date.now();
     try{const inputs=files.map(f=>f.file),name=each?'pages.zip':cfg.out;
-      const out=await guard(new Promise((res,rej)=>{const w=engine();w.onmessage=e=>e.data.pct!==undefined?bar(e.data.pct,cfg.busy):e.data.error?rej(Error(e.data.error)):res(e.data.out);w.onerror=()=>rej(Error('engine'));w.postMessage(sel?{data:inputs[0],sel,each}:inputs)}));if(my!==job)return;
+      const out=await guard(new Promise((res,rej)=>{const w=engine();w.onmessage=e=>e.data.pct!==undefined?bar(e.data.pct,cfg.busy):e.data.error?rej(Error(e.data.error)):res(e.data.out);w.onerror=()=>rej(Error('engine'));w.postMessage(sel?{data:inputs[0],sel,each}:main.dataset.tool==='merge'?{files:inputs,rot:files.map(f=>f.rot||0)}:inputs)}));if(my!==job)return;
       bar(100,cfg.busy);await hold(began);if(my!==job)return;url=URL.createObjectURL(new Blob([out],{type:each?'application/zip':'application/pdf'}));const a=$('.dl');a.href=url;a.download=name;const n=files.length,kb=out.byteLength/1024;
       $('.info').textContent=`${name} · ${sel?sel.length+' pages':n+' files joined'} · ${kb<1024?Math.max(1,Math.round(kb))+' KB':(kb/1024).toFixed(1)+' MB'}`;files=[];step('done');msg('');}
     catch(e){if(my!==job)return;draw();msg(/memory|allocation/i.test(e.message)?'Your device ran out of memory. Try fewer or smaller files.':'Could not finish. A file may be password protected or damaged.')}
@@ -85,6 +86,6 @@ export function mount(main){
   main.addEventListener('drop',e=>{e.preventDefault();add(e.dataTransfer.files)});
   main.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,a=b.dataset.a;
     if(a==='pick')$('input').click();else if(a==='go')(cfg.base?runEngine:run)();else if(a==='reset')reset();else if(a==='cancel'){const id=main.dataset.tool;if(cfg.base&&!OWN.has(id)&&!POOL.has(id)&&$('progress').position<0)return location.reload();cancel();draw();msg('Cancelled.')}
-    else{if(a==='toggle'){files[0].tiles[i].on^=true}else if(a==='all'||a==='none')files[0].tiles.forEach(t=>t.on=a==='all');else if(a==='az')files.sort((x,y)=>x.file.name.localeCompare(y.file.name,undefined,{numeric:true}));else if(a==='del')files.splice(i,1);else if(a){const j=a==='up'?i-1:i+1;[files[i],files[j]]=[files[j],files[i]]}draw()}});
+    else{if(a==='toggle'){files[0].tiles[i].on^=true}else if(a==='all'||a==='none')files[0].tiles.forEach(t=>t.on=a==='all');else if(a==='az'){const dir=b.dataset.dir==='1'?-1:1;files.sort((x,y)=>dir*x.file.name.localeCompare(y.file.name,undefined,{numeric:true}));b.dataset.dir=dir;b.textContent=dir>0?'Sort Z–A':'Sort A–Z'}else if(a==='rot')files[i].rot=((files[i].rot||0)+90)%360;else if(a==='del')files.splice(i,1);else if(a){const j=a==='up'?i-1:i+1;[files[i],files[j]]=[files[j],files[i]]}draw()}});
   return reset;
 }
