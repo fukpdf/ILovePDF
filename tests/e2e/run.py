@@ -70,6 +70,24 @@ with sync_playwright() as p:
         if os.environ.get('SHOT2'): pg.screenshot(path=os.environ['SHOT2'])
         z = zipfile.ZipFile(io.BytesIO(result(pg)[1])); assert [pages(z.read(n)) for n in z.namelist()] == [['P1', 'P2'], ['P3']]
     test('split ranges', 'split', [pdf('P', 3)], split_ranges)
+    def shot(pg, n):
+        if os.environ.get('SHOTS'): pg.screenshot(path=f"{os.environ['SHOTS']}/{n}.png")
+    def rotations(pg): return [(p.extract_text().strip(), p.rotation) for p in PdfReader(io.BytesIO(result(pg)[1])).pages]
+    def grid_organize(pg):
+        pg.wait_for_selector('[data-a=gdel] >> nth=2'); pg.click('[data-a=gdel][data-i="1"]'); pg.click('[data-a=reverse]'); pg.click('[data-a=grot][data-i="0"]'); shot(pg, 'organize')
+        got = rotations(pg); assert got == [('P3', 90), ('P1', 0)], got
+    def grid_rotate(pg):
+        pg.wait_for_selector('[data-a=grot] >> nth=2'); pg.click('[data-a=rotall]'); pg.click('[data-a=grot][data-i="1"]'); shot(pg, 'rotate')
+        got = rotations(pg); assert got == [('P1', 90), ('P2', 180), ('P3', 90)], got
+    def overlays(name, field, value, expect):
+        def run(pg):
+            pg.wait_for_selector('.view >> nth=2'); pg.fill(f'[name={field}]', value); assert pg.locator('.pv span').last.inner_text() == expect; shot(pg, name)
+        return run
+    test('organize grid', 'organize', [pdf('P', 3)], grid_organize)
+    test('rotate grid', 'rotate', [pdf('P', 3)], grid_rotate)
+    test('watermark preview', 'watermark', [pdf('P', 3)], overlays('watermark', 'text', 'DRAFT', 'DRAFT'))
+    test('page number preview', 'page-numbers', [pdf('P', 3)], overlays('page-numbers', 'startFrom', '5', '7'))
+    test('all pages preview', 'protect', [pdf('P', 3)], lambda pg: (pg.wait_for_selector('.view >> nth=2'), shot(pg, 'all-pages')))
     test('merge', 'merge', [pdf('A', 2), pdf('B', 1)], merge)
     def merge_rotate(pg):
         pg.wait_for_selector('.go:not([disabled])'); pg.click('[data-a=az]'); pg.click('[data-a=az]')
@@ -93,6 +111,7 @@ with sync_playwright() as p:
     test('unlock decrypts, rejects wrong password', 'unlock', [locked], unlock)
     for tool in [t for t in ENGINE if t not in ('protect', 'unlock', 'ocr')]:
         accept = re.search(r'accept="([^"]+)"', open(f'{ROOT}/{slug(tool)}.html').read())[1].split(',')
+        if tool in ('rotate', 'organize'): continue  # covered by the grid tests
         ext = next((e for e in accept if e in INPUT), accept[0])
         files = [pdf('Z', 3, tool.startswith('pdf-to'))] if ext == '.pdf' else [INPUT[ext]]
         if tool == 'compare': files.append(pdf('Y', 2))
