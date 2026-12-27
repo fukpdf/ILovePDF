@@ -9,7 +9,7 @@ addEventListener('click',e=>{const b=e.target.closest('[data-c][aria-pressed]');
   const a=e.target.closest('a[data-shell]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;e.preventDefault();history.pushState(0,'',a.href);show(a.href);});
 addEventListener('popstate',()=>show(location.href));
 let cleanup;
-async function boot(){const m=document.querySelector('main[data-tool]');if(!m)return;const t=await import('/shell/'+({redact:'redact','numbers-to-words':'calc','currency-converter':'calc'}[m.dataset.tool]||'tool')+'.js');if(m.isConnected)cleanup=t.mount(m);}
+async function boot(){const m=document.querySelector('main[data-tool]');if(!m)return;const t=await import('/shell/'+({redact:'redact','numbers-to-words':'calc','currency-converter':'calc','qr-code-generator':'codes','barcode-generator':'codes'}[m.dataset.tool]||'tool')+'.js');if(m.isConnected)cleanup=t.mount(m);}
 boot();
 // Google retired its embeddable widget, so this opens Google Translate for text pages only when asked.
 addEventListener('click',e=>{if(!e.target.closest('[data-translate]'))return;e.preventDefault();

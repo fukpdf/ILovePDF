@@ -5,6 +5,7 @@ export function clearResult() { if (url) URL.revokeObjectURL(url); url = current
 export function showResult(main, { blob, name, detail = '' }) {
   clearResult();
   current = { blob, name }; url = URL.createObjectURL(blob);
+  scrollTo(0, 0);
   const kb = blob.size / 1024, link = main.querySelector('.dl'), share = main.querySelector('.share');
   link.href = url; link.download = name;
   main.querySelector('.info').textContent = [name, kb < 1024 ? Math.max(1, Math.round(kb)) + ' KB' : (kb / 1024).toFixed(2) + ' MB', detail].filter(Boolean).join(' · ');

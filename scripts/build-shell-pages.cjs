@@ -14,7 +14,7 @@ const FILE_TOOLS={'image-compressor':{acceptedFiles:IMG,multipleFiles:true,optio
  'image-converter':{acceptedFiles:IMG,multipleFiles:true,options:[choose('format','Convert to',[['image/jpeg','JPEG'],['image/png','PNG'],['image/webp','WebP']]),QUALITY]},
  'zip-builder':{acceptedFiles:'*',multipleFiles:true,options:[choose('level','Compression',[['6','Balanced'],['9','Smallest'],['1','Fastest'],['0','None']])]}};
 for(const[id,name,description,category]of[['image-compressor','Image Compressor','Make image files smaller','Image Tools'],['image-converter','Image Converter','Change image formats','Image Tools'],['qr-code-generator','QR Code Generator','Create QR codes','Advanced Tools'],['barcode-generator','Barcode Generator','Create barcodes','Advanced Tools'],['zip-builder','ZIP Builder','Bundle files into a ZIP','Advanced Tools']])
-  if(!list.some(t=>t.id===id))list.push({id,name,description,category,url:'/'+id,...(FILE_TOOLS[id]||{own:true})});
+  if(!list.some(t=>t.id===id))list.push({id,name,description,category,url:'/'+id,...(FILE_TOOLS[id]||{})});
 list.sort((a,b)=>(a.category==='Advanced Tools')-(b.category==='Advanced Tools'));const cats=[...new Set(list.map(t=>t.category))],colors=['#d99200','#2f6fd6','#1f8a5b','#c97a10','#7a4fc4','#0f8792','#b83b7a'];
 // One brand constant: change the name here and every shell page follows.
 const BRAND='ILovePDF';
@@ -122,12 +122,24 @@ let home=fs.readFileSync('public/home-v2.html','utf8').replace('<meta name="robo
 fs.writeFileSync('public/index.html',home.split('"/home-v2').join('"/'));fs.unlinkSync('public/home-v2.html');
 for(const f of fs.readdirSync('public').filter(f=>f.endsWith('.html'))){const p='public/'+f,s=fs.readFileSync(p,'utf8');if(s.includes('"/home-v2'))fs.writeFileSync(p,s.split('"/home-v2').join('"/'));}}
 
+// QR and barcode generators at their public URLs.
+{const o=(n,l,a)=>`<label class="opt">${l}<select name="${n}">${a.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label>`;
+const i=(n,l,type='text',extra='')=>`<label class="opt">${l}<input name="${n}" type="${type}" ${extra}></label>`;
+const only=(types,html)=>`<div data-for="${types}">${html}</div>`,check=(n,l,on='')=>`<label class="opt"><input type="checkbox" name="${n}" ${on} style="display:inline;width:auto"> ${l}</label>`;
+const colours=i('fg','Colour','color','value="#000000"')+i('bg','Background','color','value="#ffffff"');
+const make=(id,title,sub,fields)=>fs.writeFileSync(`public/${id}.html`,page(`${title} – ILovePDF`,`<main data-shell data-tool="${id}" class="wrap work calc"><div data-step="upload"><h1>${title}</h1><p class="sub">${sub}</p><div class="card">${fields}<div class="code"></div><p class="msg" role="status"></p><button class="big" data-a="png" disabled>Get PNG</button><button class="big alt" data-a="svg" disabled>Get SVG</button></div></div><div data-step="done" hidden></div></main>`).replace('<meta name="robots" content="noindex">',`<meta name="description" content="${sub}"><link rel="canonical" href="https://ilovepdf.cyou/${id}">`));
+make('qr-code-generator','QR Code Generator','Create QR codes for links, text, email, phone and WiFi.',o('type','Type',[['url','Link'],['text','Text'],['email','Email'],['phone','Phone'],['wifi','WiFi']])
+ +only('url text phone',i('text','Content'))+only('email',i('to','To','email')+i('subject','Subject')+i('body','Message'))+only('wifi',i('ssid','Network name')+o('security','Security',[['WPA','WPA/WPA2'],['WEP','WEP'],['nopass','None']])+i('password','Password','password')+check('hidden','Hidden network'))
+ +o('size','Size',[['256','256 × 256'],['128','128 × 128'],['512','512 × 512'],['1024','1024 × 1024']])+o('level','Error correction',[['M','M — 15%'],['L','L — 7%'],['Q','Q — 25%'],['H','H — 30%']])+colours);
+make('barcode-generator','Barcode Generator','Create barcodes in nine common formats.',i('text','Value')+o('format','Type',[['CODE128','Code 128'],['EAN13','EAN-13'],['EAN8','EAN-8'],['UPC','UPC-A'],['CODE39','Code 39'],['ITF14','ITF-14'],['MSI','MSI Plessey'],['pharmacode','Pharmacode'],['codabar','Codabar']])
+ +i('width','Bar width','number','value="2" min="1" max="6"')+i('height','Height','number','value="100"')+i('fontsize','Text size','number','value="18"')+i('margin','Margin','number','value="10"')+check('label','Show the value','checked')+colours);}
+
 // Every tool page reuses its card drawing (inline, no extra request) above the name and in the processing animation.
 {
 // One download page for all tools: only the title and the suggested tools differ.
-const TITLES={merge:'PDFs have been merged',split:'Your PDF has been split',compress:'Your PDF is compressed',redact:'Your PDF is redacted',protect:'Your PDF is protected',unlock:'Your PDF is unlocked',rotate:'Your PDF is rotated',ocr:'Your text is ready'};
-const NEXT={zip:['image-compressor','image-converter','merge','compress'],pdf:['compress','merge','split','rotate','protect','watermark','sign'],jpg:['jpg-to-pdf','crop-image','resize-image','image-filters'],word:['word-to-pdf','word-to-excel'],excel:['excel-to-pdf'],powerpoint:['powerpoint-to-pdf']};
-const donePage=id=>{const out=id==='zip-builder'?'zip':(id.match(/-to-(\w+)$/)||[])[1]||(/-image|image-/.test(id)?'jpg':'pdf');
+const TITLES={merge:'PDFs have been merged',split:'Your PDF has been split',compress:'Your PDF is compressed',redact:'Your PDF is redacted',protect:'Your PDF is protected',unlock:'Your PDF is unlocked',rotate:'Your PDF is rotated',ocr:'Your text is ready','qr-code-generator':'Your QR code is ready','barcode-generator':'Your barcode is ready'};
+const NEXT={code:['qr-code-generator','barcode-generator','jpg-to-pdf','image-compressor'],zip:['image-compressor','image-converter','merge','compress'],pdf:['compress','merge','split','rotate','protect','watermark','sign'],jpg:['jpg-to-pdf','crop-image','resize-image','image-filters'],word:['word-to-pdf','word-to-excel'],excel:['excel-to-pdf'],powerpoint:['powerpoint-to-pdf']};
+const donePage=id=>{const out=/qr-|barcode/.test(id)?'code':id==='zip-builder'?'zip':(id.match(/-to-(\w+)$/)||[])[1]||(/-image|image-/.test(id)?'jpg':'pdf');
   const links=(NEXT[out]||NEXT.pdf).filter(n=>n!==id).map(n=>list.find(t=>t.id===n)).filter(Boolean).slice(0,6)
     .map(t=>`<a href="${slugOf(t.id)&&live.includes(t.id)?'/'+slugOf(t.id):href(t)}">${icon(t.id)}${esc(t.name)}</a>`).join('');
   return `<div data-step="done" hidden><div class="tick" aria-hidden="true">✓</div><h1>${TITLES[id]||'Your file is ready'}</h1><p class="sub info"></p><a class="big dl">Download</a><button class="big alt share" hidden>Share</button><br><button class="link" data-a="reset">← Start again</button><section><h2>Continue with another tool</h2><p>Select the downloaded file there.</p><div class="next">${links}</div></section></div>`;};

@@ -44,3 +44,5 @@ All tools share one download page. Change it in donePage/result.js only. See doc
 Tests "edit/sign click placement" fail in this sandbox (text position read as 0,0); the rendered output was checked and is correct.
 
 - 27 Dec: image compressor, image converter and ZIP builder use the shared screen (public/shell/files.js). Edit/sign placement tests now pass.
+
+- 27 Dec: QR and barcode generators moved to the shared layout (public/shell/codes.js). Still old design: translate, background remover, AI summarizer, blogs.
