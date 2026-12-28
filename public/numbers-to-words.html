@@ -57,61 +57,7 @@
         </p>
 
         <!-- Converter card (matches the homepage calculator style) -->
-        <div class="calc-card" style="max-width:680px">
-          <div class="calc-head">
-            <span class="ico"><i data-lucide="calculator"></i></span>
-            <div>
-              <h3 style="margin:0">Enter a number</h3>
-              <p style="margin:0">Supports decimals, scientific notation and 300-digit integers</p>
-            </div>
-          </div>
-          <div class="calc-body">
-            <input id="calc-input" class="calc-input" type="text" inputmode="decimal"
-                   placeholder="e.g. 1234567890.45 or 1.23e25" autocomplete="off">
-
-            <div class="fx-row" style="margin-top:10px">
-              <div>
-                <label class="calc-label" for="calc-mode">Mode</label>
-                <select id="calc-mode" class="calc-input">
-                  <option value="words">Words</option>
-                  <option value="currency">Currency</option>
-                  <option value="check">Cheque</option>
-                </select>
-              </div>
-              <div id="calc-currency-wrap">
-                <label class="calc-label" for="calc-currency">Currency</label>
-                <select id="calc-currency" class="calc-input calc-currency">
-                  <option value="USD">USD — US Dollar</option>
-                  <option value="EUR">EUR — Euro</option>
-                  <option value="GBP">GBP — British Pound</option>
-                  <option value="INR">INR — Indian Rupee</option>
-                  <option value="JPY">JPY — Japanese Yen</option>
-                  <option value="CNY">CNY — Chinese Yuan</option>
-                  <option value="AUD">AUD — Australian Dollar</option>
-                  <option value="CAD">CAD — Canadian Dollar</option>
-                </select>
-              </div>
-              <div>
-                <label class="calc-label" for="calc-case">Letter case</label>
-                <select id="calc-case" class="calc-input">
-                  <option value="lowercase">lowercase</option>
-                  <option value="UPPERCASE">UPPERCASE</option>
-                  <option value="Title Case">Title Case</option>
-                  <option value="Sentence Case">Sentence case</option>
-                </select>
-              </div>
-            </div>
-
-            <button id="calc-go" class="calc-btn" type="button">Convert</button>
-
-            <div class="calc-out-wrap" id="calc-out-wrap" style="display:none">
-              <div id="calc-out" class="calc-out show" aria-live="polite"></div>
-              <button type="button" id="calc-copy" class="calc-copy" aria-label="Copy to clipboard">
-                <i data-lucide="copy"></i><span>Copy</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        
 
         <h2>How to use Numbers to Words</h2>
         <ol>
