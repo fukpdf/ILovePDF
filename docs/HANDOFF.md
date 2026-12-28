@@ -1,5 +1,27 @@
 # Project handoff (28 Dec 2026): code work closed, not deployed
 
+## Engine work, 29 Dec 2026 (on `ui-home-v2`, not merged to `main`, not deployed)
+
+Done:
+- **Merge** (`public/shell/merge-worker.js`): qpdf WASM, page-count check, repair of lightly damaged files, form fields kept.
+- **Split / Organize / Rotate** (`split-worker.js`): qpdf WASM, removed pages not carried over, page check, same repair.
+- **Compress** (`compress-worker.js`, `jpeg-worker.js`): multi-core image encoding with single-core fallback, page check.
+
+Tested: `tests/e2e/run.py` passed (Chromium). Engine timings on a 1-core test machine: merge 10,000 text pages 1.3s, split the same 1.2s, compress 40 scanned pages 29.5 MB to 5.0 MB in 11s.
+
+Not proven / open:
+- Multi-core speed gain of compress is not measured. No real phone, Safari or Firefox test. No 1 GB+ test.
+- Bookmarks are lost in merge and split. Text-heavy split output is about 2x the old size.
+- Owner-restricted PDFs are now accepted and come out without restrictions.
+- `tool.js` shows a generic error for merge/split, so the file name from the engine is not shown (changing it needs the owner's approval).
+- Service-worker caching of the changed workers has not been checked.
+
+Next engine: **PDF to Word** (`public/shell/pdf2word.js`). Then PDF to Excel, OCR, office to PDF, the rest.
+
+Per tool: measure the current engine first, improve, verify output (page count, order, text), run e2e, update this file, commit with `[skip ci]`, push `ui-home-v2`.
+
+---
+
 ## State
 - `main` holds the finished site. Work on `ui-home-v2`, merge to `main` with `[skip ci]`. Tag `design-lock-v4`.
 - NOT LIVE. Earlier deploys failed at "Deploy to Firebase Hosting"; the error log has not been seen.
