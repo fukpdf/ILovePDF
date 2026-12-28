@@ -100,3 +100,11 @@ section .next a svg{width:36px;height:28px;flex:none;margin-right:8px}section .n
 .files li>div.cmpgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cmpgrid figure{margin:0;min-width:0}.cmpgrid img{max-width:100%;border:1px solid var(--line)}
 .pv .mark{color:#111;font-weight:400}
 .code canvas{max-width:100%;height:auto;margin:10px auto;display:block;border:1px solid var(--line)}.calc .card .big{padding:14px 28px}
+/* homepage sections below the tools */
+.rich{padding-bottom:56px}.rich h2{font-size:26px;text-align:center;margin:44px 0 18px}.rich .row{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));padding:0;list-style:none}.rich .three{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.rich article,.rich .steps li{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px}.rich p{color:var(--mute);font-size:14px;margin-top:6px}
+.steps{counter-reset:s}.steps li::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:var(--accent);font-weight:800;margin-bottom:12px}
+.rich article span{display:inline-block;font:500 11px var(--mono);border:1px solid var(--line-hover);border-radius:4px;padding:1px 7px;margin-bottom:10px;color:var(--mute)}.rich article span+b{display:block}.rich article b{display:block}.rich article span.live{border-color:var(--accent);color:#8a4308}
+.rich .lead{text-align:center;max-width:640px;margin:0 auto;font-size:15px}.rich .lead a{color:#8a4308;text-decoration:underline}
+.rich details{max-width:720px;margin:8px auto;border:1px solid var(--line);border-radius:8px;padding:12px 14px}.rich summary{cursor:pointer;font-weight:600}
+.feedback{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-top:36px;background:#fff1e2;border:1px solid var(--accent-soft);border-radius:12px;padding:22px}

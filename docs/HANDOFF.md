@@ -28,3 +28,5 @@ User files are not uploaded (Translate PDF sends text after consent). No Replit 
 ## How to work
 Edit `scripts/build-shell-pages.cjs`, `public/shell/` and `content/`; then `node scripts/assemble-homepage-index.js` and run the tests.
 Blog and legal pages are hand-edited HTML. Future apps: docs/PLATFORMS.md.
+
+- 28 Dec: homepage sections below the tools come from content/home.html. No invented reviews or released apps. Tag design-lock-v5.
