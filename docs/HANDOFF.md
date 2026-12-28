@@ -6,17 +6,21 @@ Done:
 - **Merge** (`public/shell/merge-worker.js`): qpdf WASM, page-count check, repair of lightly damaged files, form fields kept.
 - **Split / Organize / Rotate** (`split-worker.js`): qpdf WASM, removed pages not carried over, page check, same repair.
 - **Compress** (`compress-worker.js`, `jpeg-worker.js`): multi-core image encoding with single-core fallback, page check.
+- **PDF to Word** (`pdf2word.js`): two-column reading order, tables with empty cells, bold/italic, split-word joining, rotated pages, source page size, form/inline/1-bit images, clear message for damaged files (a page that cannot be decoded stops the job).
 
 Tested: `tests/e2e/run.py` passed (Chromium). Engine timings on a 1-core test machine: merge 10,000 text pages 1.3s, split the same 1.2s, compress 40 scanned pages 29.5 MB to 5.0 MB in 11s.
 
+PDF to Word measured (1-core test machine): 1000 text pages 3-5s, all 40,000 lines in order; 40 scanned pages 5-6s; 14-page two-column paper 1.5s, 2761 of 2764 words found (old engine: 2701).
+
 Not proven / open:
+- PDF to Word: vector figures are not kept (their labels come out as loose text or small tables); code listings can become tables; Word output of a two-column paper runs longer (24 pages from 14 in LibreOffice). Not opened in Microsoft Word; Arabic/Hebrew PDFs from other producers, CJK and 1 GB+ files not tested (Urdu tested on one LibreOffice-made file).
 - Multi-core speed gain of compress is not measured. No real phone, Safari or Firefox test. No 1 GB+ test.
 - Bookmarks are lost in merge and split. Text-heavy split output is about 2x the old size.
 - Owner-restricted PDFs are now accepted and come out without restrictions.
 - `tool.js` shows a generic error for merge/split, so the file name from the engine is not shown (changing it needs the owner's approval).
 - Service-worker caching of the changed workers has not been checked.
 
-Next engine: **PDF to Word** (`public/shell/pdf2word.js`). Then PDF to Excel, OCR, office to PDF, the rest.
+Next engine: **PDF to Excel**. Then OCR, office to PDF, the rest.
 
 Per tool: measure the current engine first, improve, verify output (page count, order, text), run e2e, update this file, commit with `[skip ci]`, push `ui-home-v2`.
 

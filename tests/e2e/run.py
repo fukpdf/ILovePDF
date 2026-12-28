@@ -273,6 +273,21 @@ with sync_playwright() as p:
             Image.open(dl.value.path()).verify(); assert page.evaluate('scrollY') < 200; print('PASS', tool)
         except Exception as e: failed.append(tool); print('FAIL', tool, str(e)[:200])
         page.close()
+    def word_layout(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1]))
+        t = '\n'.join(x.text for x in d.paragraphs)
+        assert t.index('LEFT0') < t.index('LEFT11') < t.index('RIGHT0') < t.index('RIGHT11'), t[:200]
+        assert [c.text for c in d.tables[0].rows[1].cells] == ['Banana', '', '20']
+        assert any(r.bold and 'Heavy' in r.text for x in d.paragraphs for r in x.runs)
+        assert d.sections[0].page_width > d.sections[0].page_height
+    def two_columns():
+        o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(842, 595)); c.setFont('Helvetica', 10)
+        for i in range(12): c.drawString(60, 500 - i * 13, f'LEFT{i} words of the left column'); c.drawString(450, 500 - i * 13, f'RIGHT{i} words of the right column')
+        c.showPage(); c.setFont('Helvetica-Bold', 10); c.drawString(60, 540, 'Heavy words'); c.setFont('Helvetica', 10)
+        for r, row in enumerate([['Name', 'Qty', 'Price'], ['Banana', '', '20'], ['Apple', '3', '10']]):
+            for k, v in enumerate(row): c.drawString(60 + k * 150, 500 - r * 18, v)
+        c.save(); return upload('cols.pdf', o.getvalue())
+    test('pdf to word: columns, table, bold, page size', 'pdf-to-word', [two_columns()], word_layout)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):
