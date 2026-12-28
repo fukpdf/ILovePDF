@@ -119,7 +119,7 @@ s=s.replace('</head>',gate+'<script src="/shell/intro.js" defer></script></head>
 {const desc='Organize, convert and protect PDF and image files in your browser.';
 let home=fs.readFileSync('public/home-v2.html','utf8').replace('<meta name="robots" content="noindex">',`<meta name="description" content="${desc}"><link rel="canonical" href="https://ilovepdf.cyou/">`)
   .replace('</head>','<!-- deploy check marker: home-fast-boot --></head>')
-  .replace('</main>',fs.readFileSync('content/home.html','utf8')+'</main>');
+  .replace('</main>',fs.readFileSync('content/home.html','utf8').replace(/\{\{([\w-]+)\}\}/g,(m,id)=>ART[id]?`<svg viewBox="-2 0 48 53" aria-hidden="true">${ART[id]}</svg>`:icon(id))+'</main>');
 fs.writeFileSync('public/index.html',home.split('"/home-v2').join('"/'));fs.unlinkSync('public/home-v2.html');
 for(const f of fs.readdirSync('public').filter(f=>f.endsWith('.html'))){const p='public/'+f,s=fs.readFileSync(p,'utf8');if(s.includes('"/home-v2'))fs.writeFileSync(p,s.split('"/home-v2').join('"/'));}}
 
