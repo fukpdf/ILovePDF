@@ -30,3 +30,5 @@ Edit `scripts/build-shell-pages.cjs`, `public/shell/` and `content/`; then `node
 Blog and legal pages are hand-edited HTML. Future apps: docs/PLATFORMS.md.
 
 - 28 Dec: homepage sections below the tools come from content/home.html. No invented reviews or released apps. Tag design-lock-v5.
+
+- 28 Dec: layout audited at 320, 360, 390, 430, landscape, 768, 1024, 1366 and 1920 px in Chromium only. Safari, Firefox and real phones are not verified.

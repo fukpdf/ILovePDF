@@ -128,3 +128,11 @@ section .next a svg{width:36px;height:28px;flex:none;margin-right:8px}section .n
 .soon{display:inline-block;margin-top:12px;font:700 13px var(--font);background:var(--ink);color:#fff;border-radius:10px;padding:9px 16px}
 @media(prefers-reduced-motion:reduce){.keep,.line{animation:none}}
 .tool .badge,.badge2x{display:inline-flex;align-items:center;gap:4px}.tool .badge svg.mark,.badge2x svg.mark{width:11px;height:11px;margin:0;fill:var(--accent);filter:none}
+/* device audit fixes */
+.tool>svg{display:block}.tool .badge{position:static;margin-bottom:8px}
+.chips{flex-wrap:wrap;overflow:visible;justify-content:center}@media(max-width:600px){.chips{gap:2px 4px}.chips button{font-size:13px;padding:10px 7px}}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px}.logo{min-height:40px}.tools button,.chips button{min-height:40px}
+.opt input,.opt select{min-height:42px}.opt input[type=color]{padding:4px}.opt input[type=checkbox]{min-height:0;width:20px;height:20px;vertical-align:middle}.article .cc-email{display:inline-block;padding:9px 0}
+.article .btn.primary{white-space:normal;max-width:100%;text-align:center;overflow-wrap:anywhere}
+@media(max-width:480px){.chips{padding:4px}.chips button{font-size:12px;padding:4px 6px;min-height:36px}}
+.files small,.cap{white-space:normal!important;overflow:visible!important}
