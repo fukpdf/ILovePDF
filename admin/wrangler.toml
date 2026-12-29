@@ -1,0 +1,14 @@
+name = "ilovepdf-admin"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+# After testing, enable:
+# routes = [ { pattern = "ilovepdf.cyou/admin*", zone_name = "ilovepdf.cyou" },
+#            { pattern = "ilovepdf.cyou/api/public/*", zone_name = "ilovepdf.cyou" },
+#            { pattern = "ilovepdf.cyou/api/admin/*", zone_name = "ilovepdf.cyou" } ]
+[[d1_databases]]
+binding = "DB"
+database_name = "ilovepdf-admin"
+database_id = "REPLACE_WITH_ID"
+
+[triggers]
+crons = ["17 3 * * *"]

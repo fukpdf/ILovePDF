@@ -273,6 +273,103 @@ with sync_playwright() as p:
             Image.open(dl.value.path()).verify(); assert page.evaluate('scrollY') < 200; print('PASS', tool)
         except Exception as e: failed.append(tool); print('FAIL', tool, str(e)[:200])
         page.close()
+    def word_layout(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1]))
+        t = '\n'.join(x.text for x in d.paragraphs)
+        assert t.index('LEFT0') < t.index('LEFT11') < t.index('RIGHT0') < t.index('RIGHT11'), t[:200]
+        assert [c.text for c in d.tables[0].rows[1].cells] == ['Banana', '', '20']
+        assert any(r.bold and 'Heavy' in r.text for x in d.paragraphs for r in x.runs)
+        assert d.sections[0].page_width > d.sections[0].page_height
+    def two_columns():
+        o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(842, 595)); c.setFont('Helvetica', 10)
+        for i in range(12): c.drawString(60, 500 - i * 13, f'LEFT{i} words of the left column'); c.drawString(450, 500 - i * 13, f'RIGHT{i} words of the right column')
+        c.showPage(); c.setFont('Helvetica-Bold', 10); c.drawString(60, 540, 'Heavy words'); c.setFont('Helvetica', 10)
+        for r, row in enumerate([['Name', 'Qty', 'Price'], ['Banana', '', '20'], ['Apple', '3', '10']]):
+            for k, v in enumerate(row): c.drawString(60 + k * 150, 500 - r * 18, v)
+        c.save(); return upload('cols.pdf', o.getvalue())
+    test('pdf to word: columns, table, bold, page size', 'pdf-to-word', [two_columns()], word_layout)
+    def word_rich(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1])); xml = d.element.body.xml
+        t = '\n'.join(x.text for x in d.paragraphs)
+        assert xml.count('<pic:pic>') == 1 and '    total = 1' in t and '中文测试' in t and 'w:hyperlink' in xml, t[:200]
+    def rich():
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+        pdfmetrics.registerFont(UnicodeCIDFont('STSong-Light'))
+        o = io.BytesIO(); c = canvas.Canvas(o); c.setFont('Courier', 10); c.drawString(60, 780, 'def f():'); c.drawString(84, 767, 'total = 1')
+        for i, h in enumerate([30, 80, 50, 110, 65, 95]): c.rect(80 + i * 40, 500, 25, h, fill=1)
+        c.setFont('STSong-Light', 12); c.drawString(60, 450, '中文测试'); c.linkURL('https://example.org/x', (60, 445, 200, 462)); c.save()
+        return upload('rich.pdf', o.getvalue())
+    test('pdf to word: chart, code indent, CJK, link', 'pdf-to-word', [rich()], word_rich)
+    def word_ocr(pg):
+        pg.wait_for_selector('.go:not([disabled])', timeout=120000); d = Document(io.BytesIO(result(pg)[1]))
+        t = '\n'.join(x.text for x in d.paragraphs)
+        assert 'tenant shall pay' in t and [c.text for c in d.tables[0].rows[1].cells] == ['Chairs', '12', '4500'], t[:200]
+    def scanned_page():
+        from PIL import Image, ImageDraw, ImageFont
+        from reportlab.lib.utils import ImageReader
+        im = Image.new('RGB', (1654, 2339), 'white'); g = ImageDraw.Draw(im); f = ImageFont.load_default(size=34)
+        for i in range(6): g.text((150, 260 + i * 48), 'The tenant shall pay the agreed rent on time every month.', font=f, fill='black')
+        for r, row in enumerate([['Item', 'Quantity', 'Price'], ['Chairs', '12', '4500'], ['Tables', '3', '9800']]):
+            for k, v in enumerate(row): g.text((170 + k * 380, 920 + r * 60), v, font=f, fill='black')
+        for k in range(4): g.line((150 + k * 380, 905, 150 + k * 380, 1085), fill='black', width=3); g.line((150, 905 + k * 60, 1290, 905 + k * 60), fill='black', width=3)
+        b = io.BytesIO(); im.rotate(3, fillcolor='white', resample=Image.BICUBIC).save(b, 'PNG'); b.seek(0); o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842)); c.drawImage(ImageReader(b), 0, 0, 595, 842); c.save()
+        return upload('scan.pdf', o.getvalue())
+    test('pdf to word: scanned page becomes editable text', 'pdf-to-word', [scanned_page()], word_ocr)
+    def word_running(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1])); s = d.sections[0]
+        assert 'ACME Report' in s.header.paragraphs[0].text and 'PAGE' in s.footer._element.xml and 'ACME' not in d.element.body.xml
+    def running_pages():
+        o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842))
+        for n in range(1, 5): c.drawString(60, 815, 'ACME Report'); c.drawString(280, 25, f'Page {n}'); c.drawString(60, 500, f'Body of page {n}.'); c.showPage()
+        c.save(); return upload('running.pdf', o.getvalue())
+    test('pdf to word: header, footer, page numbers', 'pdf-to-word', [running_pages()], word_running)
+    def word_form(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1]))
+        t = d.element.body.xml; assert 'Ayesha Khan' in t and '\u2612' in d.tables[0].rows[1].cells[1].text
+    def filled_form():
+        o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842)); f = c.acroForm; c.drawString(60, 750, 'Name:'); f.textfield(name='n', value='Ayesha Khan', x=140, y=742, width=200, height=18)
+        c.drawString(60, 720, 'Agree:'); f.checkbox(name='a', checked=True, x=140, y=715, size=14); c.save(); return upload('form.pdf', o.getvalue())
+    test('pdf to word: filled form values', 'pdf-to-word', [filled_form()], word_form)
+    def word_order(pg):
+        pg.wait_for_selector('.go:not([disabled])', timeout=180000); d = Document(io.BytesIO(result(pg)[1])); t = ' '.join(x.text for x in d.paragraphs)
+        assert -1 < t.find('Alpha') < t.find('Bravo') < t.find('Charlie') < t.find('Delta'), t[:200]
+    def scanned_book():
+        from PIL import Image, ImageDraw, ImageFont
+        from reportlab.lib.utils import ImageReader
+        o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842)); f = ImageFont.load_default(size=40)
+        for name in ['Alpha', 'Bravo', 'Charlie', 'Delta']:
+            im = Image.new('RGB', (1654, 2339), 'white'); g = ImageDraw.Draw(im)
+            for i in range(8): g.text((150, 200 + i * 60), f'{name} chapter line number {i} of the scanned book.', font=f, fill='black')
+            b = io.BytesIO(); im.save(b, 'PNG'); b.seek(0); c.drawImage(ImageReader(b), 0, 0, 595, 842); c.showPage()
+        c.save(); return upload('book.pdf', o.getvalue())
+    test('pdf to word: several scanned pages stay in order', 'pdf-to-word', [scanned_book()], word_order)
+    def word_grid(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1])); t = d.tables[0]
+        assert 'research and final review' in t.rows[1].cells[1].text and t.rows[0].cells[0]._tc is t.rows[0].cells[1]._tc, [c.text for r in t.rows for c in r.cells]
+        assert any(str(r.font.color.rgb) == 'CC0000' for p in d.paragraphs for r in p.runs if r.font.color and r.font.color.type)
+    def ruled():
+        from reportlab.platypus import SimpleDocTemplate, Table, Paragraph
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib import colors
+        S = getSampleStyleSheet()['BodyText']; o = io.BytesIO()
+        t = Table([['Summary', ''], ['Design', Paragraph('Full redesign of the customer portal including research and final review with the whole team.', S)], ['Hosting', 'Annual']], colWidths=[90, 220], style=[('GRID', (0, 0), (-1, -1), 1, colors.black), ('SPAN', (0, 0), (1, 0))])
+        SimpleDocTemplate(o, pagesize=(595, 842)).build([Paragraph('Note <font color="#cc0000">red words</font> here.', S), t]); return upload('ruled.pdf', o.getvalue())
+    test('pdf to word: ruled table, merged cell, text colour', 'pdf-to-word', [ruled()], word_grid)
+    def excel_values(pg):
+        pg.wait_for_selector('.go:not([disabled])'); from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(result(pg)[1])); rows = [list(r) for r in wb.active.iter_rows(values_only=True)]
+        assert len(wb.sheetnames) == 1 and ['00123', 'Design work', 1250.5, -300] in rows and ['4111111111111111111', 'Card', 101, 49900] in rows, rows
+        assert sum(r[0] == 'Code' for r in rows) == 1, rows
+    def money_pages():
+        o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842))
+        for page, row in enumerate([('00123', 'Design work', '$1,250.50', '(300.00)'), ('4111111111111111111', 'Card', '101.00', '49,900.00')]):
+            c.setFont('Helvetica', 10)
+            for x, t in zip([60, 200, 330, 450], ['Code', 'Details', 'Debit', 'Balance']): c.drawString(x, 790, t)
+            for x, t in zip([60, 200, 330, 450], row): c.drawString(x, 770, t)
+            c.showPage()
+        c.save(); return upload('money.pdf', o.getvalue())
+    test('pdf to excel: exact values, one table across pages', 'pdf-to-excel', [money_pages()], excel_values)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):

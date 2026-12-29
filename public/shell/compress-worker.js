@@ -3,7 +3,22 @@ importScripts('/vendor/pdf-lib@1.17.1/dist/pdf-lib.min.js');
 // [MozJPEG quality, longest image side]. The side never drops below 1400 px (about 120 DPI on A4), so zooming stays readable.
 const LADDER = [[85, 3000], [78, 2600], [72, 2200], [62, 2000], [50, 1800], [40, 1600], [30, 1400]];
 const LEVELS = { light: LADDER[0], recommended: LADDER[2], strong: LADDER[6] };
-let mozjpeg;
+// Pictures are encoded on several cores when the device has them; one core stays free for the page.
+const CORES = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1, navigator.deviceMemory || 4));
+const idle = [];
+let pooled = CORES > 1 && !!self.Worker;
+function onPool(bitmap, quality, maxSide) {
+  const w = idle.pop() || new Worker('/shell/jpeg-worker.js', { type: 'module', name: 'jpeg' });
+  return new Promise((res, rej) => {
+    w.onmessage = ({ data }) => { idle.push(w); data.error ? rej(Error(data.error)) : res(data); };
+    w.onerror = e => { e.preventDefault(); w.terminate(); pooled = false; rej(Error('pool')); };
+    w.postMessage([bitmap, quality, maxSide], [bitmap]);
+  });
+}
+async function encode(make, quality, maxSide) {
+  if (pooled) try { return await onPool(await make(), quality, maxSide); } catch (e) { if (pooled) throw e; }
+  return (await import('/shell/jpeg-worker.js')).encode(await make(), quality, maxSide);
+}
 const { PDFDocument, PDFName, PDFRawStream, PDFArray, PDFDict, PDFNumber, decodePDFRawStream } = PDFLib;
 
 // Undo PNG row filters used by /Predictor 10-15.
@@ -57,26 +72,28 @@ async function squeeze(original, [quality, maxSide], progress) {
     const objects = doc.context.enumerateIndirectObjects();
     const masks = new Set();
     for (const [, o] of objects) if (o instanceof PDFRawStream) { const m = o.dict.get(PDFName.of('SMask')); if (m) masks.add(String(m)); }
-    let seen = 0;
-    for (const [ref, stream] of objects) {
-      progress(seen++ / objects.length);
-      if (!(stream instanceof PDFRawStream) || masks.has(String(ref)) || stream.dict.get(PDFName.of('Subtype')) !== PDFName.of('Image') || stream.contents.length < 10000) continue;
-      try {
-        const bitmap = await bitmapOf(doc, stream); if (!bitmap) continue;
-        const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-        const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
-        canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
-        const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-        const small = new Uint8Array(await mozjpeg(pixels, { quality }));
-        if (small.length > stream.contents.length * 0.9) continue;
-        const dict = stream.dict.clone(doc.context);
-        dict.delete(PDFName.of('DecodeParms'));
-        dict.set(PDFName.of('Filter'), PDFName.of('DCTDecode')); dict.set(PDFName.of('ColorSpace'), PDFName.of('DeviceRGB'));
-        dict.set(PDFName.of('Width'), PDFNumber.of(canvas.width)); dict.set(PDFName.of('Height'), PDFNumber.of(canvas.height));
-        dict.set(PDFName.of('Length'), PDFNumber.of(small.length));
-        doc.context.assign(ref, PDFRawStream.of(dict, small));
-      } catch (e) { /* an image this browser cannot decode stays as it is */ }
-    }
+    const images = objects.filter(([ref, o]) => o instanceof PDFRawStream && !masks.has(String(ref)) && o.dict.get(PDFName.of('Subtype')) === PDFName.of('Image') && o.contents.length >= 10000);
+    let next = 0, done = 0;
+    const lane = async () => {
+      while (next < images.length) {
+        const [ref, stream] = images[next++];
+        try {
+          const first = await bitmapOf(doc, stream); if (!first) continue;
+          let spare = first;
+          const make = async () => { const b = spare || await bitmapOf(doc, stream); spare = null; return b; };
+          const { bytes: small, width, height } = await encode(make, quality, maxSide);
+          if (small.length > stream.contents.length * 0.9) continue;
+          const dict = stream.dict.clone(doc.context);
+          dict.delete(PDFName.of('DecodeParms'));
+          dict.set(PDFName.of('Filter'), PDFName.of('DCTDecode')); dict.set(PDFName.of('ColorSpace'), PDFName.of('DeviceRGB'));
+          dict.set(PDFName.of('Width'), PDFNumber.of(width)); dict.set(PDFName.of('Height'), PDFNumber.of(height));
+          dict.set(PDFName.of('Length'), PDFNumber.of(small.length));
+          doc.context.assign(ref, PDFRawStream.of(dict, small));
+        } catch (e) { /* an image this browser cannot decode stays as it is */ }
+        finally { progress(++done / images.length); }
+      }
+    };
+    await Promise.all(Array.from({ length: pooled ? CORES : 1 }, lane));
   return doc.save({ useObjectStreams: true });
 }
 
@@ -84,7 +101,6 @@ onmessage = async ({ data: { files, opts } }) => {
   try {
     if (!self.OffscreenCanvas) throw new Error('This browser is too old to compress PDFs. Please update it.');
     const original = new Uint8Array(await files[0].arrayBuffer());
-    mozjpeg = (await import('/vendor/@jsquash/jpeg@1.6.0/encode.js')).default;
     let best, reached = true, attempt = 0;
     const total = opts.level === 'custom' ? 3 : 1, report = part => postMessage({ pct: Math.min(99, (attempt + part) / total * 100) });
     if (opts.level === 'custom') {
@@ -100,6 +116,8 @@ onmessage = async ({ data: { files, opts } }) => {
       if (!best) { best = smallest; reached = false; }
     } else best = await squeeze(original, LEVELS[opts.level] || LEVELS.recommended, report);
     if (best.length >= original.length) best = original;
+    const pages = async b => (await PDFDocument.load(b, { updateMetadata: false })).getPageCount();
+    if (best !== original && await pages(best) !== await pages(original)) throw new Error('The result failed the page check.');
     postMessage({ blob: new Blob([best], { type: 'application/pdf' }), filename: 'compressed.pdf', reached });
   } catch (e) { postMessage({ error: String((e && e.message) || e) }); }
 };

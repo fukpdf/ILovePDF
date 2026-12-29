@@ -1,0 +1,1 @@
+{ "private": true, "type": "module", "scripts": { "dev": "wrangler dev", "db": "wrangler d1 execute ilovepdf-admin --remote --file=schema.sql", "deploy": "wrangler deploy" }, "devDependencies": { "wrangler": "^4" } }
