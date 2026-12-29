@@ -356,6 +356,20 @@ with sync_playwright() as p:
         t = Table([['Summary', ''], ['Design', Paragraph('Full redesign of the customer portal including research and final review with the whole team.', S)], ['Hosting', 'Annual']], colWidths=[90, 220], style=[('GRID', (0, 0), (-1, -1), 1, colors.black), ('SPAN', (0, 0), (1, 0))])
         SimpleDocTemplate(o, pagesize=(595, 842)).build([Paragraph('Note <font color="#cc0000">red words</font> here.', S), t]); return upload('ruled.pdf', o.getvalue())
     test('pdf to word: ruled table, merged cell, text colour', 'pdf-to-word', [ruled()], word_grid)
+    def excel_values(pg):
+        pg.wait_for_selector('.go:not([disabled])'); from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(result(pg)[1])); rows = [list(r) for r in wb.active.iter_rows(values_only=True)]
+        assert len(wb.sheetnames) == 1 and ['00123', 'Design work', 1250.5, -300] in rows and ['4111111111111111111', 'Card', 101, 49900] in rows, rows
+        assert sum(r[0] == 'Code' for r in rows) == 1, rows
+    def money_pages():
+        o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842))
+        for page, row in enumerate([('00123', 'Design work', '$1,250.50', '(300.00)'), ('4111111111111111111', 'Card', '101.00', '49,900.00')]):
+            c.setFont('Helvetica', 10)
+            for x, t in zip([60, 200, 330, 450], ['Code', 'Details', 'Debit', 'Balance']): c.drawString(x, 790, t)
+            for x, t in zip([60, 200, 330, 450], row): c.drawString(x, 770, t)
+            c.showPage()
+        c.save(); return upload('money.pdf', o.getvalue())
+    test('pdf to excel: exact values, one table across pages', 'pdf-to-excel', [money_pages()], excel_values)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):

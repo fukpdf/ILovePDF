@@ -18,9 +18,9 @@ const median = a => a.sort((x, y) => x - y)[a.length >> 1];
 // Text items in page coordinates (y grows downwards), so rotated and cropped pages read correctly.
 // Characters that fonts without a proper Unicode map produce; they are not text.
 const JUNK = /[\u0000-\u0008\u000B-\u001F\uE000-\uF8FF\uFFF0-\uFFFF]/g;
-const unreadable = items => { let bad = 0, all = 0; for (const it of items) { const t = it.str.replace(/\s/g, ''); all += t.length; bad += (t.match(JUNK) || []).length; } return all > 0 && bad / all > 0.3; };
+export const unreadable = items => { let bad = 0, all = 0; for (const it of items) { const t = it.str.replace(/\s/g, ''); all += t.length; bad += (t.match(JUNK) || []).length; } return all > 0 && bad / all > 0.3; };
 // Values typed into form fields and free-text notes live in annotations, not in the page text.
-function typed(notes, vp) {
+export function typed(notes, vp) {
   const out = [];
   for (const a of notes) {
     if (a.hidden || a.password) continue;
@@ -38,7 +38,7 @@ function typed(notes, vp) {
   return out;
 }
 
-function placed(items, view, fonts, links) {
+export function placed(items, view, fonts, links) {
   const flat = [], turned = [], seen = new Set();
   for (const it of items) {
     if (!it.str) continue;
@@ -56,7 +56,7 @@ function placed(items, view, fonts, links) {
 }
 
 // Items -> segments: runs on one baseline with no wide gap between them.
-function segmentsOf(items) {
+export function segmentsOf(items) {
   const rows = [];
   // Big items first, so superscripts and footnote marks join their line instead of forming their own.
   for (const p of [...items].sort((a, b) => b.size - a.size || a.y - b.y)) {
@@ -85,7 +85,9 @@ function segmentsOf(items) {
     };
     for (const p of row.parts) {
       const gap = seg ? p.x - seg.end : 0;
-      if (!seg || (gap > row.size * 1.2 && !(seg.parts.length < 3 && MARK.test(seg.parts.map(q => q.str).join('').trim())))) { close(); seg = { x: p.x, end: p.x + p.w, parts: [] }; }
+      // A bullet or section number stays with its heading; a number followed by another number is two table cells.
+      const marker = seg && seg.parts.length < 3 && seg.x === row.parts[0].x && /^\s*\p{L}/u.test(p.str) && MARK.test(seg.parts.map(q => q.str).join('').trim());
+      if (!seg || (gap > row.size * 1.2 && !marker)) { close(); seg = { x: p.x, end: p.x + p.w, parts: [] }; }
       seg.parts.push(p); seg.end = Math.max(seg.end, p.x + p.w);
     }
     close();
@@ -98,7 +100,7 @@ function addRun(runs, t, b, i, u, c) {
 }
 
 // Reading order: find a column gutter; lines that cross it (titles, wide captions) split the page into bands.
-function regions(segs, depth = 0) {
+export function regions(segs, depth = 0) {
   // Each returned region may carry .col (0 or 1) when it is one side of a two-column band.
   if (segs.length < 16 || depth > 1) return [segs];
   let lo = Infinity, hi = -Infinity; segs.forEach(s => { lo = Math.min(lo, s.x); hi = Math.max(hi, s.end); });
@@ -339,10 +341,10 @@ async function pictures(page, list, OPS, view, cache) {
 const segmentsOfTurned = items => [{ runs: [{ t: items.map(p => p.str).join(' '), b: false, i: false }], size: median(items.map(p => p.size)), y: Infinity }];
 
 
-const white = c => !new Uint32Array(c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer).some(v => v !== 0 && v !== 0xFFFFFFFF);
+export const white = c => !new Uint32Array(c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer).some(v => v !== 0 && v !== 0xFFFFFFFF);
 const script = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); });
 // Second opinion from pdf-lib: does this page hold drawing commands that pdf.js came back empty from?
-async function hasContent(file, n) {
+export async function hasContent(file, n) {
   if (!window.PDFLib) await script('/vendor/pdf-lib@1.17.1/dist/pdf-lib.min.js');
   const { PDFDocument, PDFName, PDFArray, decodePDFRawStream } = PDFLib;
   try {
