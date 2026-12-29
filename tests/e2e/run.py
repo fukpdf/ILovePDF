@@ -288,6 +288,19 @@ with sync_playwright() as p:
             for k, v in enumerate(row): c.drawString(60 + k * 150, 500 - r * 18, v)
         c.save(); return upload('cols.pdf', o.getvalue())
     test('pdf to word: columns, table, bold, page size', 'pdf-to-word', [two_columns()], word_layout)
+    def word_rich(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1])); xml = d.element.body.xml
+        t = '\n'.join(x.text for x in d.paragraphs)
+        assert xml.count('<pic:pic>') == 1 and '    total = 1' in t and '中文测试' in t and 'w:hyperlink' in xml, t[:200]
+    def rich():
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+        pdfmetrics.registerFont(UnicodeCIDFont('STSong-Light'))
+        o = io.BytesIO(); c = canvas.Canvas(o); c.setFont('Courier', 10); c.drawString(60, 780, 'def f():'); c.drawString(84, 767, 'total = 1')
+        for i, h in enumerate([30, 80, 50, 110, 65, 95]): c.rect(80 + i * 40, 500, 25, h, fill=1)
+        c.setFont('STSong-Light', 12); c.drawString(60, 450, '中文测试'); c.linkURL('https://example.org/x', (60, 445, 200, 462)); c.save()
+        return upload('rich.pdf', o.getvalue())
+    test('pdf to word: chart, code indent, CJK, link', 'pdf-to-word', [rich()], word_rich)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):

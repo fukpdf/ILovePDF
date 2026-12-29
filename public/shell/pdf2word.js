@@ -13,14 +13,15 @@ const mult = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[
 const median = a => a.sort((x, y) => x - y)[a.length >> 1];
 
 // Text items in page coordinates (y grows downwards), so rotated and cropped pages read correctly.
-function placed(items, view, fonts) {
+function placed(items, view, fonts, links) {
   const flat = [], turned = [];
   for (const it of items) {
     if (!it.str) continue;
     const m = mult(view, it.transform), size = Math.hypot(m[2], m[3]) || it.height || 10;
     if (!it.str.trim()) continue;
     const f = fonts(it.fontName);
-    const p = { x: m[4], y: m[5], w: it.width, size, str: it.str, b: f.b, i: f.i };
+    const p = { x: m[4], y: m[5], w: it.width, size, str: it.str, b: f.b, i: f.i, m: f.m, serif: f.serif };
+    const cx = p.x + p.w / 2, cy = p.y - size * 0.3, hit = links.find(l => cx >= l.x0 && cx <= l.x1 && cy >= l.y0 && cy <= l.y1); if (hit) p.u = hit.url;
     // Sideways text (margin stamps) is kept, but outside the reading flow.
     (Math.abs(Math.atan2(m[1], m[0])) > 0.2 ? turned : flat).push(p);
   }
@@ -48,11 +49,12 @@ function segmentsOf(items) {
       for (const p of seg.parts) {
         const gap = prev ? (rtl ? prev.x - (p.x + p.w) : p.x - (prev.x + prev.w)) : 0;
         const space = prev && gap > row.size * 0.15 && !/\s$/.test(prev.str) && !/^\s/.test(p.str) ? ' ' : '';
-        addRun(runs, space + p.str, p.b, p.i); prev = p;
+        addRun(runs, space + p.str, p.b, p.i, p.u); prev = p;
       }
       // A line is as big as most of its letters, not its tallest symbol.
       const bySize = {}; seg.parts.forEach(p => { bySize[p.size] = (bySize[p.size] || 0) + p.str.length; });
-      out.push({ x: seg.x, end: seg.end, y: row.y, size: Number(Object.keys(bySize).sort((a, b) => bySize[b] - bySize[a])[0]), runs, str: runs.map(r => r.t).join(''), rtl });
+      out.push({ x: seg.x, end: seg.end, y: row.y, size: Number(Object.keys(bySize).sort((a, b) => bySize[b] - bySize[a])[0]),
+        mono: seg.parts.reduce((t, p) => t + (p.m ? p.str.length : -p.str.length), 0) > 0, runs, str: runs.map(r => r.t).join(''), rtl });
     };
     for (const p of row.parts) {
       const gap = seg ? p.x - seg.end : 0;
@@ -63,13 +65,14 @@ function segmentsOf(items) {
   }
   return out;
 }
-function addRun(runs, t, b, i) {
+function addRun(runs, t, b, i, u) {
   const last = runs[runs.length - 1];
-  if (last && last.b === b && last.i === i) last.t += t; else runs.push({ t, b, i });
+  if (last && last.b === b && last.i === i && last.u === u) last.t += t; else runs.push({ t, b, i, u });
 }
 
 // Reading order: find a column gutter; lines that cross it (titles, wide captions) split the page into bands.
 function regions(segs, depth = 0) {
+  // Each returned region may carry .col (0 or 1) when it is one side of a two-column band.
   if (segs.length < 16 || depth > 1) return [segs];
   let lo = Infinity, hi = -Infinity; segs.forEach(s => { lo = Math.min(lo, s.x); hi = Math.max(hi, s.end); });
   const width = hi - lo; let best = null;
@@ -86,7 +89,7 @@ function regions(segs, depth = 0) {
   const out = []; let top = -Infinity;
   for (const stop of [...wide, null]) {
     const bottom = stop ? stop.y : Infinity, inBand = s => s.y > top && s.y <= bottom && !wide.includes(s);
-    for (const side of [best.left, best.right]) { const part = side.filter(inBand); if (part.length) out.push(...regions(part, depth + 1)); }
+    [best.left, best.right].forEach((side, col) => { const part = side.filter(inBand); if (part.length) for (const r of regions(part, depth + 1)) out.push(depth ? r : Object.assign(r, { col, gutter: best.room })); });
     if (stop) { const last = out[out.length - 1]; if (last?.wide) last.push(stop); else out.push(Object.assign([stop], { wide: true })); top = bottom; }
   }
   return out;
@@ -102,10 +105,21 @@ function blocks(segs, words) {
   rows.forEach(r => r.cells.sort((a, b) => a.x - b.x));
   const right = Math.max(...segs.map(s => s.end)), out = [];
   let text = null;
+  const isCode = r => r?.cells.every(c => c.mono), codeLeft = Math.min(...segs.filter(c => c.mono).map(c => c.x));
   const flush = () => { if (text) out.push(text); text = null; };
   for (let i = 0; i < rows.length; i++) {
+    if (isCode(rows[i])) {
+      // Monospace lines are code: one paragraph each, with the original spacing rebuilt from positions.
+      flush();
+      const r = rows[i], runs = []; let used = 0;
+      for (const c of r.cells) {
+        const pad = Math.max(used ? 1 : 0, Math.round((c.x - codeLeft) / (c.size * 0.6)) - used);
+        addRun(runs, ' '.repeat(pad), false, false); c.runs.forEach(q => addRun(runs, q.t, q.b, q.i, q.u)); used += pad + c.str.length;
+      }
+      out.push({ code: true, runs, size: r.size, y: r.y }); continue;
+    }
     let end = i;
-    while (rows[i].cells.length > 1 && rows[end + 1]?.cells.length > 1 && rows[end + 1].y - rows[end].y < rows[end].size * 3.5) end++;
+    while (rows[i].cells.length > 1 && rows[end + 1]?.cells.length > 1 && !isCode(rows[end + 1]) && rows[end + 1].y - rows[end].y < rows[end].size * 3.5) end++;
     if (end > i) {
       const group = rows.slice(i, end + 1), cols = [];
       for (const c of group.flatMap(r => r.cells).sort((a, b) => a.x - b.x)) {
@@ -124,7 +138,7 @@ function blocks(segs, words) {
       }
     }
     const r = rows[i], str = r.cells.map(c => c.str).join('    '), x = r.cells[0].x, lineEnd = r.cells[r.cells.length - 1].end;
-    const runs = []; r.cells.forEach((c, k) => c.runs.forEach((q, j) => addRun(runs, (k && !j ? '    ' : '') + q.t, q.b, q.i)));
+    const runs = []; r.cells.forEach((c, k) => c.runs.forEach((q, j) => addRun(runs, (k && !j ? '    ' : '') + q.t, q.b, q.i, q.u)));
     const joins = text && Math.abs(text.size - r.size) < 1 && r.y - text.y < r.size * 1.75 && r.y > text.y && !LIST.test(str)
       && !(/[.:!?۔]["'”’)]?$/.test(text.last) && (text.lastEnd < right - r.size * 4 || x > text.x + r.size * 0.8));
     if (!joins) { flush(); text = { runs, size: r.size, x, y: r.y, last: str, lastEnd: lineEnd }; continue; }
@@ -136,19 +150,90 @@ function blocks(segs, words) {
       const [h, t] = [head[1].toLowerCase(), next[0].toLowerCase()];
       gap = ''; if (words.has(h + t) || !(words.has(h) && words.has(t))) tail.t = tail.t.slice(0, -1);
     } else if (CJK.test(tail.t.slice(-1)) && CJK.test(str[0])) gap = '';
-    addRun(text.runs, gap + runs[0].t, runs[0].b, runs[0].i); runs.slice(1).forEach(q => addRun(text.runs, q.t, q.b, q.i));
+    addRun(text.runs, gap + runs[0].t, runs[0].b, runs[0].i, runs[0].u); runs.slice(1).forEach(q => addRun(text.runs, q.t, q.b, q.i, q.u));
     text.y = r.y; text.last = str; text.lastEnd = lineEnd;
   }
   flush(); return out;
 }
 
-const run = (r, half) => `<w:r><w:rPr>${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>${RTL.test(r.t) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${esc(r.t)}</w:t></w:r>`;
-const para = (runs, size, style, brk) => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${brk ? '<w:pageBreakBefore/>' : ''}${runs.some(r => RTL.test(r.t)) ? '<w:bidi/>' : ''}</w:pPr>${runs.map(r => run(r, Math.max(2, Math.round(size * 2)))).join('')}</w:p>`;
-function table({ table: rows, widths, size }, avail) {
-  const k = avail / widths.reduce((a, b) => a + b, 0), w = widths.map(v => Math.max(200, Math.floor(v * k)));
+// links: url -> relationship id, filled while the document is written.
+const run = (r, half, mono) => `<w:r><w:rPr>${mono ? '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>' : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.u ? '<w:color w:val="0563C1"/>' : ''}<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>${r.u ? '<w:u w:val="single"/>' : ''}${RTL.test(r.t) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${esc(r.t)}</w:t></w:r>`;
+function para(runs, size, { style, brk, code, links } = {}) {
+  const half = Math.max(2, Math.round(size * 2));
+  const body = runs.map(r => {
+    const x = run(r, half, code); if (!r.u || !links) return x;
+    if (!links.has(r.u)) links.set(r.u, 'rLink' + (links.size + 1));
+    return `<w:hyperlink r:id="${links.get(r.u)}">${x}</w:hyperlink>`;
+  }).join('');
+  return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${brk ? '<w:pageBreakBefore/>' : ''}${runs.some(r => RTL.test(r.t)) ? '<w:bidi/>' : ''}${code ? '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/>' : ''}</w:pPr>${body}</w:p>`;
+}
+function table({ table: rows, widths, size }, avail, links) {
+  const k = Math.min(1.15, avail / widths.reduce((a, b) => a + b, 0) / 20) * 20, w = widths.map(v => Math.max(200, Math.floor(v * k)));
   const edge = s => `<w:${s} w:val="single" w:sz="4" w:color="999999"/>`;
-  const cell = (c, i) => `<w:tc><w:tcPr><w:tcW w:w="${w[i]}" w:type="dxa"/></w:tcPr>${para(c.flatMap((s, j) => j ? [{ t: ' ' }, ...s.runs] : s.runs), c[0]?.size || size)}</w:tc>`;
-  return `<w:tbl><w:tblPr><w:tblW w:w="${w.reduce((a, b) => a + b, 0)}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(edge).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${w.map(v => `<w:gridCol w:w="${v}"/>`).join('')}</w:tblGrid>${rows.map(r => `<w:tr>${r.map(cell).join('')}</w:tr>`).join('')}</w:tbl><w:p/>`;
+  const cell = (c, i) => `<w:tc><w:tcPr><w:tcW w:w="${w[i]}" w:type="dxa"/></w:tcPr>${para(c.flatMap((s, j) => j ? [{ t: ' ' }, ...s.runs] : s.runs), c[0]?.size || size, { links, code: c.length > 0 && c.every(s => s.mono) })}</w:tc>`;
+  return `<w:tbl><w:tblPr><w:tblW w:w="${w.reduce((a, b) => a + b, 0)}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(edge).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${w.map(v => `<w:gridCol w:w="${v}"/>`).join('')}</w:tblGrid>${rows.map(r => `<w:tr>${r.map(cell).join('')}</w:tr>`).join('')}</w:tbl>`;
+}
+
+// Vector drawings (diagrams, charts): paths that curve, slant or form bars, grouped into boxes.
+function figures(list, OPS, view, vw, vh) {
+  const boxes = [], stack = []; let m = view;
+  const clips = new Set([OPS.endPath, OPS.clip, OPS.eoClip]), fills = new Set([OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke]);
+  for (let i = 0; i < list.fnArray.length; i++) {
+    const fn = list.fnArray[i], a = list.argsArray[i];
+    if (fn === OPS.save) stack.push(m); else if (fn === OPS.restore) m = stack.pop() || m;
+    else if (fn === OPS.transform) m = mult(m, a);
+    else if (fn === OPS.paintFormXObjectBegin) { stack.push(m); if (a?.[0]) m = mult(m, a[0]); }
+    else if (fn === OPS.paintFormXObjectEnd) m = stack.pop() || m;
+    else if (fn === OPS.constructPath && !clips.has(list.fnArray[i + 1])) {
+      const [ops, args, mm] = a; if (!mm || !isFinite(mm[0])) continue;
+      const xs = [], ys = [];
+      for (const [x, y] of [[mm[0], mm[1]], [mm[2], mm[1]], [mm[0], mm[3]], [mm[2], mm[3]]]) { xs.push(m[0] * x + m[2] * y + m[4]); ys.push(m[1] * x + m[3] * y + m[5]); }
+      const box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys), art: 0, bars: [] };
+      const w = box.x1 - box.x0, h = box.y1 - box.y0; if (w * h > vw * vh * 0.6) continue;
+      let k = 0, px = 0, py = 0;
+      for (const op of ops) {
+        if (op === OPS.curveTo || op === OPS.curveTo2 || op === OPS.curveTo3) { box.art++; k += op === OPS.curveTo ? 6 : 4; px = args[k - 2]; py = args[k - 1]; }
+        else if (op === OPS.moveTo) { px = args[k++]; py = args[k++]; }
+        else if (op === OPS.lineTo) { const x = args[k++], y = args[k++]; if (Math.abs(x - px) > 2 && Math.abs(y - py) > 2) box.art++; px = x; py = y; }
+        else if (op === OPS.rectangle) k += 4;
+      }
+      if (fills.has(list.fnArray[i + 1]) && w > 4 && h > 4) box.bars.push(Math.round(w) + 'x' + Math.round(h));
+      boxes.push(box);
+    }
+  }
+  if (boxes.length > 4000) return []; // dense artwork is left out rather than stalling the page
+  const near = (p, q) => p.x0 <= q.x1 + 22 && q.x0 <= p.x1 + 22 && p.y0 <= q.y1 + 22 && q.y0 <= p.y1 + 22;
+  const groups = [];
+  for (let box of boxes) {
+    for (let i = groups.length - 1; i >= 0; i--) if (near(groups[i], box)) {
+      const g = groups.splice(i, 1)[0];
+      box = { x0: Math.min(g.x0, box.x0), y0: Math.min(g.y0, box.y0), x1: Math.max(g.x1, box.x1), y1: Math.max(g.y1, box.y1), art: g.art + box.art, bars: g.bars.concat(box.bars) };
+      i = groups.length;
+    }
+    groups.push(box);
+  }
+  return groups.filter(g => g.x1 - g.x0 > 60 && g.y1 - g.y0 > 35 && (g.art >= 4 || new Set(g.bars).size >= 5));
+}
+// Cuts the drawings out of a render of the page; the words inside travel with the picture.
+async function cut(page, found, items) {
+  const scale = 2, vp = page.getViewport({ scale }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+  await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+  const out = []; let rest = items;
+  for (const g of found) {
+    const inside = p => p.x + p.w / 2 > g.x0 - 6 && p.x + p.w / 2 < g.x1 + 6 && p.y - p.size * 0.3 > g.y0 - 6 && p.y - p.size * 0.3 < g.y1 + 6;
+    const mine = rest.filter(inside);
+    // A rounded box around running text is a frame, not a drawing.
+    if (mine.some(p => p.str.length > 60)) continue;
+    rest = rest.filter(p => !inside(p));
+    for (const p of mine) { g.x0 = Math.min(g.x0, p.x); g.x1 = Math.max(g.x1, p.x + p.w); g.y0 = Math.min(g.y0, p.y - p.size); g.y1 = Math.max(g.y1, p.y + p.size * 0.25); }
+    const x = Math.max(0, g.x0 - 3), y = Math.max(0, g.y0 - 3), w = Math.min(vp.width / scale, g.x1 + 3) - x, h = Math.min(vp.height / scale, g.y1 + 3) - y;
+    if (w < 1 || h < 1) continue;
+    const part = document.createElement('canvas'); part.width = w * scale; part.height = h * scale;
+    part.getContext('2d').drawImage(c, x * scale, y * scale, w * scale, h * scale, 0, 0, part.width, part.height);
+    out.push({ x, y, w, h, alt: mine.map(p => p.str).join(' ').slice(0, 2000), blob: await jpegOf(part, part.width, part.height) });
+    part.width = part.height = 0;
+  }
+  c.width = c.height = 0; return { pics: out, rest };
 }
 
 async function jpegOf(source, w, h) {
@@ -164,7 +249,7 @@ async function bitmapOf(img) {
     const stride = (width + 7) >> 3;
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const p = (y * width + x) * 4; rgba.fill(data[y * stride + (x >> 3)] & (128 >> (x & 7)) ? 255 : 0, p, p + 3); rgba[p + 3] = 255; }
   } else if (ch === 3 || ch === 4) {
-    for (let p = 0; p < width * height; p++) { rgba.set(data.subarray(p * ch, p * ch + 3), p * 4); rgba[p * 4 + 3] = 255; }
+    for (let p = 0; p < width * height; p++) { rgba.set(data.subarray(p * ch, p * ch + 3), p * 4); rgba[p * 4 + 3] = ch === 4 ? data[p * ch + 3] : 255; }
   } else return null;
   return createImageBitmap(new ImageData(rgba, width, height));
 }
@@ -215,9 +300,10 @@ export async function convert(file, stopped, progress = () => {}) {
   const [lib] = await Promise.all([import(PDFJS + 'pdf.min.mjs'), zipLib()]);
   lib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
   const damaged = () => Error('This PDF is too damaged to read. Try Repair PDF first.');
-  const doc = await lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise
+  const assets = PDFJS.replace('build/', '');
+  const doc = await lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, cMapUrl: assets + 'cmaps/', cMapPacked: true, standardFontDataUrl: assets + 'standard_fonts/' }).promise
     .catch(e => { throw e?.name === 'InvalidPDFException' ? damaged() : e; });
-  const zip = new JSZip(), rels = [], pages = [], tally = {}, words = new Set(), cache = new Map(); let count = 0, scanned = 0;
+  const zip = new JSZip(), rels = [], pages = [], tally = {}, families = {}, links = new Map(), words = new Set(), cache = new Map(); let count = 0, scanned = 0;
   try {
     for (let n = 1; n <= doc.numPages; n++) {
       if (stopped()) throw Error('cancelled');
@@ -229,9 +315,12 @@ export async function convert(file, stopped, progress = () => {}) {
       const list = content.items.some(it => it.str.trim()) ? await page.getOperatorList() : null;
       const fonts = id => seen[id] || (seen[id] = (() => {
         const f = page.commonObjs.has(id) ? page.commonObjs.get(id) : null, name = f?.name || '';
-        return { b: !!f?.bold || /bold|black|heavy|-medi|demi/i.test(name), i: !!f?.italic || /italic|oblique|ital$/i.test(name) };
+        const family = content.styles[id]?.fontFamily;
+        return { b: !!f?.bold || /bold|black|heavy|-medi|demi/i.test(name), i: !!f?.italic || /italic|oblique|ital$/i.test(name), m: family === 'monospace' || /mono|courier|consol|typewriter|cmtt|inconsolata/i.test(name), serif: family === 'serif' || /times|roman|nimbusrom|^([A-Z]{6}\+)?(cm|lm)r|serif(?!.*sans)|georgia|garamond|minion|cambria/i.test(name) };
       })());
-      const { flat, turned } = placed(content.items, vp.transform, fonts), out = { w: vp.width, h: vp.height, items: [] };
+      const notes = await page.getAnnotations();
+      const areas = notes.filter(a => a.subtype === 'Link' && /^(https?|mailto):/i.test(a.url || '')).map(a => { const [x0, y0, x1, y1] = vp.convertToViewportRectangle(a.rect); return { url: a.url, x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0: Math.min(y0, y1), y1: Math.max(y0, y1) }; });
+      let { flat, turned } = placed(content.items, vp.transform, fonts, areas); const out = { w: vp.width, h: vp.height, items: [] };
       pages.push(out);
       if (!flat.length && !turned.length) {
         // A scanned page has no text: keep it as a picture so nothing is lost.
@@ -241,10 +330,14 @@ export async function convert(file, stopped, progress = () => {}) {
         if (white(c) && !(await page.getOperatorList()).fnArray.length && await hasContent(file, n)) throw damaged();
         out.items.push({ pic: { blob: await jpegOf(c, c.width, c.height), w: vp.width, h: vp.height } }); c.width = c.height = 0; scanned++; page.cleanup(); continue;
       }
-      for (const p of flat) { const s = Math.round(p.size); tally[s] = (tally[s] || 0) + p.str.length; }
+      for (const p of flat) { const s = Math.round(p.size); tally[s] = (tally[s] || 0) + p.str.length; families[p.serif] = (families[p.serif] || 0) + p.str.length; }
+      const all = flat;
       let pics = await pictures(page, list, lib.OPS, vp.transform, cache);
       // A searchable scan: the full-page photo would only repeat the text.
-      if (flat.reduce((t, p) => t + p.str.length, 0) > 100) pics = pics.filter(p => p.w * p.h < vp.width * vp.height * 0.85);
+      if (all.reduce((t, p) => t + p.str.length, 0) > 100) pics = pics.filter(p => p.w * p.h < vp.width * vp.height * 0.85);
+      const drawn = figures(list || { fnArray: [] }, lib.OPS, vp.transform, vp.width, vp.height);
+      if (drawn.length) { const made = await cut(page, drawn, flat); flat = made.rest;
+        pics = pics.filter(p => !made.pics.some(g => p.x + p.w / 2 > g.x && p.x + p.w / 2 < g.x + g.w && p.y + p.h / 2 > g.y && p.y + p.h / 2 < g.y + g.h)).concat(made.pics); }
       // Words seen anywhere in the document decide how split words are joined, so layout waits for the last page.
       for (const p of flat) for (const w of p.str.split(/[^\p{L}]+/u).slice(0, /\p{L}-$/u.test(p.str) ? -2 : undefined)) if (w) words.add(w.toLowerCase());
       Object.assign(out, { segs: segmentsOf(flat), pics, turned });
@@ -254,52 +347,80 @@ export async function convert(file, stopped, progress = () => {}) {
   for (const out of pages) {
     const { segs, pics, turned } = out; if (!segs) continue;
       for (const region of regions(segs)) {
-        const inside = region.length ? blocks(region, words) : [];
-        out.items.push(...inside);
-      }
-      // Each picture goes before the first block below it in its own column.
-      for (const pic of pics.sort((a, b) => a.y - b.y)) {
-        const at = out.items.findIndex(b => !b.pic && b.y > pic.y && (b.x === undefined || (b.x < pic.x + pic.w && b.lastEnd > pic.x)));
-        out.items.splice(at < 0 ? out.items.length : at, 0, { pic });
-      }
-      for (const t of turned.length ? segmentsOfTurned(turned) : []) out.items.push(t);
+      if (region.length) out.items.push(...blocks(region, words).map(x => Object.assign(x, { col: region.col, gutter: region.gutter, left: Math.min(...region.map(c => c.x)), right: Math.max(...region.map(c => c.end)) })));
+    }
+    // Each picture goes before the first block below it in its own column.
+    for (const pic of pics.sort((a, b) => a.y - b.y)) {
+      const at = out.items.findIndex(b => !b.pic && b.y > pic.y && (b.left === undefined || (b.left < pic.x + pic.w && b.right > pic.x)));
+      const host = out.items[at < 0 ? out.items.length - 1 : at];
+      // A picture wider than its column spans the page.
+      const wide = host?.col !== undefined && pic.w > (host.right - host.left) * 1.3;
+      out.items.splice(at < 0 ? out.items.length : at, 0, { pic, col: wide ? undefined : host?.col, gutter: host?.gutter });
+    }
+    for (const t of turned.length ? segmentsOfTurned(turned) : []) out.items.push(t);
   }
 
   const body = Number(Object.keys(tally).sort((a, b) => tally[b] - tally[a])[0]) || 11;
-  const margin = 720, twips = v => Math.min(31680, Math.max(2880, Math.round(v * 20)));
-  const section = p => `<w:sectPr><w:pgSz w:w="${twips(p.w)}" w:h="${twips(p.h)}"${p.w > p.h ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${margin}" w:right="${margin}" w:bottom="${margin}" w:left="${margin}"/></w:sectPr>`;
-  const sizeOf = p => twips(p.w) + 'x' + twips(p.h), xml = [], media = new Map();
-  const picture = ({ blob, w, h }, page, brk) => {
+  // Margins follow the source, so about the same amount of text fits on a page.
+  const edges = pages.filter(p => p.segs?.length).map(p => [Math.min(...p.segs.map(c => c.x)), p.w - Math.max(...p.segs.map(c => c.end)), Math.min(...p.segs.map(c => c.y - c.size)), p.h - Math.max(...p.segs.map(c => c.y))]);
+  const [mLeft, mRight, mTop, mBottom] = [0, 1, 2, 3].map(k => Math.round(Math.min(72, Math.max(18, edges.length ? median(edges.map(e => e[k])) - (k > 1 ? 14 : 0) : 36)) * 20));
+  const twips = v => Math.min(31680, Math.max(2880, Math.round(v * 20))), sizeOf = p => twips(p.w) + 'x' + twips(p.h);
+  const section = x => `<w:sectPr><w:type w:val="${x.type}"/><w:pgSz w:w="${twips(x.page.w)}" w:h="${twips(x.page.h)}"${x.page.w > x.page.h ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${mTop}" w:right="${mRight}" w:bottom="${mBottom}" w:left="${mLeft}"/>${x.two ? `<w:cols w:num="2" w:space="${x.space}"/>` : ''}</w:sectPr>`;
+  const media = new Map(); let drawing = 0;
+  const picture = ({ blob, w, h, alt }, page, avail, brk) => {
     let m = media.get(blob);
     if (!m) { m = ++count; media.set(blob, m); zip.file(`word/media/i${m}.jpg`, blob); rels.push(`<Relationship Id="rId${m + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/i${m}.jpg"/>`); }
-    const k = Math.min(1, (twips(page.w) - margin * 2) / 20 / w, (twips(page.h) - margin * 2 - 400) / 20 / h), cx = Math.round(w * k * 12700), cy = Math.round(h * k * 12700), id = xml.length + 1;
-    return `<w:p><w:pPr>${brk ? '<w:pageBreakBefore/>' : ''}<w:spacing w:after="0"/></w:pPr><w:r><w:drawing><wp:inline><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Picture ${id}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="i${m}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId${m + 1}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+    const k = Math.min(1, avail / 20 / w, (twips(page.h) - mTop - mBottom - 400) / 20 / h), cx = Math.round(w * k * 12700), cy = Math.round(h * k * 12700), id = ++drawing;
+    const descr = alt ? ` descr="${esc(alt).replace(/"/g, '&quot;')}"` : '';
+    return `<w:p><w:pPr>${brk ? '<w:pageBreakBefore/>' : ''}<w:spacing w:after="0"/></w:pPr><w:r><w:drawing><wp:inline><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Picture ${id}"${descr}/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="i${m}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId${m + 1}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
   };
+  // A section is a run of paragraphs sharing paper size and column count.
+  const sections = [];
   pages.forEach((page, n) => {
-    const changed = n > 0 && sizeOf(page) !== sizeOf(pages[n - 1]);
-    // A new paper size starts a new section (which breaks the page); otherwise break before the first block.
-    if (changed) xml.push(`<w:p><w:pPr>${section(pages[n - 1])}</w:pPr></w:p>`);
-    let brk = n > 0 && !changed;
-    if (brk && (!page.items.length || page.items[0].table)) { xml.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr></w:p>'); brk = false; }
+    let now = sections[sections.length - 1];
+    const newPaper = !now || sizeOf(now.page) !== sizeOf(page);
+    let brk = n > 0;
+    const open = (two, space) => {
+      const type = brk || newPaper && !now?.xml.length ? 'nextPage' : 'continuous';
+      sections.push((now = { page, two, space, type, xml: [] })); brk = false;
+    };
+    const columns = page.items.some(b => b.col !== undefined);
+    // Plain pages of one size share a section and break with "page break before".
+    if (newPaper || columns || now.two) open(false, 0);
+    let side = 0;
+    if (brk && (!page.items.length || page.items[0].table)) { now.xml.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr></w:p>'); brk = false; }
     for (const b of page.items) {
-      if (b.pic) xml.push(picture(b.pic, page, brk));
-      else if (b.table) xml.push(table(b, twips(page.w) - margin * 2));
+      const two = b.col !== undefined;
+      if (two !== now.two) { open(two, two ? Math.round(Math.min(48, Math.max(12, b.gutter || 18)) * 20) : 0); side = 0; }
+      const full = twips(page.w) - mLeft - mRight, avail = now.two ? (full - now.space) / 2 : full;
+      let x;
+      if (b.pic) x = picture(b.pic, page, avail, brk);
+      else if (b.table) x = table(b, avail, links) + '<w:p/>';
       else {
         const length = b.runs.reduce((t, r) => t + r.t.length, 0);
-        const style = b.size > body * 1.2 && length < 200 ? (b.size > body * 1.7 ? 'Heading1' : 'Heading2') : '';
-        xml.push(para(b.runs, b.size, style, brk));
+        const style = !b.code && b.size > body * 1.2 && length < 200 ? (b.size > body * 1.7 ? 'Heading1' : 'Heading2') : '';
+        x = para(b.runs, b.size, { style, brk, code: b.code, links });
       }
-      brk = false;
+      if (two && b.col === 1 && side === 0) x = '<w:p><w:pPr><w:spacing w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:br w:type="column"/></w:r></w:p>' + x;
+      if (two) side = b.col;
+      now.xml.push(x); brk = false;
     }
   });
+  // Every section but the last is closed by a sectPr inside its final paragraph.
+  const xml = sections.map((x, i) => {
+    if (i === sections.length - 1) return x.xml.join('');
+    const tiny = `<w:p><w:pPr><w:spacing w:after="0" w:line="20" w:lineRule="exact"/>${section(x)}</w:pPr></w:p>`;
+    return x.xml.join('') + tiny;
+  });
+  const serif = (families.true || 0) > (families.false || 0), font = serif ? 'Times New Roman' : 'Arial';
   progress(97);
   const W = 'http://schemas.openxmlformats.org/', head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const style = (id, name, size) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:rPr><w:b/><w:sz w:val="${size}"/></w:rPr></w:style>`;
   zip.file('[Content_Types].xml', `${head}<Types xmlns="${W}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`);
   zip.file('_rels/.rels', `${head}<Relationships xmlns="${W}package/2006/relationships"><Relationship Id="rId1" Type="${W}officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
-  zip.file('word/_rels/document.xml.rels', `${head}<Relationships xmlns="${W}package/2006/relationships"><Relationship Id="rId1" Type="${W}officeDocument/2006/relationships/styles" Target="styles.xml"/>${rels.join('')}</Relationships>`);
-  zip.file('word/styles.xml', `${head}<w:styles xmlns:w="${W}wordprocessingml/2006/main"><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:after="80"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${style('Heading1', 'heading 1', 36)}${style('Heading2', 'heading 2', 28)}</w:styles>`);
-  zip.file('word/document.xml', `${head}<w:document xmlns:w="${W}wordprocessingml/2006/main" xmlns:r="${W}officeDocument/2006/relationships" xmlns:wp="${W}drawingml/2006/wordprocessingDrawing" xmlns:a="${W}drawingml/2006/main" xmlns:pic="${W}drawingml/2006/picture"><w:body>${xml.join('')}${section(pages[pages.length - 1])}</w:body></w:document>`);
+  zip.file('word/_rels/document.xml.rels', `${head}<Relationships xmlns="${W}package/2006/relationships"><Relationship Id="rId1" Type="${W}officeDocument/2006/relationships/styles" Target="styles.xml"/>${rels.join('')}${[...links].map(([url, id]) => `<Relationship Id="${id}" Type="${W}officeDocument/2006/relationships/hyperlink" Target="${esc(url).replace(/"/g, '%22')}" TargetMode="External"/>`).join('')}</Relationships>`);
+  zip.file('word/styles.xml', `${head}<w:styles xmlns:w="${W}wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0"/><w:ind w:firstLine="0"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${style('Heading1', 'heading 1', 36)}${style('Heading2', 'heading 2', 28)}</w:styles>`);
+  zip.file('word/document.xml', `${head}<w:document xmlns:w="${W}wordprocessingml/2006/main" xmlns:r="${W}officeDocument/2006/relationships" xmlns:wp="${W}drawingml/2006/wordprocessingDrawing" xmlns:a="${W}drawingml/2006/main" xmlns:pic="${W}drawingml/2006/picture"><w:body>${xml.join('')}${section(sections[sections.length - 1])}</w:body></w:document>`);
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 4 }, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
   return { blob, filename: file.name.replace(/\.pdf$/i, '') + '.docx', scanned };
 }
