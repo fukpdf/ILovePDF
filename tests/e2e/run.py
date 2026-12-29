@@ -313,9 +313,17 @@ with sync_playwright() as p:
         for r, row in enumerate([['Item', 'Quantity', 'Price'], ['Chairs', '12', '4500'], ['Tables', '3', '9800']]):
             for k, v in enumerate(row): g.text((170 + k * 380, 920 + r * 60), v, font=f, fill='black')
         for k in range(4): g.line((150 + k * 380, 905, 150 + k * 380, 1085), fill='black', width=3); g.line((150, 905 + k * 60, 1290, 905 + k * 60), fill='black', width=3)
-        b = io.BytesIO(); im.save(b, 'PNG'); b.seek(0); o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842)); c.drawImage(ImageReader(b), 0, 0, 595, 842); c.save()
+        b = io.BytesIO(); im.rotate(3, fillcolor='white', resample=Image.BICUBIC).save(b, 'PNG'); b.seek(0); o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842)); c.drawImage(ImageReader(b), 0, 0, 595, 842); c.save()
         return upload('scan.pdf', o.getvalue())
     test('pdf to word: scanned page becomes editable text', 'pdf-to-word', [scanned_page()], word_ocr)
+    def word_running(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1])); s = d.sections[0]
+        assert 'ACME Report' in s.header.paragraphs[0].text and 'PAGE' in s.footer._element.xml and 'ACME' not in d.element.body.xml
+    def running_pages():
+        o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842))
+        for n in range(1, 5): c.drawString(60, 815, 'ACME Report'); c.drawString(280, 25, f'Page {n}'); c.drawString(60, 500, f'Body of page {n}.'); c.showPage()
+        c.save(); return upload('running.pdf', o.getvalue())
+    test('pdf to word: header, footer, page numbers', 'pdf-to-word', [running_pages()], word_running)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):

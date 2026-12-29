@@ -3,6 +3,50 @@ const BASE = '/vendor/';
 const script = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); });
 const limit = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(rej, ms, Error('ocr timeout')))]);
 
+const blank = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); return [c, g]; };
+
+// The tilt of the text lines: the angle at which rows of ink line up most sharply.
+function tilt(canvas) {
+  const k = Math.min(1, 800 / canvas.width), [c, g] = blank(Math.round(canvas.width * k), Math.round(canvas.height * k));
+  g.drawImage(canvas, 0, 0, c.width, c.height);
+  const px = g.getImageData(0, 0, c.width, c.height).data, pts = [];
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (px[(y * c.width + x) * 4] < 140) pts.push(x, y);
+  c.width = c.height = 0;
+  if (pts.length < 400 || pts.length > 400000) return 0;
+  const score = deg => {
+    const slope = Math.tan(deg * Math.PI / 180), rows = new Map(); let sum = 0;
+    for (let i = 0; i < pts.length; i += 2) { const r = Math.round(pts[i + 1] - pts[i] * slope); rows.set(r, (rows.get(r) || 0) + 1); }
+    rows.forEach(n => { sum += n * n; }); return sum;
+  };
+  let best = 0, top = score(0);
+  for (let d = -8; d <= 8; d += 0.5) { const v = score(d); if (v > top) { top = v; best = d; } }
+  for (let d = best - 0.4; d <= best + 0.4; d += 0.1) { const v = score(d); if (v > top) { top = v; best = d; } }
+  return Math.abs(best) < 0.3 ? 0 : best;
+}
+
+// Even lighting: each pixel is compared with the paper around it, so shadows of a phone photo disappear.
+function flatten(canvas) {
+  const W = canvas.width, H = canvas.height, [c, g] = blank(W, H); g.drawImage(canvas, 0, 0);
+  const img = g.getImageData(0, 0, W, H), px = img.data, B = 48, bw = Math.ceil(W / B), bh = Math.ceil(H / B), [s, sg] = blank(bw, bh), paper = sg.createImageData(bw, bh);
+  for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+    const seen = [];
+    for (let y = by * B; y < Math.min(H, (by + 1) * B); y += 4) for (let x = bx * B; x < Math.min(W, (bx + 1) * B); x += 4) { const i = (y * W + x) * 4; seen.push(px[i] * 0.3 + px[i + 1] * 0.6 + px[i + 2] * 0.1); }
+    seen.sort((a, b) => a - b);
+    const i = (by * bw + bx) * 4; paper.data.fill(Math.max(60, seen[Math.floor(seen.length * 0.9)]), i, i + 3); paper.data[i + 3] = 255;
+  }
+  sg.putImageData(paper, 0, 0);
+  const [f, fg] = blank(W, H); fg.drawImage(s, 0, 0, bw, bh, 0, 0, bw * B, bh * B);
+  const bg = fg.getImageData(0, 0, W, H).data;
+  for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) px[i + k] = Math.min(255, px[i + k] * 255 / bg[i]);
+  g.putImageData(img, 0, 0); s.width = s.height = f.width = f.height = 0;
+  return c;
+}
+function turn(canvas, deg) {
+  const [c, g] = blank(canvas.width, canvas.height);
+  g.translate(c.width / 2, c.height / 2); g.rotate(-deg * Math.PI / 180); g.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+  return c;
+}
+
 // A copy of the page without ruled lines, which make the reader skip table cells.
 function unruled(canvas, scale) {
   const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
@@ -38,9 +82,12 @@ export function reader() {
     // canvas: the rendered page; scale: canvas pixels per PDF point. null = keep the page as a picture.
     async read(canvas, scale) {
       if (broken) return null;
-      const clean = unruled(canvas, scale);
+      let even = flatten(canvas), page = canvas;
+      const deg = tilt(even);
+      if (deg) { const straight = turn(even, deg); even.width = even.height = 0; even = straight; page = turn(canvas, deg); }
+      const clean = unruled(even, scale);
       // Mostly dark pages are photographs; reading them is slow and yields noise.
-      if (clean.dark > 0.3) return null;
+      if (clean.dark > 0.3) { even.width = even.height = clean.canvas.width = clean.canvas.height = 0; return null; }
       let data;
       try {
         data = await recognize(clean.canvas, locked || 'eng');
@@ -51,19 +98,43 @@ export function reader() {
           if (other.confidence > data.confidence + 10) { data = other; if (other.confidence >= 65) { locked = lang; break; } }
         }
         if (retry && !locked) misses++;
-      } catch { broken = true; return null; } finally { clean.canvas.width = clean.canvas.height = 0; }
+      } catch { broken = true; return null; }
       const items = [], boxes = [];
       for (const line of data.lines || []) {
         const size = Math.max(6, Math.round((line.bbox.y1 - line.bbox.y0) / scale * 0.85 * 2) / 2), y = (line.baseline?.y1 > line.bbox.y0 ? (line.baseline.y0 + line.baseline.y1) / 2 : line.bbox.y1) / scale;
         for (const w of line.words) {
-          const str = w.text.trim(); if (!str || w.confidence < 30) continue;
+          const str = w.text.trim(); // Lone marks with low confidence are remains of table rules and specks.
+          if (!str || w.confidence < 30 || !/[\p{L}\p{N}]/u.test(str) && w.confidence < 75) continue;
           const b = w.bbox; boxes.push(b);
           items.push({ x: b.x0 / scale, y, w: (b.x1 - b.x0) / scale, size, str, b: false, i: false });
         }
       }
+      // Short words the page pass skipped are read again one by one; what still cannot be read stays a picture.
+      const areas = [], sure = data.confidence >= 65;
+      let tries = 0;
+      for (const a of leftovers(clean.canvas, scale, boxes)) {
+        if (sure && a.h <= 22 && a.w <= 250 && tries++ < 40) {
+          try {
+            const w = await worker(locked || 'eng'), rect = { left: Math.max(0, Math.round((a.x - 4) * scale)), top: Math.max(0, Math.round((a.y - 4) * scale)), width: Math.round((a.w + 8) * scale), height: Math.round((a.h + 8) * scale) };
+            rect.width = Math.min(rect.width, clean.canvas.width - rect.left); rect.height = Math.min(rect.height, clean.canvas.height - rect.top);
+            await w.setParameters({ tessedit_pageseg_mode: '7' });
+            const again = (await limit(w.recognize(clean.canvas, { rectangle: rect }), 20000)).data;
+            await w.setParameters({ tessedit_pageseg_mode: '3' });
+            const str = again.text.trim();
+            if (again.confidence >= 70 && /[\p{L}\p{N}]/u.test(str)) {
+              // Same baseline and size as the line it sits on, so it lands in the right table row.
+              const near = items.find(p => Math.abs(p.y - (a.y + a.h)) < p.size * 0.6);
+              items.push({ x: a.x, y: near ? near.y : a.y + a.h, w: a.w, size: near ? near.size : Math.max(6, a.h * 1.2), str, b: false, i: false }); continue;
+            }
+          } catch { broken = true; }
+        }
+        areas.push(a);
+      }
+      even.width = even.height = clean.canvas.width = clean.canvas.height = 0;
       // Unsure reading (handwriting, poor scan): the picture is more faithful than guessed text.
       if (data.confidence < 65 || items.reduce((t, p) => t + p.str.length, 0) < 15) return null;
-      return { items, areas: leftovers(canvas, scale, boxes) };
+      // page is the straightened original: pictures are cut from it at the positions found on the evened copy.
+      return { items, page, areas };
     },
     close() { Object.values(workers).forEach(w => w.terminate()); },
   };
@@ -103,7 +174,7 @@ function leftovers(canvas, scale, boxes) {
     }
     // Scanner shadows along the paper edge are ignored.
     const edge = x1 < 12 || x0 > W - 12 || y1 < 12 || y0 > H - 12;
-    if (!edge && x1 - x0 >= 18 && y1 - y0 >= 10 && n >= 60) out.push({ x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
+    if (!edge && x1 - x0 >= 8 && y1 - y0 >= 6 && n >= 20) out.push({ x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
   }
   return out;
 }

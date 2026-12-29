@@ -296,6 +296,35 @@ async function hasContent(file, n) {
   } catch { return true; }
 }
 
+// Lines repeated in the top or bottom margin of most pages become a real Word header or footer.
+function furniture(pages) {
+  const read = pages.filter(p => p.segs?.length);
+  if (read.length < 3 || read.length < pages.length || pages.some(p => Math.abs(p.w - pages[0].w) > 1 || Math.abs(p.h - pages[0].h) > 1)) return null;
+  const found = new Map();
+  pages.forEach((p, n) => p.segs.forEach(seg => {
+    const zone = seg.y < p.h * 0.09 ? 'header' : seg.y > p.h * 0.91 ? 'footer' : ''; if (!zone || seg.str.length > 90) return;
+    // Running heads stand apart from the text; a first or last body line sits one line-space away and stays.
+    if (p.segs.some(o => { const gap = zone === 'header' ? o.y - seg.y : seg.y - o.y; return gap > seg.size * 0.5 && gap < seg.size * 2.2; })) return;
+    const key = zone + '|' + seg.str.replace(/\d+/g, '#') + '|' + Math.round(seg.y / 6);
+    (found.get(key) || found.set(key, { zone, all: [] }).get(key)).all.push({ n, seg });
+  }));
+  const out = { header: [], footer: [], first: false, start: null };
+  for (const { zone, all } of found.values()) {
+    const on = new Set(all.map(a => a.n));
+    if (on.size < Math.max(3, Math.ceil(pages.length * 0.8) - 1) || on.size !== all.length) continue;
+    // Each number must either never change or count along with the pages.
+    const nums = all.map(a => (a.seg.str.match(/\d+/g) || []).map(Number));
+    const kinds = nums[0].map((v, i) => nums.every(x => x[i] === v) ? 'same' : nums.every((x, k) => x[i] - all[k].n === v - all[0].n) ? 'page' : null);
+    if (kinds.includes(null)) continue;
+    const at = kinds.indexOf('page'), start = at < 0 ? null : nums[0][at] - all[0].n;
+    if (start !== null) { if (start < 0 || (out.start !== null && out.start !== start)) continue; out.start = start; }
+    if (!on.has(0)) out.first = true;
+    out[zone].push({ seg: all[0].seg, kinds });
+    all.forEach(a => pages[a.n].segs.splice(pages[a.n].segs.indexOf(a.seg), 1));
+  }
+  return out.header.length || out.footer.length ? out : null;
+}
+
 export async function convert(file, stopped, progress = () => {}) {
   const [lib] = await Promise.all([import(PDFJS + 'pdf.min.mjs'), zipLib()]);
   lib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
@@ -334,7 +363,7 @@ export async function convert(file, stopped, progress = () => {}) {
           const crops = [];
           for (const a of read.areas) {
             const part = document.createElement('canvas'); part.width = a.w * big.scale; part.height = a.h * big.scale;
-            part.getContext('2d').drawImage(c, a.x * big.scale, a.y * big.scale, part.width, part.height, 0, 0, part.width, part.height);
+            part.getContext('2d').drawImage(read.page, a.x * big.scale, a.y * big.scale, part.width, part.height, 0, 0, part.width, part.height);
             crops.push({ ...a, blob: await jpegOf(part, part.width, part.height) }); part.width = part.height = 0;
           }
           for (const p of read.items) { const s = Math.round(p.size); tally[s] = (tally[s] || 0) + p.str.length; words.add(p.str.toLowerCase().replace(/[^\p{L}]/gu, '')); }
@@ -356,6 +385,7 @@ export async function convert(file, stopped, progress = () => {}) {
       page.cleanup();
     }
   } finally { doc.destroy(); ocr?.close(); }
+  const running = furniture(pages);
   for (const out of pages) {
     const { segs, pics, turned } = out; if (!segs) continue;
       for (const region of regions(segs)) {
@@ -377,7 +407,25 @@ export async function convert(file, stopped, progress = () => {}) {
   const edges = pages.filter(p => p.segs?.length).map(p => [Math.min(...p.segs.map(c => c.x)), p.w - Math.max(...p.segs.map(c => c.end)), Math.min(...p.segs.map(c => c.y - c.size)), p.h - Math.max(...p.segs.map(c => c.y))]);
   const [mLeft, mRight, mTop, mBottom] = [0, 1, 2, 3].map(k => Math.round(Math.min(72, Math.max(18, edges.length ? median(edges.map(e => e[k])) - (k > 1 ? 14 : 0) : 36)) * 20));
   const twips = v => Math.min(31680, Math.max(2880, Math.round(v * 20))), sizeOf = p => twips(p.w) + 'x' + twips(p.h);
-  const section = x => `<w:sectPr><w:type w:val="${x.type}"/><w:pgSz w:w="${twips(x.page.w)}" w:h="${twips(x.page.h)}"${x.page.w > x.page.h ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${mTop}" w:right="${mRight}" w:bottom="${mBottom}" w:left="${mLeft}"/>${x.two ? `<w:cols w:num="2" w:space="${x.space}"/>` : ''}</w:sectPr>`;
+  // Header and footer parts, referenced by the first section; later sections inherit them.
+  const parts = [];
+  if (running) for (const zone of ['header', 'footer']) {
+    if (!running[zone].length) continue;
+    const lines = new Map();
+    for (const item of running[zone]) { const y = Math.round(item.seg.y / 4); (lines.get(y) || lines.set(y, []).get(y)).push(item); }
+    const field = (size, r) => `<w:fldSimple w:instr=" PAGE ">${run({ ...r, t: String(running.start) }, size)}</w:fldSimple>`;
+    const body = [...lines.values()].map(line => {
+      line.sort((a, b) => a.seg.x - b.seg.x);
+      const tabs = line.map(({ seg }) => `<w:tab w:val="left" w:pos="${Math.max(0, Math.round(seg.x * 20) - mLeft)}"/>`).join('');
+      return `<w:p><w:pPr><w:tabs>${tabs}</w:tabs></w:pPr>${line.map(({ seg, kinds }) => {
+        const size = Math.round(seg.size * 2); let n = 0;
+        return '<w:r><w:tab/></w:r>' + seg.runs.map(r => r.t.split(/(\d+)/).map((t, i) => i % 2 && kinds[n++] === 'page' ? field(size, r) : t ? run({ ...r, t }, size) : '').join('')).join('');
+      }).join('')}</w:p>`;
+    }).join('');
+    parts.push({ zone, id: 'rPart' + zone, body });
+  }
+  const references = parts.map(p => `<w:${p.zone}Reference w:type="default" r:id="${p.id}"/>`).join('');
+  const section = (x, first) => `<w:sectPr>${first ? references : ''}<w:type w:val="${x.type}"/><w:pgSz w:w="${twips(x.page.w)}" w:h="${twips(x.page.h)}"${x.page.w > x.page.h ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${mTop}" w:right="${mRight}" w:bottom="${mBottom}" w:left="${mLeft}" w:header="${running?.header.length ? Math.round(Math.max(8, running.header[0].seg.y - running.header[0].seg.size) * 20) : 360}" w:footer="${running?.footer.length ? Math.round(Math.max(8, x.page.h - running.footer[0].seg.y - 3) * 20) : 360}"/>${first && running?.start != null ? `<w:pgNumType w:start="${running.start}"/>` : ''}${x.two ? `<w:cols w:num="2" w:space="${x.space}"/>` : ''}${first && running?.first ? '<w:titlePg/>' : ''}</w:sectPr>`;
   const media = new Map(); let drawing = 0;
   const picture = ({ blob, w, h, alt }, page, avail, brk) => {
     let m = media.get(blob);
@@ -421,18 +469,22 @@ export async function convert(file, stopped, progress = () => {}) {
   // Every section but the last is closed by a sectPr inside its final paragraph.
   const xml = sections.map((x, i) => {
     if (i === sections.length - 1) return x.xml.join('');
-    const tiny = `<w:p><w:pPr><w:spacing w:after="0" w:line="20" w:lineRule="exact"/>${section(x)}</w:pPr></w:p>`;
+    const tiny = `<w:p><w:pPr><w:spacing w:after="0" w:line="20" w:lineRule="exact"/>${section(x, i === 0)}</w:pPr></w:p>`;
     return x.xml.join('') + tiny;
   });
   const serif = (families.true || 0) > (families.false || 0), font = serif ? 'Times New Roman' : 'Arial';
   progress(97);
   const W = 'http://schemas.openxmlformats.org/', head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  for (const p of parts) {
+    const tag = p.zone === 'header' ? 'hdr' : 'ftr';
+    zip.file(`word/${p.zone}.xml`, `${head}<w:${tag} xmlns:w="${W}wordprocessingml/2006/main">${p.body}</w:${tag}>`);
+  }
   const style = (id, name, size) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:rPr><w:b/><w:sz w:val="${size}"/></w:rPr></w:style>`;
-  zip.file('[Content_Types].xml', `${head}<Types xmlns="${W}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`);
+  zip.file('[Content_Types].xml', `${head}<Types xmlns="${W}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>${parts.map(p => `<Override PartName="/word/${p.zone}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.zone}+xml"/>`).join('')}</Types>`);
   zip.file('_rels/.rels', `${head}<Relationships xmlns="${W}package/2006/relationships"><Relationship Id="rId1" Type="${W}officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
-  zip.file('word/_rels/document.xml.rels', `${head}<Relationships xmlns="${W}package/2006/relationships"><Relationship Id="rId1" Type="${W}officeDocument/2006/relationships/styles" Target="styles.xml"/>${rels.join('')}${[...links].map(([url, id]) => `<Relationship Id="${id}" Type="${W}officeDocument/2006/relationships/hyperlink" Target="${esc(url).replace(/"/g, '%22')}" TargetMode="External"/>`).join('')}</Relationships>`);
+  zip.file('word/_rels/document.xml.rels', `${head}<Relationships xmlns="${W}package/2006/relationships"><Relationship Id="rId1" Type="${W}officeDocument/2006/relationships/styles" Target="styles.xml"/>${parts.map(p => `<Relationship Id="${p.id}" Type="${W}officeDocument/2006/relationships/${p.zone}" Target="${p.zone}.xml"/>`).join('')}${rels.join('')}${[...links].map(([url, id]) => `<Relationship Id="${id}" Type="${W}officeDocument/2006/relationships/hyperlink" Target="${esc(url).replace(/"/g, '%22')}" TargetMode="External"/>`).join('')}</Relationships>`);
   zip.file('word/styles.xml', `${head}<w:styles xmlns:w="${W}wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0"/><w:ind w:firstLine="0"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${style('Heading1', 'heading 1', 36)}${style('Heading2', 'heading 2', 28)}</w:styles>`);
-  zip.file('word/document.xml', `${head}<w:document xmlns:w="${W}wordprocessingml/2006/main" xmlns:r="${W}officeDocument/2006/relationships" xmlns:wp="${W}drawingml/2006/wordprocessingDrawing" xmlns:a="${W}drawingml/2006/main" xmlns:pic="${W}drawingml/2006/picture"><w:body>${xml.join('')}${section(sections[sections.length - 1])}</w:body></w:document>`);
+  zip.file('word/document.xml', `${head}<w:document xmlns:w="${W}wordprocessingml/2006/main" xmlns:r="${W}officeDocument/2006/relationships" xmlns:wp="${W}drawingml/2006/wordprocessingDrawing" xmlns:a="${W}drawingml/2006/main" xmlns:pic="${W}drawingml/2006/picture"><w:body>${xml.join('')}${section(sections[sections.length - 1], sections.length === 1)}</w:body></w:document>`);
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 4 }, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
   return { blob, filename: file.name.replace(/\.pdf$/i, '') + '.docx', scanned };
 }
