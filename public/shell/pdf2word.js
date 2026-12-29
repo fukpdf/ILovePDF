@@ -357,7 +357,7 @@ export async function convert(file, stopped, progress = () => {}) {
   const assets = PDFJS.replace('build/', '');
   const doc = await lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, cMapUrl: assets + 'cmaps/', cMapPacked: true, standardFontDataUrl: assets + 'standard_fonts/' }).promise
     .catch(e => { throw e?.name === 'InvalidPDFException' ? damaged() : e; });
-  const zip = new JSZip(), rels = [], pages = [], tally = {}, families = {}, links = new Map(), words = new Set(), cache = new Map(); let count = 0, scanned = 0, ocr = null;
+  const zip = new JSZip(), rels = [], pages = [], tally = {}, families = {}, links = new Map(), words = new Set(), cache = new Map(); let count = 0, scanned = 0, ocr = null, width = 1, failed = null; const inflight = new Set();
   try {
     for (let n = 1; n <= doc.numPages; n++) {
       if (stopped()) throw Error('cancelled');
@@ -382,11 +382,12 @@ export async function convert(file, stopped, progress = () => {}) {
       pages.push(out);
       if (!flat.length && !turned.length) {
         // A scanned page: read its text; where that is not reliable, keep the page as a picture so nothing is lost.
-        const big = page.getViewport({ scale: Math.min(2.8, 2600 / Math.max(vp.width, vp.height)) });
+        const big = page.getViewport({ scale: Math.min(2.4, 2400 / Math.max(vp.width, vp.height)) });
         const c = document.createElement('canvas'); c.width = big.width; c.height = big.height; await page.render({ canvasContext: c.getContext('2d'), viewport: big }).promise;
         // A white result is either a blank page or one whose content could not be decoded.
         if (white(c) && !(await page.getOperatorList()).fnArray.length && await hasContent(file, n)) throw damaged();
-        ocr = ocr || (await import('./pdf2word-ocr.js')).reader();
+        const first = !ocr;
+        if (first) { const m = await import('./pdf2word-ocr.js'); ocr = m.reader(); width = m.lanes(); }
         // A drawn page with unusable fonts still has its diagrams as vectors: lift them out whole before reading.
         const lifted = [];
         for (const g of figures(await page.getOperatorList(), lib.OPS, vp.transform, vp.width, vp.height)) {
@@ -398,7 +399,10 @@ export async function convert(file, stopped, progress = () => {}) {
         // The whole page is kept for the fallback; the reader gets a copy with the diagrams blanked.
         let text = c;
         if (lifted.length) { text = document.createElement('canvas'); text.width = c.width; text.height = c.height; const g = text.getContext('2d'); g.drawImage(c, 0, 0); g.fillStyle = '#fff'; for (const a of lifted) g.fillRect(a.x * big.scale, a.y * big.scale, a.w * big.scale, a.h * big.scale); }
+        page.cleanup();
+        const job = (async () => {
         const read = white(c) ? null : await ocr.read(text, big.scale);
+        if (text !== c) text.width = text.height = 0;
         if (read) {
           const crops = [];
           for (const a of read.areas) {
@@ -409,7 +413,13 @@ export async function convert(file, stopped, progress = () => {}) {
           for (const p of read.items) { const s = Math.round(p.size); tally[s] = (tally[s] || 0) + p.str.length; words.add(p.str.toLowerCase().replace(/[^\p{L}]/gu, '')); }
           Object.assign(out, { segs: segmentsOf(read.items), pics: crops.concat(lifted), turned: [] });
         } else { out.items.push({ pic: { blob: await jpegOf(c, c.width, c.height), w: vp.width, h: vp.height } }); scanned++; }
-        c.width = c.height = 0; page.cleanup(); continue;
+        c.width = c.height = 0;
+        })().catch(e => { failed = failed || e; }).finally(() => inflight.delete(job));
+        inflight.add(job);
+        // The first page settles the language; after that keep one page per lane in flight.
+        if (first) await job; else if (inflight.size >= width) await Promise.race(inflight);
+        if (failed) throw failed;
+        continue;
       }
       for (const p of flat) { const s = Math.round(p.size); tally[s] = (tally[s] || 0) + p.str.length; families[p.serif] = (families[p.serif] || 0) + p.str.length; }
       const all = flat;
@@ -424,6 +434,9 @@ export async function convert(file, stopped, progress = () => {}) {
       Object.assign(out, { segs: segmentsOf(flat), pics, turned });
       page.cleanup();
     }
+    await Promise.all(inflight);
+    if (failed) throw failed;
+    if (stopped()) throw Error('cancelled');
   } finally { doc.destroy(); ocr?.close(); }
   const running = furniture(pages);
   for (const out of pages) {

@@ -71,16 +71,33 @@ function unruled(canvas, scale) {
   return { canvas: c, dark: dark / (W * H) };
 }
 
+// Pages read at the same time: one core is left for the page itself, and phones or unknown memory stay modest.
+export const lanes = () => Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory || 4) >= 8 ? 4 : 2));
+
 export function reader() {
-  const workers = {}; let locked = null, broken = false, misses = 0;
-  async function worker(lang) {
+  // Each lane has its own workers, so pages in flight never share one.
+  const all = [], free = Array.from({ length: lanes() }, () => ({})), waiting = []; let locked = null, broken = false, misses = 0;
+  const take = () => free.length ? free.pop() : new Promise(res => waiting.push(res)), give = lane => (waiting.length ? waiting.shift()(lane) : free.push(lane));
+  async function worker(lane, lang) {
     if (!window.Tesseract) await script(BASE + 'tesseract.js@5.1.1/dist/tesseract.min.js');
-    return workers[lang] || (workers[lang] = await limit(Tesseract.createWorker(lang, 1, { workerPath: BASE + 'tesseract.js@5.1.1/dist/worker.min.js', corePath: BASE + 'tesseract.js-core@5.1.1', langPath: BASE + 'tessdata', workerBlobURL: false, errorHandler: () => {} }), 60000));
+    if (lane[lang]) return lane[lang];
+    // English uses the fast model (as accurate on our tests, about 40% quicker); its own cache key keeps it apart from the OCR tool's.
+    const fast = lang === 'eng' ? { langPath: BASE + 'tessdata_fast', cachePath: 'fast' } : { langPath: BASE + 'tessdata' };
+    const made = await limit(Tesseract.createWorker(lang, 1, { workerPath: BASE + 'tesseract.js@5.1.1/dist/worker.min.js', corePath: BASE + 'tesseract.js-core@5.1.1', workerBlobURL: false, errorHandler: () => {}, ...fast }), 60000);
+    // Set explicitly, so a page reads the same whatever this worker did before it.
+    await made.setParameters({ tessedit_pageseg_mode: '3' });
+    all.push(made); return (lane[lang] = made);
   }
-  const recognize = async (canvas, lang) => (await limit((await worker(lang)).recognize(canvas), 60000)).data;
+  const recognize = async (lane, canvas, lang) => (await limit((await worker(lane, lang)).recognize(canvas), 60000)).data;
   return {
     // canvas: the rendered page; scale: canvas pixels per PDF point. null = keep the page as a picture.
     async read(canvas, scale) {
+      const lane = await take();
+      try { return await readOn(lane, canvas, scale); } finally { give(lane); }
+    },
+    close() { all.forEach(w => w.terminate()); },
+  };
+  async function readOn(lane, canvas, scale) {
       if (broken) return null;
       let even = flatten(canvas), page = canvas;
       const deg = tilt(even);
@@ -90,11 +107,11 @@ export function reader() {
       if (clean.dark > 0.3) { even.width = even.height = clean.canvas.width = clean.canvas.height = 0; return null; }
       let data;
       try {
-        data = await recognize(clean.canvas, locked || 'eng');
+        data = await recognize(lane, clean.canvas, locked || 'eng');
         // No language picker here: a poor English result is retried as Urdu, then Arabic.
         const retry = !locked && data.confidence < 65 && misses < 2;
         for (const lang of retry ? ['urd', 'ara'] : []) {
-          const other = await recognize(clean.canvas, lang);
+          const other = await recognize(lane, clean.canvas, lang);
           if (other.confidence > data.confidence + 10) { data = other; if (other.confidence >= 65) { locked = lang; break; } }
         }
         if (retry && !locked) misses++;
@@ -115,7 +132,7 @@ export function reader() {
       for (const a of leftovers(clean.canvas, scale, boxes)) {
         if (sure && a.h <= 22 && a.w <= 250 && tries++ < 40) {
           try {
-            const w = await worker(locked || 'eng'), rect = { left: Math.max(0, Math.round((a.x - 4) * scale)), top: Math.max(0, Math.round((a.y - 4) * scale)), width: Math.round((a.w + 8) * scale), height: Math.round((a.h + 8) * scale) };
+            const w = await worker(lane, locked || 'eng'), rect = { left: Math.max(0, Math.round((a.x - 4) * scale)), top: Math.max(0, Math.round((a.y - 4) * scale)), width: Math.round((a.w + 8) * scale), height: Math.round((a.h + 8) * scale) };
             rect.width = Math.min(rect.width, clean.canvas.width - rect.left); rect.height = Math.min(rect.height, clean.canvas.height - rect.top);
             await w.setParameters({ tessedit_pageseg_mode: '7' });
             const again = (await limit(w.recognize(clean.canvas, { rectangle: rect }), 20000)).data;
@@ -135,9 +152,7 @@ export function reader() {
       if (data.confidence < 65 || items.reduce((t, p) => t + p.str.length, 0) < 15) return null;
       // page is the straightened original: pictures are cut from it at the positions found on the evened copy.
       return { items, page, areas };
-    },
-    close() { Object.values(workers).forEach(w => w.terminate()); },
-  };
+  }
 }
 
 // Ink that no word accounts for (photos, logos, signatures, stamps), as boxes in PDF points.

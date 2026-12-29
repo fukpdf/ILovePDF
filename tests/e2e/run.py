@@ -331,6 +331,19 @@ with sync_playwright() as p:
         o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842)); f = c.acroForm; c.drawString(60, 750, 'Name:'); f.textfield(name='n', value='Ayesha Khan', x=140, y=742, width=200, height=18)
         c.drawString(60, 720, 'Agree:'); f.checkbox(name='a', checked=True, x=140, y=715, size=14); c.save(); return upload('form.pdf', o.getvalue())
     test('pdf to word: filled form values', 'pdf-to-word', [filled_form()], word_form)
+    def word_order(pg):
+        pg.wait_for_selector('.go:not([disabled])', timeout=180000); d = Document(io.BytesIO(result(pg)[1])); t = ' '.join(x.text for x in d.paragraphs)
+        assert -1 < t.find('Alpha') < t.find('Bravo') < t.find('Charlie') < t.find('Delta'), t[:200]
+    def scanned_book():
+        from PIL import Image, ImageDraw, ImageFont
+        from reportlab.lib.utils import ImageReader
+        o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842)); f = ImageFont.load_default(size=40)
+        for name in ['Alpha', 'Bravo', 'Charlie', 'Delta']:
+            im = Image.new('RGB', (1654, 2339), 'white'); g = ImageDraw.Draw(im)
+            for i in range(8): g.text((150, 200 + i * 60), f'{name} chapter line number {i} of the scanned book.', font=f, fill='black')
+            b = io.BytesIO(); im.save(b, 'PNG'); b.seek(0); c.drawImage(ImageReader(b), 0, 0, 595, 842); c.showPage()
+        c.save(); return upload('book.pdf', o.getvalue())
+    test('pdf to word: several scanned pages stay in order', 'pdf-to-word', [scanned_book()], word_order)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):
