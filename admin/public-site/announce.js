@@ -1,9 +1,16 @@
-// Homepage announcement: text and on/off come from the admin panel.
+// Homepage announcement: covers the screen until closed.
+// To announce: edit the text below, set SHOW to true and give ID a new value.
 (async () => {
+  let SHOW = true, ID = 'announce-1', TITLE = 'Your PDF tools, right in your browser',
+    TEXT = 'Merge, split and compress your PDFs. No sign-up needed.', LINK = '/merge-pdf', ACTION = 'Try Merge PDF';
   if (!['/', '/index.html'].includes(location.pathname)) return;
-  let a; try { const r = await fetch('/api/public/config'); if (!r.ok) return; a = (await r.json()).announcement; } catch (e) { return; }
-  const ID = 'announce-' + a.id;
-  if (!a.show) return;
+  // Once the admin panel is live it decides; until then the text above is used.
+  try {
+    const r = await fetch('/api/public/config');
+    const a = r.ok && (await r.json()).announcement;
+    if (a) ({ show: SHOW, title: TITLE, text: TEXT, link: LINK, action: ACTION } = a), ID = 'announce-' + a.id;
+  } catch (e) {}
+  if (!SHOW || !['/', '/index.html'].includes(location.pathname)) return;
   try { if (localStorage.getItem(ID)) return; } catch (e) {}
   const show = () => {
     if (document.getElementById('splash')) return setTimeout(show, 200);
@@ -12,8 +19,8 @@
     const box = document.createElement('dialog');
     box.className = 'announce'; box.setAttribute('aria-labelledby', 'announce-title');
     box.innerHTML = `<button type="button" aria-label="Close announcement">×</button><h2 id="announce-title"></h2><p></p><a></a>`;
-    box.querySelector('h2').textContent = a.title; box.querySelector('p').textContent = a.text;
-    Object.assign(box.querySelector('a'), { textContent: a.action }).setAttribute('href', a.link);
+    box.querySelector('h2').textContent = TITLE; box.querySelector('p').textContent = TEXT;
+    box.querySelector('a').textContent = ACTION; box.querySelector('a').setAttribute('href', LINK);
     const done = () => { try { localStorage.setItem(ID, '1'); } catch (e) {} box.remove(); css.remove(); };
     box.addEventListener('close', done);
     box.querySelector('button').onclick = () => box.close();

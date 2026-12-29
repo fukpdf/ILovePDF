@@ -17,10 +17,9 @@ Re-run `npm run db` after upgrading (adds the stats and pages tables).
 Then uncomment `routes` in wrangler.toml and deploy again. Check first that the
 existing site does not already use /api/admin/* or /api/public/*.
 
-## Connect the public site (separate, reviewed commit)
-1. Replace public/shell/announce.js with public-site/announce.js.
-2. Copy public-site/controls.js to public/shell/ and load it on the homepage and tool pages from
-   scripts/build-shell-pages.cjs, then run `npm run build`.
+## Public site (already connected)
+announce.js, controls.js and /report are in public/; they do nothing until /api/public/* exists.
+Then publish the announcement again from the panel (it starts off).
 
 ## Optional: Cloudflare Access in front of /admin
 Zero Trust > Access > Applications > Self-hosted, path `admin` and `api/admin`,
