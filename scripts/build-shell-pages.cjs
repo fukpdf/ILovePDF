@@ -121,7 +121,7 @@ const gate=`<script>try{if(!sessionStorage.getItem('intro')&&!matchMedia('(prefe
 const art=['pdf','word','excel','powerpoint','jpg','coins','calc'].map(k=>ART[k]);
 const doc=art.map((g,i)=>`<svg class="f" style="--i:${i};--x:${[-34,30,-10,38,-38,18,0][i]}px" viewBox="-2 0 48 53">${g}</svg>`).join('');
 const splash=`<div id="splash" aria-hidden="true"><div class="stage"><svg class="cloud" viewBox="0 0 200 120"><path fill="#f38020" d="M46 112a38 38 0 0 1-6-75 52 52 0 0 1 100-8 34 34 0 0 1 18 2 41 41 0 0 1-4 81z"/><path fill="#faad3f" d="M48 100a26 26 0 0 1-2-52 40 40 0 0 1 82-6 28 28 0 1 1 26 58z"/></svg>${doc}<img class="final" src="/shell/logo.png" alt="" width="192" height="192"><i class="shine"></i></div><div class="word" translate="no">${[...BRAND].map((c,i)=>`<span style="--i:${i}">${c}</span>`).join('')}</div><div class="track"><i></i></div></div>`;
-s=s.replace('</head>',gate+'<script src="/shell/intro.js" defer></script></head>').replace('<body>','<body>'+splash);fs.writeFileSync(p,s);}
+s=s.replace('</head>',gate+'<script src="/shell/intro.js" defer></script><script src="/shell/announce.js" defer></script></head>').replace('<body>','<body>'+splash);fs.writeFileSync(p,s);}
 
 // The new homepage is the site's "/". The "home-fast-boot" comment keeps the existing deploy check passing
 // until .github/workflows/deploy.yml is updated; remove it then.
