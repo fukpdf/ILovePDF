@@ -6,7 +6,7 @@ const limit = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(rej
 const blank = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); return [c, g]; };
 
 // The tilt of the text lines: the angle at which rows of ink line up most sharply.
-function tilt(canvas) {
+export function tilt(canvas) {
   const k = Math.min(1, 800 / canvas.width), [c, g] = blank(Math.round(canvas.width * k), Math.round(canvas.height * k));
   g.drawImage(canvas, 0, 0, c.width, c.height);
   const px = g.getImageData(0, 0, c.width, c.height).data, pts = [];
@@ -25,7 +25,7 @@ function tilt(canvas) {
 }
 
 // Even lighting: each pixel is compared with the paper around it, so shadows of a phone photo disappear.
-function flatten(canvas) {
+export function flatten(canvas) {
   const W = canvas.width, H = canvas.height, [c, g] = blank(W, H); g.drawImage(canvas, 0, 0);
   const img = g.getImageData(0, 0, W, H), px = img.data, B = 48, bw = Math.ceil(W / B), bh = Math.ceil(H / B), [s, sg] = blank(bw, bh), paper = sg.createImageData(bw, bh);
   for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
@@ -41,14 +41,14 @@ function flatten(canvas) {
   g.putImageData(img, 0, 0); s.width = s.height = f.width = f.height = 0;
   return c;
 }
-function turn(canvas, deg) {
+export function turn(canvas, deg) {
   const [c, g] = blank(canvas.width, canvas.height);
   g.translate(c.width / 2, c.height / 2); g.rotate(-deg * Math.PI / 180); g.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
   return c;
 }
 
 // A copy of the page without ruled lines, which make the reader skip table cells.
-function unruled(canvas, scale) {
+export function unruled(canvas, scale) {
   const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
   const g = c.getContext('2d'); g.drawImage(canvas, 0, 0);
   const W = c.width, H = c.height, img = g.getImageData(0, 0, W, H), px = img.data, ink = new Uint8Array(W * H); let dark = 0;
@@ -74,18 +74,24 @@ function unruled(canvas, scale) {
 // Pages read at the same time: one core is left for the page itself, and phones or unknown memory stay modest.
 export const lanes = () => Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory || 4) >= 8 ? 4 : 2));
 
-export function reader() {
+// Urdu and Arabic use the models in tessdata; every other language uses the fast models, under their own cache key.
+export async function createWorker(lang) {
+  if (!window.Tesseract) await script(BASE + 'tesseract.js@5.1.1/dist/tesseract.min.js');
+  const model = lang === 'urd' || lang === 'ara' ? { langPath: BASE + 'tessdata' } : { langPath: BASE + 'tessdata_fast', cachePath: 'fast' };
+  const made = await limit(Tesseract.createWorker(lang, 1, { workerPath: BASE + 'tesseract.js@5.1.1/dist/worker.min.js', corePath: BASE + 'tesseract.js-core@5.1.1', workerBlobURL: false, errorHandler: () => {}, ...model }), 60000);
+  // Set explicitly, so a page reads the same whatever this worker did before it.
+  await made.setParameters({ tessedit_pageseg_mode: '3' });
+  return made;
+}
+
+// language: fixed by the person; without it English is tried first, then Urdu and Arabic.
+export function reader(language) {
   // Each lane has its own workers, so pages in flight never share one.
-  const all = [], free = Array.from({ length: lanes() }, () => ({})), waiting = []; let locked = null, broken = false, misses = 0;
+  const all = [], free = Array.from({ length: lanes() }, () => ({})), waiting = []; let locked = language || null, broken = false, misses = 0;
   const take = () => free.length ? free.pop() : new Promise(res => waiting.push(res)), give = lane => (waiting.length ? waiting.shift()(lane) : free.push(lane));
   async function worker(lane, lang) {
-    if (!window.Tesseract) await script(BASE + 'tesseract.js@5.1.1/dist/tesseract.min.js');
     if (lane[lang]) return lane[lang];
-    // English uses the fast model (as accurate on our tests, about 40% quicker); its own cache key keeps it apart from the OCR tool's.
-    const fast = lang === 'eng' ? { langPath: BASE + 'tessdata_fast', cachePath: 'fast' } : { langPath: BASE + 'tessdata' };
-    const made = await limit(Tesseract.createWorker(lang, 1, { workerPath: BASE + 'tesseract.js@5.1.1/dist/worker.min.js', corePath: BASE + 'tesseract.js-core@5.1.1', workerBlobURL: false, errorHandler: () => {}, ...fast }), 60000);
-    // Set explicitly, so a page reads the same whatever this worker did before it.
-    await made.setParameters({ tessedit_pageseg_mode: '3' });
+    const made = await createWorker(lang);
     all.push(made); return (lane[lang] = made);
   }
   const recognize = async (lane, canvas, lang) => (await limit((await worker(lane, lang)).recognize(canvas), 60000)).data;
