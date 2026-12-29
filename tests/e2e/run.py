@@ -324,6 +324,13 @@ with sync_playwright() as p:
         for n in range(1, 5): c.drawString(60, 815, 'ACME Report'); c.drawString(280, 25, f'Page {n}'); c.drawString(60, 500, f'Body of page {n}.'); c.showPage()
         c.save(); return upload('running.pdf', o.getvalue())
     test('pdf to word: header, footer, page numbers', 'pdf-to-word', [running_pages()], word_running)
+    def word_form(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1]))
+        t = d.element.body.xml; assert 'Ayesha Khan' in t and '\u2612' in d.tables[0].rows[1].cells[1].text
+    def filled_form():
+        o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842)); f = c.acroForm; c.drawString(60, 750, 'Name:'); f.textfield(name='n', value='Ayesha Khan', x=140, y=742, width=200, height=18)
+        c.drawString(60, 720, 'Agree:'); f.checkbox(name='a', checked=True, x=140, y=715, size=14); c.save(); return upload('form.pdf', o.getvalue())
+    test('pdf to word: filled form values', 'pdf-to-word', [filled_form()], word_form)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):

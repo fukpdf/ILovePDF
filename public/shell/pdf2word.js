@@ -1,6 +1,7 @@
 // PDF to Word on the device: reading order (columns), headings, paragraphs, bold/italic, tables and pictures.
 const PDFJS = '/vendor/pdfjs-dist@4.10.38/build/';
-const esc = s => s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// Anything XML cannot hold would make Word refuse the whole file.
+const esc = s => s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const RTL = /[\u0590-\u08FF\uFB1D-\uFEFF]/;
 const zipLib = () => window.JSZip ? Promise.resolve() : new Promise((res, rej) => {
   const s = document.createElement('script'); s.src = '/vendor/jszip@3.10.1/dist/jszip.min.js'; s.onload = res; s.onerror = rej; document.head.append(s);
@@ -13,12 +14,36 @@ const mult = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[
 const median = a => a.sort((x, y) => x - y)[a.length >> 1];
 
 // Text items in page coordinates (y grows downwards), so rotated and cropped pages read correctly.
+// Characters that fonts without a proper Unicode map produce; they are not text.
+const JUNK = /[\u0000-\u0008\u000B-\u001F\uE000-\uF8FF\uFFF0-\uFFFF]/g;
+const unreadable = items => { let bad = 0, all = 0; for (const it of items) { const t = it.str.replace(/\s/g, ''); all += t.length; bad += (t.match(JUNK) || []).length; } return all > 0 && bad / all > 0.3; };
+// Values typed into form fields and free-text notes live in annotations, not in the page text.
+function typed(notes, vp) {
+  const out = [];
+  for (const a of notes) {
+    if (a.hidden || a.password) continue;
+    let text = '';
+    if (a.subtype === 'FreeText') text = (a.textContent || []).join('\n') || a.contentsObj?.str || '';
+    else if (a.subtype === 'Widget' && a.fieldType === 'Tx') text = String(a.fieldValue ?? '');
+    else if (a.subtype === 'Widget' && a.fieldType === 'Ch') text = [].concat(a.fieldValue ?? []).join(', ');
+    else if (a.subtype === 'Widget' && a.checkBox) text = a.fieldValue && a.fieldValue !== 'Off' ? '\u2612' : '\u2610';
+    else if (a.subtype === 'Widget' && a.radioButton) text = a.fieldValue === a.buttonValue ? '\u25C9' : '\u25CB';
+    if (!text.trim()) continue;
+    const [x0, y0, x1, y1] = vp.convertToViewportRectangle(a.rect), left = Math.min(x0, x1), top = Math.min(y0, y1), h = Math.abs(y1 - y0), lines = text.split(/\r\n?|\n/);
+    const size = Math.max(6, Math.min(a.defaultAppearanceData?.fontSize || 11, h));
+    lines.forEach((str, k) => { if (str.trim()) out.push({ x: left + 2, y: top + (lines.length > 1 ? size * (k + 1) * 1.15 : h / 2 + size * 0.35), w: Math.min(Math.abs(x1 - x0), str.length * size * 0.5), size, str, b: false, i: false, m: false, serif: false }); });
+  }
+  return out;
+}
+
 function placed(items, view, fonts, links) {
-  const flat = [], turned = [];
+  const flat = [], turned = [], seen = new Set();
   for (const it of items) {
     if (!it.str) continue;
     const m = mult(view, it.transform), size = Math.hypot(m[2], m[3]) || it.height || 10;
     if (!it.str.trim()) continue;
+    // Some PDFs draw a word twice in the same spot to fake bold.
+    const spot = it.str + '|' + Math.round(m[4]) + '|' + Math.round(m[5]); if (seen.has(spot)) continue; seen.add(spot);
     const f = fonts(it.fontName);
     const p = { x: m[4], y: m[5], w: it.width, size, str: it.str, b: f.b, i: f.i, m: f.m, serif: f.serif };
     const cx = p.x + p.w / 2, cy = p.y - size * 0.3, hit = links.find(l => cx >= l.x0 && cx <= l.x1 && cy >= l.y0 && cy <= l.y1); if (hit) p.u = hit.url;
@@ -341,15 +366,19 @@ export async function convert(file, stopped, progress = () => {}) {
       const page = await doc.getPage(n).catch(() => { throw damaged(); }), vp = page.getViewport({ scale: 1 });
       const content = await page.getTextContent(), seen = {};
       // Scanned pages are rendered whole, so their drawing commands are not decoded twice.
+      // A text layer of unmapped glyphs is worse than none: such a page is read like a scan.
+      if (unreadable(content.items)) content.items = [];
       const list = content.items.some(it => it.str.trim()) ? await page.getOperatorList() : null;
       const fonts = id => seen[id] || (seen[id] = (() => {
         const f = page.commonObjs.has(id) ? page.commonObjs.get(id) : null, name = f?.name || '';
         const family = content.styles[id]?.fontFamily;
-        return { b: !!f?.bold || /bold|black|heavy|-medi|demi/i.test(name), i: !!f?.italic || /italic|oblique|ital$/i.test(name), m: family === 'monospace' || /mono|courier|consol|typewriter|cmtt|inconsolata/i.test(name), serif: family === 'serif' || /times|roman|nimbusrom|^([A-Z]{6}\+)?(cm|lm)r|serif(?!.*sans)|georgia|garamond|minion|cambria/i.test(name) };
+        return { b: !!f?.bold || /bold|black|heavy|-medi|demi/i.test(name), i: !!f?.italic || /italic|oblique|ital$/i.test(name), m: family === 'monospace' || /mono|courier|consol|cmtt|inconsolata/i.test(name), serif: family === 'serif' || /times|roman|nimbusrom|^([A-Z]{6}\+)?(cm|lm)r|serif(?!.*sans)|georgia|garamond|minion|cambria/i.test(name) };
       })());
       const notes = await page.getAnnotations();
       const areas = notes.filter(a => a.subtype === 'Link' && /^(https?|mailto):/i.test(a.url || '')).map(a => { const [x0, y0, x1, y1] = vp.convertToViewportRectangle(a.rect); return { url: a.url, x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0: Math.min(y0, y1), y1: Math.max(y0, y1) }; });
       let { flat, turned } = placed(content.items, vp.transform, fonts, areas); const out = { w: vp.width, h: vp.height, items: [] };
+      // Without page text the page is read as a picture, which already shows the field values.
+      if (flat.length) flat.push(...typed(notes, vp));
       pages.push(out);
       if (!flat.length && !turned.length) {
         // A scanned page: read its text; where that is not reliable, keep the page as a picture so nothing is lost.
@@ -358,7 +387,18 @@ export async function convert(file, stopped, progress = () => {}) {
         // A white result is either a blank page or one whose content could not be decoded.
         if (white(c) && !(await page.getOperatorList()).fnArray.length && await hasContent(file, n)) throw damaged();
         ocr = ocr || (await import('./pdf2word-ocr.js')).reader();
-        const read = white(c) ? null : await ocr.read(c, big.scale);
+        // A drawn page with unusable fonts still has its diagrams as vectors: lift them out whole before reading.
+        const lifted = [];
+        for (const g of figures(await page.getOperatorList(), lib.OPS, vp.transform, vp.width, vp.height)) {
+          const x = Math.max(0, g.x0 - 3), y = Math.max(0, g.y0 - 3), w = Math.min(vp.width, g.x1 + 3) - x, h = Math.min(vp.height, g.y1 + 3) - y; if (w < 1 || h < 1) continue;
+          const part = document.createElement('canvas'); part.width = w * big.scale; part.height = h * big.scale;
+          part.getContext('2d').drawImage(c, x * big.scale, y * big.scale, part.width, part.height, 0, 0, part.width, part.height);
+          lifted.push({ x, y, w, h, blob: await jpegOf(part, part.width, part.height) }); part.width = part.height = 0;
+        }
+        // The whole page is kept for the fallback; the reader gets a copy with the diagrams blanked.
+        let text = c;
+        if (lifted.length) { text = document.createElement('canvas'); text.width = c.width; text.height = c.height; const g = text.getContext('2d'); g.drawImage(c, 0, 0); g.fillStyle = '#fff'; for (const a of lifted) g.fillRect(a.x * big.scale, a.y * big.scale, a.w * big.scale, a.h * big.scale); }
+        const read = white(c) ? null : await ocr.read(text, big.scale);
         if (read) {
           const crops = [];
           for (const a of read.areas) {
@@ -367,7 +407,7 @@ export async function convert(file, stopped, progress = () => {}) {
             crops.push({ ...a, blob: await jpegOf(part, part.width, part.height) }); part.width = part.height = 0;
           }
           for (const p of read.items) { const s = Math.round(p.size); tally[s] = (tally[s] || 0) + p.str.length; words.add(p.str.toLowerCase().replace(/[^\p{L}]/gu, '')); }
-          Object.assign(out, { segs: segmentsOf(read.items), pics: crops, turned: [] });
+          Object.assign(out, { segs: segmentsOf(read.items), pics: crops.concat(lifted), turned: [] });
         } else { out.items.push({ pic: { blob: await jpegOf(c, c.width, c.height), w: vp.width, h: vp.height } }); scanned++; }
         c.width = c.height = 0; page.cleanup(); continue;
       }

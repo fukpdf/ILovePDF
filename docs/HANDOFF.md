@@ -12,6 +12,8 @@ Tested: `tests/e2e/run.py` passed (Chromium). Engine timings on a 1-core test ma
 
 PDF to Word measured (1-core test machine): 1000 text pages 3-5s, all 40,000 lines in order; 40 scanned pages 5-6s; 14-page two-column paper 1.5s, 2761 of 2764 words found (old engine: 2701).
 
+PDF to Word accuracy (`tests/e2e/pdf2word_accuracy.py file.pdf...`): 42 PDFs from mozilla/pdf.js test/pdfs, 33 with a text layer, word recall 97.5% weighted before the last fixes (see that script to re-measure). OCR on rendered real pages: about 95% (200 dpi paper with a flowchart) to 99% (120 dpi page); flowchart labels inside real scans come out garbled. Pages whose fonts have no usable text map are OCRed (~6s per page; TAMReview, 23 pages, ~2 min). Form values, checkboxes and free-text notes are included.
+
 Not proven / open:
 - PDF to Word (second pass) keeps drawings/charts as pictures (their labels go to picture alt text, not editable), code in Courier with indentation, Word 2-column sections, source margins, serif/sans font, links, CJK (cMaps and standard fonts added under vendor/pdfjs-dist). Paper now 16 pages from 14 in LibreOffice (was 24).
 - PDF to Word still open: not opened in Microsoft Word; phone/Safari/Firefox, other producers' Arabic/Hebrew, 1 GB+ files not tested. Not done: footnotes, odd/even or changing headers, text colour, original font names, equations as equations. (OCR is now done, next line.)
