@@ -136,3 +136,7 @@ section .next a svg{width:36px;height:28px;flex:none;margin-right:8px}section .n
 .article .btn.primary{white-space:normal;max-width:100%;text-align:center;overflow-wrap:anywhere}
 @media(max-width:480px){.chips{padding:4px}.chips button{font-size:12px;padding:4px 6px;min-height:36px}}
 .files small,.cap{white-space:normal!important;overflow:visible!important}
+/* platforms strip (homepage and download pages) */
+.platforms{max-width:900px;margin:0 auto}.plats{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.plats li{flex:1 1 130px;max-width:170px;display:flex;flex-direction:column;align-items:center;text-align:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 8px}
+.plats svg{width:60px;height:47px;margin-bottom:8px}.plats b{font-size:15px}.plats small{color:var(--mute);font-size:12px}.plats em{font:700 11px var(--font);border-radius:8px;padding:5px 10px;margin-top:10px}.plats .on{background:var(--accent);color:var(--ink)}.plats .soon{background:var(--ink);color:#fff;margin-top:10px}
+.credit{font-size:10px;color:var(--mute);text-align:center;margin-top:8px}.plats-title{font-size:18px;margin:26px 0 12px}

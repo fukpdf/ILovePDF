@@ -21,6 +21,11 @@ list.sort((a,b)=>(a.category==='Advanced Tools')-(b.category==='Advanced Tools')
 const HEAVY=/^(ocr|compress|pdf-to-|word-to-|powerpoint-to-|excel-to-|html-to-|background-remover|ai-summarize|translate|redact|compare|workflow|repair)/;
 const svgMark=d=>`<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const MARK={bolt:svgMark('M13 2 4 14h6l-1 8 10-13h-6z'),cloud:svgMark('M7 19a5 5 0 0 1-.6-10 6 6 0 0 1 11.500 1.2A4.400 4.400 0 0 1 17.500 19z')};
+// One platforms strip, shown on the homepage and on every download page.
+const dev=(body,c)=>`<svg viewBox="0 0 64 50" aria-hidden="true" fill="#fff" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
+const ROBOT='<svg viewBox="0 0 64 50" aria-hidden="true" fill="#3ddc84"><path d="M18 20a14 13 0 0 1 28 0z"/><path stroke="#3ddc84" stroke-width="2" stroke-linecap="round" d="M24 10l-4-6M40 10l4-6"/><circle cx="26" cy="15" r="1.8" fill="#fff"/><circle cx="38" cy="15" r="1.8" fill="#fff"/><path d="M18 22h28v17a3 3 0 0 1-3 3H21a3 3 0 0 1-3-3z"/><rect x="10" y="22" width="6" height="15" rx="3"/><rect x="48" y="22" width="6" height="15" rx="3"/><rect x="23" y="39" width="6" height="11" rx="3"/><rect x="35" y="39" width="6" height="11" rx="3"/></svg>';
+const plat=(art,name,text,live)=>`<li>${art}<b>${name}</b><small>${text}</small><em class="${live?'on':'soon'}">${live?'Available now':'Coming soon'}</em></li>`;
+const PLATS=`<div class="platforms"><ul class="plats">${plat(dev('<rect x="4" y="5" width="56" height="40" rx="5"/><path d="M4 15h56"/><path fill="none" d="M22 30l8 6 12-12"/>','#f38020'),'Web','Phones and computers',true)}${plat(ROBOT,'Android','On our roadmap')}${plat(dev('<rect x="19" y="3" width="26" height="44" rx="6"/><path d="M28 8h8M30 41h4"/>','#2b6cd4'),'iOS','iPhone and iPad')}${plat(dev('<rect x="12" y="7" width="40" height="28" rx="4"/><path d="M4 43h56l-6-8H10z"/>','#0f172a'),'macOS','On our roadmap')}${plat(dev('<rect x="6" y="5" width="52" height="33" rx="4"/><path d="M32 38v7M20 46h24"/>','#8b5cf6'),'Windows','On our roadmap')}</ul><p class="credit">The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.</p></div>`;
 const BRAND='ILovePDF';
 // Own drawings (not vendor logos), shared by the tool cards and the opening animation.
 const sheet=(body,label,c)=>`<path fill="#fff" stroke="${c}" stroke-width="1.5" d="M5 1h24l13 13v35a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3z"/><path fill="${c}" opacity=".3" d="M29 1l13 13H32a3 3 0 0 1-3-3z"/>${body}<rect x="0" y="34" width="36" height="13" rx="2.5" fill="${c}"/><text x="18" y="43.5" text-anchor="middle" font-size="8.5" font-weight="800" font-family="sans-serif" fill="#fff">${label}</text>`;
@@ -123,7 +128,7 @@ s=s.replace('</head>',gate+'<script src="/shell/intro.js" defer></script></head>
 {const desc='Organize, convert and protect PDF and image files.';
 let home=fs.readFileSync('public/home-v2.html','utf8').replace('<meta name="robots" content="noindex">',`<meta name="description" content="${desc}"><link rel="canonical" href="https://ilovepdf.cyou/">`)
   .replace('</head>','<!-- deploy check marker: home-fast-boot --></head>')
-  .replace('</main>',fs.readFileSync('content/home.html','utf8').replace(/\{\{([\w-]+)\}\}/g,(m,id)=>ART[id]?`<svg viewBox="-2 0 48 53" aria-hidden="true">${ART[id]}</svg>`:icon(id))+'</main>');
+  .replace('</main>',fs.readFileSync('content/home.html','utf8').replace('{{platforms}}',PLATS).replace(/\{\{([\w-]+)\}\}/g,(m,id)=>ART[id]?`<svg viewBox="-2 0 48 53" aria-hidden="true">${ART[id]}</svg>`:icon(id))+'</main>');
 fs.writeFileSync('public/index.html',home.split('"/home-v2').join('"/'));fs.unlinkSync('public/home-v2.html');
 for(const f of fs.readdirSync('public').filter(f=>f.endsWith('.html'))){const p='public/'+f,s=fs.readFileSync(p,'utf8');if(s.includes('"/home-v2'))fs.writeFileSync(p,s.split('"/home-v2').join('"/'));}}
 
@@ -147,7 +152,7 @@ const NEXT={code:['qr-code-generator','barcode-generator','jpg-to-pdf','image-co
 const donePage=id=>{const out=/qr-|barcode/.test(id)?'code':id==='zip-builder'?'zip':(id.match(/-to-(\w+)$/)||[])[1]||(/-image|image-/.test(id)?'jpg':'pdf');
   const links=(NEXT[out]||NEXT.pdf).filter(n=>n!==id).map(n=>list.find(t=>t.id===n)).filter(Boolean).slice(0,6)
     .map(t=>`<a href="${slugOf(t.id)&&live.includes(t.id)?'/'+slugOf(t.id):href(t)}">${icon(t.id)}${esc(t.name)}</a>`).join('');
-  return `<div data-step="done" hidden><div class="tick" aria-hidden="true">✓</div><h1>${TITLES[id]||'Your file is ready'}</h1><p class="sub info"></p><a class="big dl">Download</a><button class="big alt share" hidden>Share</button><br><button class="link" data-a="reset">← Start again</button><section><h2>Continue with another tool</h2><p>Select the downloaded file there.</p><div class="next">${links}</div></section></div>`;};
+  return `<div data-step="done" hidden><div class="tick" aria-hidden="true">✓</div><h1>${TITLES[id]||'Your file is ready'}</h1><p class="sub info"></p><a class="big dl">Download</a><button class="big alt share" hidden>Share</button><br><button class="link" data-a="reset">← Start again</button><section><h2>Continue with another tool</h2><p>Select the downloaded file there.</p><div class="next">${links}</div></section><h2 class="plats-title">Platforms</h2>${PLATS}</div>`;};
 const svg=(body,view,cls)=>`<svg class="${cls}" viewBox="${view}" aria-hidden="true">${body}</svg>`;
 const anim=id=>{const to=id.match(/^(\w+)-to-(\w+)$/),pair=pairs[id]||(to&&ART[to[1]]&&ART[to[2]]?[to[1],to[2]]:null);
   const base=/image|background/.test(id)?'jpg':'pdf',[from,into]=pair||[base,base],file=(k,c)=>svg(ART[k],'-2 0 48 53','af '+c);

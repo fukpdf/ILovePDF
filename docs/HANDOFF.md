@@ -32,3 +32,11 @@ Blog and legal pages are hand-edited HTML. Future apps: docs/PLATFORMS.md.
 - 28 Dec: homepage sections below the tools come from content/home.html. No invented reviews or released apps. Tag design-lock-v5.
 
 - 28 Dec: layout audited at 320, 360, 390, 430, landscape, 768, 1024, 1366 and 1920 px in Chromium only. Safari, Firefox and real phones are not verified.
+
+## Latest (28 Dec 2026)
+- Platforms strip (Android robot with credit, own drawings for iOS/macOS/Windows/Web) on homepage and download pages.
+  Apps are not built: keep "Coming soon", no store badges, no Apple or Windows logos.
+- Removed dead blog feedback buttons. All public pages audited at 320/768/1366 px (Chromium).
+- Open: Firebase deploy failing; RMBG-1.4 model licence appears non-commercial (owner to decide);
+  platforms strip not yet reviewed by screenshot; no Safari/Firefox/real-phone testing.
+- Tags design-lock-v1..v5 are older than current main.
