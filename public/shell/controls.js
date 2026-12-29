@@ -4,6 +4,8 @@
   const send = (event, tool) => fetch('/api/public/event', { method: 'POST', body: JSON.stringify({ event, tool }), keepalive: true }).catch(() => {});
   const box = 'margin:16px auto;max-width:560px;padding:16px;border:1px solid #f38020;border-radius:10px;background:#fff7ee;color:#0f172a;text-align:center';
   let seen, last;
+  // Hide rather than remove: the tool's own script still expects its elements.
+  const css = document.createElement('style'); css.textContent = 'main[data-off] > :not([data-note]){display:none!important}'; document.head.append(css);
   const ad = (name, where, how) => {
     const s = c.ads?.slots?.[name];
     if (!s?.on || document.querySelector(`[data-ad="${name}"]`) || !where) return;
@@ -19,7 +21,7 @@
       seen = main; last = '';
       if (tool) send('view', tool);
       const f = c.flags?.[main.dataset.tool];
-      if (f) { const p = document.createElement('p'); p.style.cssText = box; p.textContent = f.note || 'This tool is temporarily unavailable.'; if (f.off) main.replaceChildren(p); else main.prepend(p); }
+      if (f) { const p = document.createElement('p'); p.style.cssText = box; p.textContent = f.note || 'This tool is temporarily unavailable.'; main.prepend(p); if (f.off) { p.dataset.note = ''; main.dataset.off = ''; } }
     }
     if (!c.ads?.homeOnly || tool === 'home') { ad('header', main, 'prepend'); ad('footer', main, 'append'); ad('tool', main.dataset.tool && main, 'append'); ad('sidebar', document.querySelector('[data-ad-sidebar]'), 'append'); }
     if (main.dataset.tool) {
