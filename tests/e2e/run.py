@@ -217,6 +217,14 @@ with sync_playwright() as p:
     test('ocr english', 'ocr', [scan('Invoice total amount payable', 'DejaVuSans.ttf')], ocr('eng', 'Invoice'))
     if os.path.exists(URDU_FONT):
         test('ocr urdu', 'ocr', [scan('یہ پاکستان کی کتاب ہے', URDU_FONT, direction='rtl', anchor='ra')], ocr('urd', 'پاکستان'))
+    def searchable(pg):
+        pg.wait_for_selector('.go:not([disabled])'); pg.select_option('[name=language]', 'urd'); pg.select_option('[name=outputFormat]', 'searchable-pdf')
+        from pypdf import PdfReader
+        data = result(pg)[1]; page = PdfReader(io.BytesIO(data)).pages[0]
+        assert 'پاکستان' in page.extract_text() or 'ناتسکاپ' in page.extract_text(), page.extract_text()[:100]
+        assert '/XObject' in page['/Resources'] and len(data) > 10000, 'original scan must stay'
+    if os.path.exists(URDU_FONT):
+        test('ocr: urdu searchable pdf keeps the scan', 'ocr', [scan('یہ پاکستان کی کتاب ہے', URDU_FONT, direction='rtl', anchor='ra')], searchable)
     def redact(pg):
         pg.wait_for_selector('.sheet canvas', state='visible'); pg.wait_for_function("document.querySelector('.at').textContent")
         box = pg.locator('.sheet canvas').bounding_box(); pg.mouse.move(box['x'] + 5, box['y'] + 5); pg.mouse.down()

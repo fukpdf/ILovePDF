@@ -384,7 +384,7 @@ function furniture(pages) {
   return out.header.length || out.footer.length ? out : null;
 }
 
-export async function convert(file, stopped, progress = () => {}) {
+export async function convert(file, stopped, progress = () => {}, { language } = {}) {
   const [lib] = await Promise.all([import(PDFJS + 'pdf.min.mjs'), zipLib()]);
   lib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
   const damaged = () => Error('This PDF is too damaged to read. Try Repair PDF first.');
@@ -421,7 +421,7 @@ export async function convert(file, stopped, progress = () => {}) {
         // A white result is either a blank page or one whose content could not be decoded.
         if (white(c) && !(await page.getOperatorList()).fnArray.length && await hasContent(file, n)) throw damaged();
         const first = !ocr;
-        if (first) { const m = await import('./pdf2word-ocr.js'); ocr = m.reader(); width = m.lanes(); }
+        if (first) { const m = await import('./pdf2word-ocr.js'); ocr = m.reader(language); width = m.lanes(); }
         // A drawn page with unusable fonts still has its diagrams as vectors: lift them out whole before reading.
         const lifted = [];
         for (const g of figures(await page.getOperatorList(), lib.OPS, vp.transform, vp.width, vp.height)) {

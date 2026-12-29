@@ -1,11 +1,12 @@
 # Project handoff (28 Dec 2026): code work closed, not deployed
 
-## Engine work, 29 Dec 2026 (on `ui-home-v2`, not merged to `main`, not deployed)
+## Engine work, 29 Dec 2026 (PDF to Word/Excel are in `main`; newer work on `ui-home-v2`; not deployed)
 
 Done:
 - **Merge** (`public/shell/merge-worker.js`): qpdf WASM, page-count check, repair of lightly damaged files, form fields kept.
 - **Split / Organize / Rotate** (`split-worker.js`): qpdf WASM, removed pages not carried over, page check, same repair.
 - **Compress** (`compress-worker.js`, `jpeg-worker.js`): multi-core image encoding with single-core fallback, page check.
+- **OCR PDF** (`shell/ocr.js`, wired in `tool.js`): searchable PDF keeps the original pages and adds hidden text (all scripts, rotations checked); Word output reuses PDF to Word with the chosen language; text output in reading order. Pages with real text are not OCRed. All 11 UI languages are self-hosted. Paper scan word recall 93.9% -> 96.5%; old searchable PDF dropped the scan and crashed on Urdu. 12 dense pages ~107s on 1 core. Not tested: real camera scans, Nastaliq Urdu, Arabic accuracy; Urdu model misreads some words (same as before); OCR Mode does not affect Word output; tilted pages are not straightened inside the searchable PDF.
 - **PDF to Excel** (`shell/pdf2excel.js`, wired in `tool.js`): ruled tables with merged cells, unruled tables by column gaps, wrapped cells joined, numbers typed with their format (leading zeros, long IDs, dates stay text; no formulas), pages with the same columns merged into one sheet with the repeated heading dropped, OCR for scans (unreadable pages get a note, nothing guessed). Tested: 120-row 3-page statement all rows exact; ruled invoice; 500 pages 3-4s; ruled and tilted scans (generated); damaged files rejected; cancel. Not tested: real bank statements or camera scans, Microsoft Excel itself, European 1.234,56 numbers (stay text), Urdu/Arabic tables.
 - Fixed in shared code: "101.00" was taken for a section number and glued to the next cell (affected Word too).
 - **PDF to Word** (`pdf2word.js`): two-column reading order, tables with empty cells, bold/italic, split-word joining, rotated pages, source page size, form/inline/1-bit images, clear message for damaged files (a page that cannot be decoded stops the job).
@@ -28,7 +29,7 @@ Not proven / open:
 - `tool.js` shows a generic error for merge/split, so the file name from the engine is not shown (changing it needs the owner's approval).
 - Service-worker caching of the changed workers has not been checked.
 
-PDF to Word is pushed, awaiting the owner's own testing. PDF to Excel done (below). Next: OCR, office to PDF, the rest.
+PDF to Word is pushed, awaiting the owner's own testing. PDF to Excel done (below). OCR PDF done (below). Next: office to PDF, the rest.
 
 Per tool: measure the current engine first, improve, verify output (page count, order, text), run e2e, update this file, commit with `[skip ci]`, push `ui-home-v2`.
 
