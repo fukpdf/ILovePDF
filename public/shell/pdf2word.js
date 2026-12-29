@@ -7,6 +7,8 @@ const zipLib = () => window.JSZip ? Promise.resolve() : new Promise((res, rej) =
   const s = document.createElement('script'); s.src = '/vendor/jszip@3.10.1/dist/jszip.min.js'; s.onload = res; s.onerror = rej; document.head.append(s);
 });
 
+import { colours, paint, grids, fill } from './pdf2word-grid.js';
+
 const CJK = /[\u3040-\u30FF\u3400-\u9FFF\uF900-\uFAFF]/;
 const MARK = /^([•◦▪‣\-*–]|\d{1,3}[.)]|[a-zA-Z][.)]|\d+(\.\d+)+\.?)$/;
 const LIST = /^([•◦▪‣\-*–]|\d{1,3}[.)])\s/;
@@ -74,7 +76,7 @@ function segmentsOf(items) {
       for (const p of seg.parts) {
         const gap = prev ? (rtl ? prev.x - (p.x + p.w) : p.x - (prev.x + prev.w)) : 0;
         const space = prev && gap > row.size * 0.15 && !/\s$/.test(prev.str) && !/^\s/.test(p.str) ? ' ' : '';
-        addRun(runs, space + p.str, p.b, p.i, p.u); prev = p;
+        addRun(runs, space + p.str, p.b, p.i, p.u, p.c); prev = p;
       }
       // A line is as big as most of its letters, not its tallest symbol.
       const bySize = {}; seg.parts.forEach(p => { bySize[p.size] = (bySize[p.size] || 0) + p.str.length; });
@@ -90,9 +92,9 @@ function segmentsOf(items) {
   }
   return out;
 }
-function addRun(runs, t, b, i, u) {
+function addRun(runs, t, b, i, u, c) {
   const last = runs[runs.length - 1];
-  if (last && last.b === b && last.i === i && last.u === u) last.t += t; else runs.push({ t, b, i, u });
+  if (last && last.b === b && last.i === i && last.u === u && last.c === c) last.t += t; else runs.push({ t, b, i, u, c });
 }
 
 // Reading order: find a column gutter; lines that cross it (titles, wide captions) split the page into bands.
@@ -139,7 +141,7 @@ function blocks(segs, words) {
       const r = rows[i], runs = []; let used = 0;
       for (const c of r.cells) {
         const pad = Math.max(used ? 1 : 0, Math.round((c.x - codeLeft) / (c.size * 0.6)) - used);
-        addRun(runs, ' '.repeat(pad), false, false); c.runs.forEach(q => addRun(runs, q.t, q.b, q.i, q.u)); used += pad + c.str.length;
+        addRun(runs, ' '.repeat(pad), false, false); c.runs.forEach(q => addRun(runs, q.t, q.b, q.i, q.u, q.c)); used += pad + c.str.length;
       }
       out.push({ code: true, runs, size: r.size, y: r.y }); continue;
     }
@@ -163,7 +165,7 @@ function blocks(segs, words) {
       }
     }
     const r = rows[i], str = r.cells.map(c => c.str).join('    '), x = r.cells[0].x, lineEnd = r.cells[r.cells.length - 1].end;
-    const runs = []; r.cells.forEach((c, k) => c.runs.forEach((q, j) => addRun(runs, (k && !j ? '    ' : '') + q.t, q.b, q.i, q.u)));
+    const runs = []; r.cells.forEach((c, k) => c.runs.forEach((q, j) => addRun(runs, (k && !j ? '    ' : '') + q.t, q.b, q.i, q.u, q.c)));
     const joins = text && Math.abs(text.size - r.size) < 1 && r.y - text.y < r.size * 1.75 && r.y > text.y && !LIST.test(str)
       && !(/[.:!?۔]["'”’)]?$/.test(text.last) && (text.lastEnd < right - r.size * 4 || x > text.x + r.size * 0.8));
     if (!joins) { flush(); text = { runs, size: r.size, x, y: r.y, last: str, lastEnd: lineEnd }; continue; }
@@ -175,14 +177,14 @@ function blocks(segs, words) {
       const [h, t] = [head[1].toLowerCase(), next[0].toLowerCase()];
       gap = ''; if (words.has(h + t) || !(words.has(h) && words.has(t))) tail.t = tail.t.slice(0, -1);
     } else if (CJK.test(tail.t.slice(-1)) && CJK.test(str[0])) gap = '';
-    addRun(text.runs, gap + runs[0].t, runs[0].b, runs[0].i, runs[0].u); runs.slice(1).forEach(q => addRun(text.runs, q.t, q.b, q.i, q.u));
+    addRun(text.runs, gap + runs[0].t, runs[0].b, runs[0].i, runs[0].u, runs[0].c); runs.slice(1).forEach(q => addRun(text.runs, q.t, q.b, q.i, q.u, q.c));
     text.y = r.y; text.last = str; text.lastEnd = lineEnd;
   }
   flush(); return out;
 }
 
 // links: url -> relationship id, filled while the document is written.
-const run = (r, half, mono) => `<w:r><w:rPr>${mono ? '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>' : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.u ? '<w:color w:val="0563C1"/>' : ''}<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>${r.u ? '<w:u w:val="single"/>' : ''}${RTL.test(r.t) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${esc(r.t)}</w:t></w:r>`;
+const run = (r, half, mono) => `<w:r><w:rPr>${mono ? '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>' : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.u ? '<w:color w:val="0563C1"/>' : r.c ? `<w:color w:val="${r.c}"/>` : ''}<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>${r.u ? '<w:u w:val="single"/>' : ''}${RTL.test(r.t) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${esc(r.t)}</w:t></w:r>`;
 function para(runs, size, { style, brk, code, links } = {}) {
   const half = Math.max(2, Math.round(size * 2));
   const body = runs.map(r => {
@@ -259,6 +261,36 @@ async function cut(page, found, items) {
     part.width = part.height = 0;
   }
   c.width = c.height = 0; return { pics: out, rest };
+}
+
+// A ruled table as drawn: column widths, merged cells and each cell's alignment.
+function gridTable({ cells, cols, rows, xs, size }, avail, links) {
+  const k = Math.min(1, avail / (xs[cols] - xs[0]) / 20) * 20, w = Array.from({ length: cols }, (_, i) => Math.max(120, Math.floor((xs[i + 1] - xs[i]) * k)));
+  const edge = s => `<w:${s} w:val="single" w:sz="4" w:color="808080"/>`, width = (c, n) => w.slice(c, c + n).reduce((a, b) => a + b, 0);
+  const content = q => {
+    const segs = segmentsOf(q.items).sort((a, b) => a.y - b.y || a.x - b.x), paras = [];
+    for (const s of segs) {
+      const last = paras[paras.length - 1], left = s.x - q.x0, right = q.x1 - s.end;
+      const align = Math.abs(left - right) < 4 && left > 8 ? 'center' : right < 9 && left > 20 ? 'right' : '';
+      // A line that wrapped because the cell was full continues its paragraph.
+      const wraps = last && s.y - last.y < s.size * 1.6 && align === last.align && q.x1 - last.end < Math.max(s.size * 6, (q.x1 - q.x0) * 0.3) && !/[.:!?]$/.test(last.str) && !LIST.test(s.str);
+      if (wraps) { addRun(last.runs, ' ', s.runs[0].b, s.runs[0].i, s.runs[0].u, s.runs[0].c); s.runs.forEach(r => addRun(last.runs, r.t, r.b, r.i, r.u, r.c)); Object.assign(last, { y: s.y, end: s.end, str: s.str }); }
+      else paras.push({ runs: s.runs.map(r => ({ ...r })), size: s.size, align, y: s.y, end: s.end, str: s.str });
+    }
+    return paras.map(p => { const x = para(p.runs, p.size, { links }); return p.align ? x.replace('</w:pPr>', `<w:jc w:val="${p.align}"/></w:pPr>`) : x; }).join('') || '<w:p/>';
+  };
+  let out = `<w:tbl><w:tblPr><w:tblW w:w="${width(0, cols)}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(edge).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${w.map(v => `<w:gridCol w:w="${v}"/>`).join('')}</w:tblGrid>`;
+  for (let r = 0; r < rows; r++) {
+    out += '<w:tr>';
+    for (let c = 0; c < cols;) {
+      const q = cells.find(x => x.c === c && x.r <= r && r < x.r + x.rs); if (!q) { c++; continue; }
+      const span = q.cs > 1 ? `<w:gridSpan w:val="${q.cs}"/>` : '', merge = q.rs > 1 ? `<w:vMerge${q.r === r ? ' w:val="restart"' : ''}/>` : '';
+      out += `<w:tc><w:tcPr><w:tcW w:w="${width(c, q.cs)}" w:type="dxa"/>${span}${merge}</w:tcPr>${q.r === r ? content(q) : '<w:p/>'}</w:tc>`;
+      c += q.cs;
+    }
+    out += '</w:tr>';
+  }
+  return out + '</w:tbl>';
 }
 
 async function jpegOf(source, w, h) {
@@ -402,7 +434,6 @@ export async function convert(file, stopped, progress = () => {}) {
         page.cleanup();
         const job = (async () => {
         const read = white(c) ? null : await ocr.read(text, big.scale);
-        if (text !== c) text.width = text.height = 0;
         if (read) {
           const crops = [];
           for (const a of read.areas) {
@@ -413,7 +444,7 @@ export async function convert(file, stopped, progress = () => {}) {
           for (const p of read.items) { const s = Math.round(p.size); tally[s] = (tally[s] || 0) + p.str.length; words.add(p.str.toLowerCase().replace(/[^\p{L}]/gu, '')); }
           Object.assign(out, { segs: segmentsOf(read.items), pics: crops.concat(lifted), turned: [] });
         } else { out.items.push({ pic: { blob: await jpegOf(c, c.width, c.height), w: vp.width, h: vp.height } }); scanned++; }
-        c.width = c.height = 0;
+        c.width = c.height = text.width = text.height = 0;
         })().catch(e => { failed = failed || e; }).finally(() => inflight.delete(job));
         inflight.add(job);
         // The first page settles the language; after that keep one page per lane in flight.
@@ -423,15 +454,22 @@ export async function convert(file, stopped, progress = () => {}) {
       }
       for (const p of flat) { const s = Math.round(p.size); tally[s] = (tally[s] || 0) + p.str.length; families[p.serif] = (families[p.serif] || 0) + p.str.length; }
       const all = flat;
+      flat = paint(flat, list ? colours(list, lib.OPS, vp.transform) : []);
+      const tables = [];
+      for (const g of list ? grids(list, lib.OPS, vp.transform) : []) {
+        const t = fill(g, flat); if (!t) continue;
+        flat = flat.filter(p => !t.used.has(p));
+        tables.push({ ...g, ...t, size: median([...t.used].map(p => p.size)) });
+      }
       let pics = await pictures(page, list, lib.OPS, vp.transform, cache);
       // A searchable scan: the full-page photo would only repeat the text.
       if (all.reduce((t, p) => t + p.str.length, 0) > 100) pics = pics.filter(p => p.w * p.h < vp.width * vp.height * 0.85);
-      const drawn = figures(list || { fnArray: [] }, lib.OPS, vp.transform, vp.width, vp.height);
+      const drawn = figures(list || { fnArray: [] }, lib.OPS, vp.transform, vp.width, vp.height).filter(f => !tables.some(t => f.x0 < t.x + t.w && f.x1 > t.x && f.y0 < t.y + t.h && f.y1 > t.y));
       if (drawn.length) { const made = await cut(page, drawn, flat); flat = made.rest;
         pics = pics.filter(p => !made.pics.some(g => p.x + p.w / 2 > g.x && p.x + p.w / 2 < g.x + g.w && p.y + p.h / 2 > g.y && p.y + p.h / 2 < g.y + g.h)).concat(made.pics); }
       // Words seen anywhere in the document decide how split words are joined, so layout waits for the last page.
       for (const p of flat) for (const w of p.str.split(/[^\p{L}]+/u).slice(0, /\p{L}-$/u.test(p.str) ? -2 : undefined)) if (w) words.add(w.toLowerCase());
-      Object.assign(out, { segs: segmentsOf(flat), pics, turned });
+      Object.assign(out, { segs: segmentsOf(flat), pics, turned, tables });
       page.cleanup();
     }
     await Promise.all(inflight);
@@ -440,13 +478,18 @@ export async function convert(file, stopped, progress = () => {}) {
   } finally { doc.destroy(); ocr?.close(); }
   const running = furniture(pages);
   for (const out of pages) {
-    const { segs, pics, turned } = out; if (!segs) continue;
+    const { segs, pics, turned, tables = [] } = out; if (!segs) continue;
       for (const region of regions(segs)) {
       if (region.length) out.items.push(...blocks(region, words).map(x => Object.assign(x, { col: region.col, gutter: region.gutter, left: Math.min(...region.map(c => c.x)), right: Math.max(...region.map(c => c.end)) })));
     }
-    // Each picture goes before the first block below it in its own column.
+    // Ruled tables and pictures go before the first block below them in their own column.
+    for (const t of tables.sort((a, b) => a.y - b.y)) {
+      const at = out.items.findIndex(b => !b.pic && !b.grid && b.y > t.y && (b.left === undefined || (b.left < t.x + t.w && b.right > t.x)));
+      const host = out.items[at < 0 ? out.items.length - 1 : at], wide = host?.col !== undefined && t.w > (host.right - host.left) * 1.3;
+      out.items.splice(at < 0 ? out.items.length : at, 0, { grid: t, y: t.y, col: wide ? undefined : host?.col, gutter: host?.gutter });
+    }
     for (const pic of pics.sort((a, b) => a.y - b.y)) {
-      const at = out.items.findIndex(b => !b.pic && b.y > pic.y && (b.left === undefined || (b.left < pic.x + pic.w && b.right > pic.x)));
+      const at = out.items.findIndex(b => !b.pic && b.y > pic.y && !(b.grid && b.y < pic.y) && (b.left === undefined || (b.left < pic.x + pic.w && b.right > pic.x)));
       const host = out.items[at < 0 ? out.items.length - 1 : at];
       // A picture wider than its column spans the page.
       const wide = host?.col !== undefined && pic.w > (host.right - host.left) * 1.3;
@@ -501,13 +544,14 @@ export async function convert(file, stopped, progress = () => {}) {
     // Plain pages of one size share a section and break with "page break before".
     if (newPaper || columns || now.two) open(false, 0);
     let side = 0;
-    if (brk && (!page.items.length || page.items[0].table)) { now.xml.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr></w:p>'); brk = false; }
+    if (brk && (!page.items.length || page.items[0].table || page.items[0].grid)) { now.xml.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr></w:p>'); brk = false; }
     for (const b of page.items) {
       const two = b.col !== undefined;
       if (two !== now.two) { open(two, two ? Math.round(Math.min(48, Math.max(12, b.gutter || 18)) * 20) : 0); side = 0; }
       const full = twips(page.w) - mLeft - mRight, avail = now.two ? (full - now.space) / 2 : full;
       let x;
       if (b.pic) x = picture(b.pic, page, avail, brk);
+      else if (b.grid) x = gridTable(b.grid, avail, links) + '<w:p/>';
       else if (b.table) x = table(b, avail, links) + '<w:p/>';
       else {
         const length = b.runs.reduce((t, r) => t + r.t.length, 0);

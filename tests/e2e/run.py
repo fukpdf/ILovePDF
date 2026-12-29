@@ -344,6 +344,18 @@ with sync_playwright() as p:
             b = io.BytesIO(); im.save(b, 'PNG'); b.seek(0); c.drawImage(ImageReader(b), 0, 0, 595, 842); c.showPage()
         c.save(); return upload('book.pdf', o.getvalue())
     test('pdf to word: several scanned pages stay in order', 'pdf-to-word', [scanned_book()], word_order)
+    def word_grid(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1])); t = d.tables[0]
+        assert 'research and final review' in t.rows[1].cells[1].text and t.rows[0].cells[0]._tc is t.rows[0].cells[1]._tc, [c.text for r in t.rows for c in r.cells]
+        assert any(str(r.font.color.rgb) == 'CC0000' for p in d.paragraphs for r in p.runs if r.font.color and r.font.color.type)
+    def ruled():
+        from reportlab.platypus import SimpleDocTemplate, Table, Paragraph
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib import colors
+        S = getSampleStyleSheet()['BodyText']; o = io.BytesIO()
+        t = Table([['Summary', ''], ['Design', Paragraph('Full redesign of the customer portal including research and final review with the whole team.', S)], ['Hosting', 'Annual']], colWidths=[90, 220], style=[('GRID', (0, 0), (-1, -1), 1, colors.black), ('SPAN', (0, 0), (1, 0))])
+        SimpleDocTemplate(o, pagesize=(595, 842)).build([Paragraph('Note <font color="#cc0000">red words</font> here.', S), t]); return upload('ruled.pdf', o.getvalue())
+    test('pdf to word: ruled table, merged cell, text colour', 'pdf-to-word', [ruled()], word_grid)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):
