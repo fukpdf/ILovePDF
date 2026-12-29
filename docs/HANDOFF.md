@@ -76,3 +76,10 @@ Blog and legal pages are hand-edited HTML. Future apps: docs/PLATFORMS.md.
 - Open: Firebase deploy failing; RMBG-1.4 model licence appears non-commercial (owner to decide);
   platforms strip not yet reviewed by screenshot; no Safari/Firefox/real-phone testing.
 - Tags design-lock-v1..v5 are older than current main.
+
+## Admin and announcement (29 Dec 2026)
+- admin/: Cloudflare Worker + D1 (admin/README.md). Tested locally only, not deployed. ChatGPT handles deployment.
+- public/shell/controls.js, announce.js and /report are connected; without /api/public the site behaves as before.
+- Background remover: self-hosted ISNet (two parts, 25 MB host limit) and U2Net-lite. RMBG removed.
+- Open: haze on blurred backgrounds, 40 s on some photos, DIS5K data terms to read, bookmarks lost on merge/split,
+  Safari/Firefox/real phones untested, owner has not passed PDF to Word. No tokens or secrets in the repo.
