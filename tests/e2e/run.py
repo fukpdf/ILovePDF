@@ -378,6 +378,18 @@ with sync_playwright() as p:
             c.showPage()
         c.save(); return upload('money.pdf', o.getvalue())
     test('pdf to excel: exact values, one table across pages', 'pdf-to-excel', [money_pages()], excel_values)
+    def word_shape(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1])); by = {x.text[:5]: x for x in d.paragraphs if x.text}
+        assert by['Title'].alignment == 1 and by['Right'].alignment == 2 and by['Justi'].alignment == 3, [(x.text[:10], x.alignment) for x in d.paragraphs]
+        assert sum(x._p.pPr.numPr is not None for x in d.paragraphs if x._p.pPr is not None) == 3 and by['Justi'].paragraph_format.space_before
+    def shaped():
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+        from reportlab.lib.styles import ParagraphStyle
+        P = lambda t, a=0, **k: Paragraph(t, ParagraphStyle('s', fontName='Times-Roman', fontSize=12, leading=15, alignment=a), **k)
+        o = io.BytesIO(); story = [P('Title of the letter', 1), Spacer(1, 12), P('Right side date', 2), Spacer(1, 12), P('Justified text of the agreement that runs over several full lines. ' * 6, 4), Spacer(1, 12)]
+        story += [P(t, bulletText='\u2022') for t in ['First point', 'Second point', 'Third point']]
+        SimpleDocTemplate(o, pagesize=(595, 842)).build(story); return upload('shape.pdf', o.getvalue())
+    test('pdf to word: alignment, spacing and bullet list', 'pdf-to-word', [shaped()], word_shape)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):

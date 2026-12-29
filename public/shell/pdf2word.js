@@ -47,7 +47,8 @@ export function placed(items, view, fonts, links) {
     // Some PDFs draw a word twice in the same spot to fake bold.
     const spot = it.str + '|' + Math.round(m[4]) + '|' + Math.round(m[5]); if (seen.has(spot)) continue; seen.add(spot);
     const f = fonts(it.fontName);
-    const p = { x: m[4], y: m[5], w: it.width, size, str: it.str, b: f.b, i: f.i, m: f.m, serif: f.serif };
+    const str = /^\s*[\uE000-\uF8FF]\s*$/.test(it.str) ? '•' : it.str;
+    const p = { x: m[4], y: m[5], w: it.width, size, str, b: f.b, i: f.i, m: f.m, serif: f.serif };
     const cx = p.x + p.w / 2, cy = p.y - size * 0.3, hit = links.find(l => cx >= l.x0 && cx <= l.x1 && cy >= l.y0 && cy <= l.y1); if (hit) p.u = hit.url;
     // Sideways text (margin stamps) is kept, but outside the reading flow.
     (Math.abs(Math.atan2(m[1], m[0])) > 0.2 ? turned : flat).push(p);
@@ -169,8 +170,9 @@ function blocks(segs, words) {
     const r = rows[i], str = r.cells.map(c => c.str).join('    '), x = r.cells[0].x, lineEnd = r.cells[r.cells.length - 1].end;
     const runs = []; r.cells.forEach((c, k) => c.runs.forEach((q, j) => addRun(runs, (k && !j ? '    ' : '') + q.t, q.b, q.i, q.u, q.c)));
     const joins = text && Math.abs(text.size - r.size) < 1 && r.y - text.y < r.size * 1.75 && r.y > text.y && !LIST.test(str)
+      && !(text.lines.length > 1 && r.y - text.y > (text.y - text.lines[0].y) / (text.lines.length - 1) * 1.3)
       && !(/[.:!?۔]["'”’)]?$/.test(text.last) && (text.lastEnd < right - r.size * 4 || x > text.x + r.size * 0.8));
-    if (!joins) { flush(); text = { runs, size: r.size, x, y: r.y, last: str, lastEnd: lineEnd }; continue; }
+    if (!joins) { flush(); text = { runs, size: r.size, x, y: r.y, last: str, lastEnd: lineEnd, lines: [{ x, end: lineEnd, y: r.y }] }; continue; }
     const tail = text.runs[text.runs.length - 1], head = /(\p{L}+)-$/u.exec(tail.t), next = /^\p{Ll}+/u.exec(str);
     let gap = ' ';
     if (/\u00AD$/.test(tail.t)) { tail.t = tail.t.slice(0, -1); gap = ''; }
@@ -180,21 +182,24 @@ function blocks(segs, words) {
       gap = ''; if (words.has(h + t) || !(words.has(h) && words.has(t))) tail.t = tail.t.slice(0, -1);
     } else if (CJK.test(tail.t.slice(-1)) && CJK.test(str[0])) gap = '';
     addRun(text.runs, gap + runs[0].t, runs[0].b, runs[0].i, runs[0].u, runs[0].c); runs.slice(1).forEach(q => addRun(text.runs, q.t, q.b, q.i, q.u, q.c));
-    text.y = r.y; text.last = str; text.lastEnd = lineEnd;
+    text.y = r.y; text.last = str; text.lastEnd = lineEnd; text.lines.push({ x, end: lineEnd, y: r.y });
   }
   flush(); return out;
 }
 
 // links: url -> relationship id, filled while the document is written.
 const run = (r, half, mono) => `<w:r><w:rPr>${mono ? '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>' : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.u ? '<w:color w:val="0563C1"/>' : r.c ? `<w:color w:val="${r.c}"/>` : ''}<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>${r.u ? '<w:u w:val="single"/>' : ''}${RTL.test(r.t) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${esc(r.t)}</w:t></w:r>`;
-function para(runs, size, { style, brk, code, links } = {}) {
+function para(runs, size, { style, brk, code, links, shape } = {}) {
   const half = Math.max(2, Math.round(size * 2));
   const body = runs.map(r => {
     const x = run(r, half, code); if (!r.u || !links) return x;
     if (!links.has(r.u)) links.set(r.u, 'rLink' + (links.size + 1));
     return `<w:hyperlink r:id="${links.get(r.u)}">${x}</w:hyperlink>`;
   }).join('');
-  return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${brk ? '<w:pageBreakBefore/>' : ''}${runs.some(r => RTL.test(r.t)) ? '<w:bidi/>' : ''}${code ? '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/>' : ''}</w:pPr>${body}</w:p>`;
+  const rtl = runs.some(r => RTL.test(r.t)), { before = 0, line = 0, align = '', left = 0, first = 0, bullet } = shape || {};
+  const spacing = code ? '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/>' : before || line ? `<w:spacing${before ? ` w:before="${before}"` : ''} w:after="0"${line ? ` w:line="${line}" w:lineRule="auto"` : ''}/>` : '';
+  const indent = !bullet && !rtl && (left || first) ? `<w:ind${left ? ` w:left="${left}"` : ''}${first > 0 ? ` w:firstLine="${first}"` : ''}/>` : bullet ? `<w:ind w:left="${left + 360}" w:hanging="360"/>` : '';
+  return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${brk ? '<w:pageBreakBefore/>' : ''}${bullet ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' : ''}${rtl ? '<w:bidi/>' : ''}${spacing}${indent}${align ? `<w:jc w:val="${align}"/>` : ''}</w:pPr>${body}</w:p>`;
 }
 function table({ table: rows, widths, size }, avail, links) {
   const k = Math.min(1.15, avail / widths.reduce((a, b) => a + b, 0) / 20) * 20, w = widths.map(v => Math.max(200, Math.floor(v * k)));
@@ -293,6 +298,24 @@ function gridTable({ cells, cols, rows, xs, size }, avail, links) {
     out += '</w:tr>';
   }
   return out + '</w:tbl>';
+}
+
+// How a paragraph sat on its page: alignment, indent and the space above it, taken from line positions.
+function shapeOf(b, box, above) {
+  const { lines } = b, n = lines.length, lo = box.left, hi = box.right, mid = (lo + hi) / 2;
+  const start = Math.min(...lines.map(l => l.x)), rest = n > 1 ? Math.min(...lines.slice(1).map(l => l.x)) : start, shape = {};
+  if (lines.every(l => Math.abs((l.x + l.end) / 2 - mid) < 7 && l.x - lo > 18)) shape.align = 'center';
+  else if (lines.every(l => hi - l.end < 6 && l.x - lo > (hi - lo) * 0.3)) shape.align = 'right';
+  else {
+    if (n > 1 && lines.slice(0, -1).every(l => hi - l.end < (n > 2 ? 4 : 1.5))) shape.align = 'both';
+    if (rest - lo > 9) shape.left = Math.round((rest - lo) * 20);
+    if (lines[0].x - rest > 9) shape.first = Math.round((lines[0].x - rest) * 20);
+  }
+  const pitch = n > 1 ? (lines[n - 1].y - lines[0].y) / (n - 1) : 0;
+  if (pitch > b.size * 1.3) shape.line = Math.round(Math.min(2, pitch / (b.size * 1.15)) * 240);
+  const gap = above === undefined ? 0 : lines[0].y - above - (pitch || b.size * 1.2);
+  if (gap > 2) shape.before = Math.round(Math.min(160, gap) * 20);
+  return shape;
 }
 
 async function jpegOf(source, w, h) {
@@ -503,7 +526,8 @@ export async function convert(file, stopped, progress = () => {}, { language } =
   const body = Number(Object.keys(tally).sort((a, b) => tally[b] - tally[a])[0]) || 11;
   // Margins follow the source, so about the same amount of text fits on a page.
   const edges = pages.filter(p => p.segs?.length).map(p => [Math.min(...p.segs.map(c => c.x)), p.w - Math.max(...p.segs.map(c => c.end)), Math.min(...p.segs.map(c => c.y - c.size)), p.h - Math.max(...p.segs.map(c => c.y))]);
-  const [mLeft, mRight, mTop, mBottom] = [0, 1, 2, 3].map(k => Math.round(Math.min(72, Math.max(18, edges.length ? median(edges.map(e => e[k])) - (k > 1 ? 14 : 0) : 36)) * 20));
+  const sides = [0, 1, 2, 3].map(k => edges.length ? median(edges.map(e => e[k])) : 36);
+  const [mLeft, mRight, mTop, mBottom] = sides.map((v, k) => Math.round(Math.min(k < 2 ? 108 : 72, Math.max(18, v - (k > 1 ? 14 : 0))) * 20));
   const twips = v => Math.min(31680, Math.max(2880, Math.round(v * 20))), sizeOf = p => twips(p.w) + 'x' + twips(p.h);
   // Header and footer parts, referenced by the first section; later sections inherit them.
   const parts = [];
@@ -547,6 +571,9 @@ export async function convert(file, stopped, progress = () => {}, { language } =
     if (newPaper || columns || now.two) open(false, 0);
     let side = 0;
     if (brk && (!page.items.length || page.items[0].table || page.items[0].grid)) { now.xml.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr></w:p>'); brk = false; }
+    let above;
+    // A full or two-column page has no room to spare: extra spacing there would spill onto another page.
+    const ys = (page.segs || []).map(c => c.y), full = columns || (ys.length > 0 && Math.max(...ys) - Math.min(...ys) > page.h * 0.66);
     for (const b of page.items) {
       const two = b.col !== undefined;
       if (two !== now.two) { open(two, two ? Math.round(Math.min(48, Math.max(12, b.gutter || 18)) * 20) : 0); side = 0; }
@@ -558,10 +585,20 @@ export async function convert(file, stopped, progress = () => {}, { language } =
       else {
         const length = b.runs.reduce((t, r) => t + r.t.length, 0);
         const style = !b.code && b.size > body * 1.2 && length < 200 ? (b.size > body * 1.7 ? 'Heading1' : 'Heading2') : '';
-        x = para(b.runs, b.size, { style, brk, code: b.code, links });
+        let shape, runs = b.runs;
+        if (b.lines) {
+          // Columns are measured against themselves, full-width text against the page's text box.
+          const box = now.two ? { left: b.left, right: b.right } : { left: Math.min(sides[0], mLeft / 20), right: page.w - Math.min(sides[1], mRight / 20) };
+          shape = shapeOf(b, box, brk ? undefined : above);
+          if (full) { delete shape.line; shape.before = columns ? 0 : Math.min(shape.before || 0, 60); }
+          // A drawn bullet becomes a real Word list item.
+          if (/^[•◦▪‣]\s+/.test(runs[0].t) && !RTL.test(runs[0].t)) { runs = [{ ...runs[0], t: runs[0].t.replace(/^[•◦▪‣]\s+/, '') }, ...runs.slice(1)]; delete shape.align; shape.bullet = true; shape.left = Math.max(0, Math.round((b.x - box.left) * 20)); }
+        }
+        x = para(runs, b.size, { style, brk, code: b.code, links, shape });
       }
       if (two && b.col === 1 && side === 0) x = '<w:p><w:pPr><w:spacing w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:br w:type="column"/></w:r></w:p>' + x;
       if (two) side = b.col;
+      above = b.lines ? b.y : undefined;
       now.xml.push(x); brk = false;
     }
   });
@@ -574,14 +611,15 @@ export async function convert(file, stopped, progress = () => {}, { language } =
   const serif = (families.true || 0) > (families.false || 0), font = serif ? 'Times New Roman' : 'Arial';
   progress(97);
   const W = 'http://schemas.openxmlformats.org/', head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  zip.file('word/numbering.xml', `${head}<w:numbering xmlns:w="${W}wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`);
   for (const p of parts) {
     const tag = p.zone === 'header' ? 'hdr' : 'ftr';
     zip.file(`word/${p.zone}.xml`, `${head}<w:${tag} xmlns:w="${W}wordprocessingml/2006/main">${p.body}</w:${tag}>`);
   }
   const style = (id, name, size) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:rPr><w:b/><w:sz w:val="${size}"/></w:rPr></w:style>`;
-  zip.file('[Content_Types].xml', `${head}<Types xmlns="${W}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>${parts.map(p => `<Override PartName="/word/${p.zone}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.zone}+xml"/>`).join('')}</Types>`);
+  zip.file('[Content_Types].xml', `${head}<Types xmlns="${W}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${parts.map(p => `<Override PartName="/word/${p.zone}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.zone}+xml"/>`).join('')}</Types>`);
   zip.file('_rels/.rels', `${head}<Relationships xmlns="${W}package/2006/relationships"><Relationship Id="rId1" Type="${W}officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
-  zip.file('word/_rels/document.xml.rels', `${head}<Relationships xmlns="${W}package/2006/relationships"><Relationship Id="rId1" Type="${W}officeDocument/2006/relationships/styles" Target="styles.xml"/>${parts.map(p => `<Relationship Id="${p.id}" Type="${W}officeDocument/2006/relationships/${p.zone}" Target="${p.zone}.xml"/>`).join('')}${rels.join('')}${[...links].map(([url, id]) => `<Relationship Id="${id}" Type="${W}officeDocument/2006/relationships/hyperlink" Target="${esc(url).replace(/"/g, '%22')}" TargetMode="External"/>`).join('')}</Relationships>`);
+  zip.file('word/_rels/document.xml.rels', `${head}<Relationships xmlns="${W}package/2006/relationships"><Relationship Id="rId1" Type="${W}officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNum" Type="${W}officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${parts.map(p => `<Relationship Id="${p.id}" Type="${W}officeDocument/2006/relationships/${p.zone}" Target="${p.zone}.xml"/>`).join('')}${rels.join('')}${[...links].map(([url, id]) => `<Relationship Id="${id}" Type="${W}officeDocument/2006/relationships/hyperlink" Target="${esc(url).replace(/"/g, '%22')}" TargetMode="External"/>`).join('')}</Relationships>`);
   zip.file('word/styles.xml', `${head}<w:styles xmlns:w="${W}wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0"/><w:ind w:firstLine="0"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${style('Heading1', 'heading 1', 36)}${style('Heading2', 'heading 2', 28)}</w:styles>`);
   zip.file('word/document.xml', `${head}<w:document xmlns:w="${W}wordprocessingml/2006/main" xmlns:r="${W}officeDocument/2006/relationships" xmlns:wp="${W}drawingml/2006/wordprocessingDrawing" xmlns:a="${W}drawingml/2006/main" xmlns:pic="${W}drawingml/2006/picture"><w:body>${xml.join('')}${section(sections[sections.length - 1], sections.length === 1)}</w:body></w:document>`);
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 4 }, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
