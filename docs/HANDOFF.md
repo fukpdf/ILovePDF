@@ -1,5 +1,32 @@
 # Project handoff (28 Dec 2026): code work closed, not deployed
 
+## Engine work, 29 Dec 2026 (on `ui-home-v2`, not merged to `main`, not deployed)
+
+Done:
+- **Merge** (`public/shell/merge-worker.js`): qpdf WASM, page-count check, repair of lightly damaged files, form fields kept.
+- **Split / Organize / Rotate** (`split-worker.js`): qpdf WASM, removed pages not carried over, page check, same repair.
+- **Compress** (`compress-worker.js`, `jpeg-worker.js`): multi-core image encoding with single-core fallback, page check.
+- **PDF to Word** (`pdf2word.js`): two-column reading order, tables with empty cells, bold/italic, split-word joining, rotated pages, source page size, form/inline/1-bit images, clear message for damaged files (a page that cannot be decoded stops the job).
+
+Tested: `tests/e2e/run.py` passed (Chromium). Engine timings on a 1-core test machine: merge 10,000 text pages 1.3s, split the same 1.2s, compress 40 scanned pages 29.5 MB to 5.0 MB in 11s.
+
+PDF to Word measured (1-core test machine): 1000 text pages 3-5s, all 40,000 lines in order; 40 scanned pages 5-6s; 14-page two-column paper 1.5s, 2761 of 2764 words found (old engine: 2701).
+
+Not proven / open:
+- PDF to Word (second pass) keeps drawings/charts as pictures (their labels go to picture alt text, not editable), code in Courier with indentation, Word 2-column sections, source margins, serif/sans font, links, CJK (cMaps and standard fonts added under vendor/pdfjs-dist). Paper now 16 pages from 14 in LibreOffice (was 24).
+- PDF to Word still open: not opened in Microsoft Word; phone/Safari/Firefox, other producers' Arabic/Hebrew, 1 GB+ files not tested. Not done: real headers/footers and footnotes, text colour, original font names, OCR inside this tool, equations as equations.
+- Multi-core speed gain of compress is not measured. No real phone, Safari or Firefox test. No 1 GB+ test.
+- Bookmarks are lost in merge and split. Text-heavy split output is about 2x the old size.
+- Owner-restricted PDFs are now accepted and come out without restrictions.
+- `tool.js` shows a generic error for merge/split, so the file name from the engine is not shown (changing it needs the owner's approval).
+- Service-worker caching of the changed workers has not been checked.
+
+Current engine: **PDF to Word** (owner: do not start the next tool until he passes this one). Later: PDF to Excel, then OCR, office to PDF, the rest.
+
+Per tool: measure the current engine first, improve, verify output (page count, order, text), run e2e, update this file, commit with `[skip ci]`, push `ui-home-v2`.
+
+---
+
 ## State
 - `main` holds the finished site. Work on `ui-home-v2`, merge to `main` with `[skip ci]`. Tag `design-lock-v4`.
 - NOT LIVE. Earlier deploys failed at "Deploy to Firebase Hosting"; the error log has not been seen.

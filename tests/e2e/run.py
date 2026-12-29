@@ -273,6 +273,34 @@ with sync_playwright() as p:
             Image.open(dl.value.path()).verify(); assert page.evaluate('scrollY') < 200; print('PASS', tool)
         except Exception as e: failed.append(tool); print('FAIL', tool, str(e)[:200])
         page.close()
+    def word_layout(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1]))
+        t = '\n'.join(x.text for x in d.paragraphs)
+        assert t.index('LEFT0') < t.index('LEFT11') < t.index('RIGHT0') < t.index('RIGHT11'), t[:200]
+        assert [c.text for c in d.tables[0].rows[1].cells] == ['Banana', '', '20']
+        assert any(r.bold and 'Heavy' in r.text for x in d.paragraphs for r in x.runs)
+        assert d.sections[0].page_width > d.sections[0].page_height
+    def two_columns():
+        o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(842, 595)); c.setFont('Helvetica', 10)
+        for i in range(12): c.drawString(60, 500 - i * 13, f'LEFT{i} words of the left column'); c.drawString(450, 500 - i * 13, f'RIGHT{i} words of the right column')
+        c.showPage(); c.setFont('Helvetica-Bold', 10); c.drawString(60, 540, 'Heavy words'); c.setFont('Helvetica', 10)
+        for r, row in enumerate([['Name', 'Qty', 'Price'], ['Banana', '', '20'], ['Apple', '3', '10']]):
+            for k, v in enumerate(row): c.drawString(60 + k * 150, 500 - r * 18, v)
+        c.save(); return upload('cols.pdf', o.getvalue())
+    test('pdf to word: columns, table, bold, page size', 'pdf-to-word', [two_columns()], word_layout)
+    def word_rich(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1])); xml = d.element.body.xml
+        t = '\n'.join(x.text for x in d.paragraphs)
+        assert xml.count('<pic:pic>') == 1 and '    total = 1' in t and '中文测试' in t and 'w:hyperlink' in xml, t[:200]
+    def rich():
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+        pdfmetrics.registerFont(UnicodeCIDFont('STSong-Light'))
+        o = io.BytesIO(); c = canvas.Canvas(o); c.setFont('Courier', 10); c.drawString(60, 780, 'def f():'); c.drawString(84, 767, 'total = 1')
+        for i, h in enumerate([30, 80, 50, 110, 65, 95]): c.rect(80 + i * 40, 500, 25, h, fill=1)
+        c.setFont('STSong-Light', 12); c.drawString(60, 450, '中文测试'); c.linkURL('https://example.org/x', (60, 445, 200, 462)); c.save()
+        return upload('rich.pdf', o.getvalue())
+    test('pdf to word: chart, code indent, CJK, link', 'pdf-to-word', [rich()], word_rich)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):
