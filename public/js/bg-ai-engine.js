@@ -5,8 +5,8 @@
 //
 //   Input Image
 //     ↓ Image Type Classification (12 features → 12 categories)
-//     ↓ Model Selection (lite / standard / modnet / birefnet)
-//   RMBG-1.4 Inference (whole image OR 25%-overlap cosine-tiled 1024px)
+//     ↓ Model Selection (lite / standard / modnet)
+//   ISNet Inference (whole image OR 25%-overlap cosine-tiled 1024px)
 //     ↓ Confidence map [0,1]
 //   Trimap Generation
 //     ↓ conf > FG_THR → definite FG (immutable)
@@ -68,28 +68,22 @@
   var MODELS = {
     lite: {
       name:          'U2Net-Lite',
-      urls: [
-        'https://huggingface.co/briaai/RMBG-1.4/resolve/main/onnx/u2netp.onnx',
-        'https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx',
-      ],
-      cacheKey:      'bge_u2netp_v7',
+      urls:          ['/vendor/models/u2netp.onnx'],
+      cacheKey:      'bge_u2netp_v8',
       inputSize:     320,
       mean:          [0.485, 0.456, 0.406],
       std:           [0.229, 0.224, 0.225],
-      sizeMB:        4.7,
+      sizeMB:        4.6,
       outputSigmoid: false,
     },
     standard: {
-      name:          'RMBG-1.4',
-      urls: [
-        'https://huggingface.co/Xenova/rmbg-v1.4/resolve/main/onnx/model_quantized.onnx',
-        'https://huggingface.co/briaai/RMBG-1.4/resolve/main/onnx/model_quantized.onnx',
-      ],
-      cacheKey:      'bge_rmbg14_q_v7',
+      name:          'ISNet',
+      parts:         ['/vendor/models/isnet-general-q.onnx.00', '/vendor/models/isnet-general-q.onnx.01'],
+      cacheKey:      'bge_isnet_q_v1',
       inputSize:     1024,
       mean:          [0.5, 0.5, 0.5],
       std:           [1.0, 1.0, 1.0],
-      sizeMB:        44,
+      sizeMB:        46,
       outputSigmoid: false,
     },
     modnet: {
@@ -103,18 +97,6 @@
       std:           [0.5, 0.5, 0.5],
       sizeMB:        25,
       outputSigmoid: true,
-    },
-    birefnet: {
-      name:          'RMBG-2.0 (BiRefNet)',
-      urls: [
-        'https://huggingface.co/briaai/RMBG-2.0/resolve/main/onnx/model.onnx',
-      ],
-      cacheKey:      'bge_rmbg20_v7',
-      inputSize:     1024,
-      mean:          [0.5, 0.5, 0.5],
-      std:           [1.0, 1.0, 1.0],
-      sizeMB:        176,
-      outputSigmoid: false,
     },
   };
 
@@ -237,6 +219,17 @@
       return cached instanceof ArrayBuffer ? cached : (cached.buffer || cached);
     }
     if (onProgress) onProgress(3, 'Downloading AI model (' + cfg.sizeMB.toFixed(0) + '\u202fMB)\u2026');
+    // Large models are stored in pieces (Cloudflare allows 25 MB per static file).
+    if (cfg.parts) {
+      var bufs = await Promise.all(cfg.parts.map(async function (u) {
+        var r = await fetch(u);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer();
+      }));
+      var whole = await new Blob(bufs).arrayBuffer();
+      await cacheSet(cfg.cacheKey, whole);
+      return whole;
+    }
     var lastErr;
     for (var ui = 0; ui < cfg.urls.length; ui++) {
       try {
@@ -280,7 +273,7 @@
     if (cfg.isScreenshot) return 'lite'; // Otsu handles quality; model detail irrelevant
     if (qualityMode === 'ultra') {
       if (imageMode === 'selfie' || imageMode === 'portrait') return 'modnet';
-      return 'birefnet';
+      return 'standard';
     }
     if (qualityMode === 'lite') return 'lite';
     return 'standard';
@@ -1118,7 +1111,7 @@
     try {
       sessionData = await getSession(tier, onProgress);
     } catch (e1) {
-      var fallback = (tier === 'birefnet' || tier === 'modnet') ? 'standard'
+      var fallback = (tier === 'modnet') ? 'standard'
                    : (tier === 'standard') ? 'lite' : null;
       if (fallback) {
         console.warn('[BgAI v7]', tier, 'failed → falling back to', fallback, ':', e1.message);
