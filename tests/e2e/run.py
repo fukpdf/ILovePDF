@@ -301,6 +301,21 @@ with sync_playwright() as p:
         c.setFont('STSong-Light', 12); c.drawString(60, 450, '中文测试'); c.linkURL('https://example.org/x', (60, 445, 200, 462)); c.save()
         return upload('rich.pdf', o.getvalue())
     test('pdf to word: chart, code indent, CJK, link', 'pdf-to-word', [rich()], word_rich)
+    def word_ocr(pg):
+        pg.wait_for_selector('.go:not([disabled])', timeout=120000); d = Document(io.BytesIO(result(pg)[1]))
+        t = '\n'.join(x.text for x in d.paragraphs)
+        assert 'tenant shall pay' in t and [c.text for c in d.tables[0].rows[1].cells] == ['Chairs', '12', '4500'], t[:200]
+    def scanned_page():
+        from PIL import Image, ImageDraw, ImageFont
+        from reportlab.lib.utils import ImageReader
+        im = Image.new('RGB', (1654, 2339), 'white'); g = ImageDraw.Draw(im); f = ImageFont.load_default(size=34)
+        for i in range(6): g.text((150, 260 + i * 48), 'The tenant shall pay the agreed rent on time every month.', font=f, fill='black')
+        for r, row in enumerate([['Item', 'Quantity', 'Price'], ['Chairs', '12', '4500'], ['Tables', '3', '9800']]):
+            for k, v in enumerate(row): g.text((170 + k * 380, 920 + r * 60), v, font=f, fill='black')
+        for k in range(4): g.line((150 + k * 380, 905, 150 + k * 380, 1085), fill='black', width=3); g.line((150, 905 + k * 60, 1290, 905 + k * 60), fill='black', width=3)
+        b = io.BytesIO(); im.save(b, 'PNG'); b.seek(0); o = io.BytesIO(); c = canvas.Canvas(o, pagesize=(595, 842)); c.drawImage(ImageReader(b), 0, 0, 595, 842); c.save()
+        return upload('scan.pdf', o.getvalue())
+    test('pdf to word: scanned page becomes editable text', 'pdf-to-word', [scanned_page()], word_ocr)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):

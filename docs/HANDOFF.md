@@ -14,7 +14,8 @@ PDF to Word measured (1-core test machine): 1000 text pages 3-5s, all 40,000 lin
 
 Not proven / open:
 - PDF to Word (second pass) keeps drawings/charts as pictures (their labels go to picture alt text, not editable), code in Courier with indentation, Word 2-column sections, source margins, serif/sans font, links, CJK (cMaps and standard fonts added under vendor/pdfjs-dist). Paper now 16 pages from 14 in LibreOffice (was 24).
-- PDF to Word still open: not opened in Microsoft Word; phone/Safari/Firefox, other producers' Arabic/Hebrew, 1 GB+ files not tested. Not done: real headers/footers and footnotes, text colour, original font names, OCR inside this tool, equations as equations.
+- PDF to Word still open: not opened in Microsoft Word; phone/Safari/Firefox, other producers' Arabic/Hebrew, 1 GB+ files not tested. Not done: real headers/footers and footnotes, text colour, original font names, equations as equations. (OCR is now done, next line.)
+- PDF to Word OCR (`shell/pdf2word-ocr.js`): scanned pages become editable text and tables on the device (eng, then urd/ara if confidence is low); unread ink (signatures, photos) is kept as pictures; pages below 65% confidence stay as pictures. About 4s per text page on a 1-core machine, so very long scans are slow (500 pages is roughly half an hour). Tested on generated scans (English with table, 1.5 degree skew, one Urdu page, noise). Not tested: real phone scans, Arabic, handwriting, mixed-language pages. Skewed pages lose paragraph breaks.
 - Multi-core speed gain of compress is not measured. No real phone, Safari or Firefox test. No 1 GB+ test.
 - Bookmarks are lost in merge and split. Text-heavy split output is about 2x the old size.
 - Owner-restricted PDFs are now accepted and come out without restrictions.

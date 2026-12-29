@@ -303,7 +303,7 @@ export async function convert(file, stopped, progress = () => {}) {
   const assets = PDFJS.replace('build/', '');
   const doc = await lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, cMapUrl: assets + 'cmaps/', cMapPacked: true, standardFontDataUrl: assets + 'standard_fonts/' }).promise
     .catch(e => { throw e?.name === 'InvalidPDFException' ? damaged() : e; });
-  const zip = new JSZip(), rels = [], pages = [], tally = {}, families = {}, links = new Map(), words = new Set(), cache = new Map(); let count = 0, scanned = 0;
+  const zip = new JSZip(), rels = [], pages = [], tally = {}, families = {}, links = new Map(), words = new Set(), cache = new Map(); let count = 0, scanned = 0, ocr = null;
   try {
     for (let n = 1; n <= doc.numPages; n++) {
       if (stopped()) throw Error('cancelled');
@@ -323,12 +323,24 @@ export async function convert(file, stopped, progress = () => {}) {
       let { flat, turned } = placed(content.items, vp.transform, fonts, areas); const out = { w: vp.width, h: vp.height, items: [] };
       pages.push(out);
       if (!flat.length && !turned.length) {
-        // A scanned page has no text: keep it as a picture so nothing is lost.
-        const big = page.getViewport({ scale: Math.min(2, 2000 / Math.max(vp.width, vp.height)) });
+        // A scanned page: read its text; where that is not reliable, keep the page as a picture so nothing is lost.
+        const big = page.getViewport({ scale: Math.min(2.8, 2600 / Math.max(vp.width, vp.height)) });
         const c = document.createElement('canvas'); c.width = big.width; c.height = big.height; await page.render({ canvasContext: c.getContext('2d'), viewport: big }).promise;
         // A white result is either a blank page or one whose content could not be decoded.
         if (white(c) && !(await page.getOperatorList()).fnArray.length && await hasContent(file, n)) throw damaged();
-        out.items.push({ pic: { blob: await jpegOf(c, c.width, c.height), w: vp.width, h: vp.height } }); c.width = c.height = 0; scanned++; page.cleanup(); continue;
+        ocr = ocr || (await import('./pdf2word-ocr.js')).reader();
+        const read = white(c) ? null : await ocr.read(c, big.scale);
+        if (read) {
+          const crops = [];
+          for (const a of read.areas) {
+            const part = document.createElement('canvas'); part.width = a.w * big.scale; part.height = a.h * big.scale;
+            part.getContext('2d').drawImage(c, a.x * big.scale, a.y * big.scale, part.width, part.height, 0, 0, part.width, part.height);
+            crops.push({ ...a, blob: await jpegOf(part, part.width, part.height) }); part.width = part.height = 0;
+          }
+          for (const p of read.items) { const s = Math.round(p.size); tally[s] = (tally[s] || 0) + p.str.length; words.add(p.str.toLowerCase().replace(/[^\p{L}]/gu, '')); }
+          Object.assign(out, { segs: segmentsOf(read.items), pics: crops, turned: [] });
+        } else { out.items.push({ pic: { blob: await jpegOf(c, c.width, c.height), w: vp.width, h: vp.height } }); scanned++; }
+        c.width = c.height = 0; page.cleanup(); continue;
       }
       for (const p of flat) { const s = Math.round(p.size); tally[s] = (tally[s] || 0) + p.str.length; families[p.serif] = (families[p.serif] || 0) + p.str.length; }
       const all = flat;
@@ -343,7 +355,7 @@ export async function convert(file, stopped, progress = () => {}) {
       Object.assign(out, { segs: segmentsOf(flat), pics, turned });
       page.cleanup();
     }
-  } finally { doc.destroy(); }
+  } finally { doc.destroy(); ocr?.close(); }
   for (const out of pages) {
     const { segs, pics, turned } = out; if (!segs) continue;
       for (const region of regions(segs)) {
