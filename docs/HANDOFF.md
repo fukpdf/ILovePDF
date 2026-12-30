@@ -27,7 +27,7 @@ screenshots; no Replit Agent; never write a token into the repo; reply in short 
 ### Next chat: start here (30 Dec 2026)
 
 Roadmap: `docs/ENGINES.md`; progress: `docs/CHECKLIST.md` (update both after every engine).
-Latest: `tracemonkey.pdf` now 15 pages from 14 in LibreOffice (was 20): auto-hyphenation for English sources that hyphenate, and 0.1pt tighter letters in two-column text. Page 15 is reference-list overflow. Word recall 99.95% on this file, e2e 79 pass. Not checked in Microsoft Word; LibreOffice needs `hyphen-en-us` to reproduce. Owner's file still not received.
+Engine 1 (30 Dec): PDF to Word Urdu/Arabic fixed: `/ActualText` honoured (`shell/pdf2word-text.js`), bidi order, RTL paragraphs and tables; broken or Nastaliq RTL pages stay pictures. e2e 81 pass. tracemonkey still 15 pages from 14. Details and open items: `docs/engines/pdf-to-word.md`. Not PRODUCTION READY. Waiting for the owner's NEXT before engine 2.
 
 Done and merged to `main` (not deployed): PDF to Word, PDF to Excel, OCR PDF.
 

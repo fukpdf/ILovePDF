@@ -393,6 +393,17 @@ with sync_playwright() as p:
         story += [P(t, bulletText='\u2022') for t in ['First point', 'Second point', 'Third point']]
         SimpleDocTemplate(o, pagesize=(595, 842)).build(story); return upload('shape.pdf', o.getvalue())
     test('pdf to word: alignment, spacing and bullet list', 'pdf-to-word', [shaped()], word_shape)
+    # Chromium keeps the letters of Arabic clusters in /ActualText, which the engine has to honour.
+    ARABIC = [['الاسم', 'الرسوم'], ['المجموع', '5,250'], ['الطالب', '1,500']]
+    def arabic_pdf():
+        g = ctx.new_page(); g.set_content('<html dir=rtl><meta charset=utf-8><body style="font:16px DejaVu Sans"><p>يعرض هذا التقرير أهم الإنجازات خلال العام الماضي.</p><table border=1 cellpadding=6 style="border-collapse:collapse;width:100%">' + ''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a, b in ARABIC) + '</table>')
+        data = g.pdf(); g.close(); return upload('ar.pdf', data)
+    def word_arabic(pg):
+        pg.wait_for_selector('.go:not([disabled])'); d = Document(io.BytesIO(result(pg)[1])); xml = d.element.xml
+        assert 'يعرض هذا التقرير أهم الإنجازات خلال العام الماضي.' in [p.text for p in d.paragraphs], [p.text for p in d.paragraphs]
+        assert [[c.text for c in r.cells] for r in d.tables[0].rows] == ARABIC, [[c.text for c in r.cells] for r in d.tables[0].rows]
+        assert '<w:bidi/>' in xml and '<w:bidiVisual/>' in xml
+    test('pdf to word: Arabic text, right-to-left table, numbers', 'pdf-to-word', [arabic_pdf()], word_arabic)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):
