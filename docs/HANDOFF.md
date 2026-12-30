@@ -2,6 +2,10 @@
 
 ## START HERE (30 Dec 2026, latest)
 
+Phase 3 started: false claims (server upload, deletion in minutes, 100 MB account, rate limit, button names) fixed in 37 guides.
+Not done: full line-by-line guide review, how-to/FAQ on tool pages, new articles, About/Contact/Security pages.
+"Why choose" card text does not show at 360/768 px on the merge guide (not fixed).
+
 Phase 2 (part 1) done, not deployed: `scripts/seo.cjs` (runs at the end of the build) sets tool titles, descriptions,
 og/Twitter tags, homepage JSON-LD, `public/sitemap.xml` (89 URLs) and `scripts/lastmod.json`. One H1 per page
 (extra headings are `h2.h1`; CSS covers both). Tool steps pixel-identical before/after at 360/430/768/1366/1920
