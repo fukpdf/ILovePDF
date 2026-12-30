@@ -52,4 +52,13 @@ with sync_playwright() as p:
         mins = max(1, round(len(re.sub(r'<svg.*?</svg>|<script.*?</script>|<[^>]+>', ' ', h.split('<main', 1)[1].split('</main>')[0], flags=re.S).split()) / 200))
         h = re.sub(r'(<ul class="blog-trust-strip"[^>]*>)', lambda m: m[1] + f'<!--gd--><li class="read">{mins} min read</li><!--/gd-->', h, count=1)
         h = h.replace('<div class="blog-cta-box blog-cta-end">', '<!--gd--><div class="author-card"><b aria-hidden="true">MS</b><div><small>Written by</small><strong>Muhammad Safdar</strong></div></div><!--/gd--><div class="blog-cta-box blog-cta-end">', 1)
+        def card(m):
+            page = f'public/{m[1]}.html'
+            if not os.path.isfile(page): return m[0]
+            t = open(page).read()
+            icon = re.search(r'<div class="ticon">(<svg.*?</svg>)</div>', t, re.S)
+            sub = re.search(r'<p class="sub">(.*?)</p>', t, re.S)
+            name = re.search(r'blog-tool-card-name">(.*?)</span>', m[0], re.S)[1]
+            return f'<a href="/{m[1]}" class="blog-tool-card"><span class="blog-tool-card-icon">{icon[1] if icon else ""}</span><span class="blog-tool-card-name">{name}</span><span class="blog-tool-card-text">{sub[1] if sub else ""}</span><span class="blog-tool-card-go">Open tool →</span></a>'
+        h = re.sub(r'<a href="/([\w-]+)" class="blog-tool-card">.*?</a>', card, h, flags=re.S)
         open(f, 'w').write(h)
