@@ -47,3 +47,4 @@ body:has(.guide-deco){overflow-x:clip}
 @media(max-width:380px){.guide-deco i{width:42px;height:40px}.article .guide-deco svg{width:32px!important;height:28px!important}.guide-deco i:nth-child(n){translate:none}}
 @media(max-width:340px){.guide-deco i:nth-child(4n+2){display:none}}
 .article .blog-article-header .guide-seals{content-visibility:visible;contain:none;overflow:visible}.article .blog-article-header .guide-seals .seal{background:none!important;box-shadow:none!important;border:0!important}
+.article .blog-article-header:has(.guide-deco){overflow:clip}
