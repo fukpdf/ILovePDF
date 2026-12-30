@@ -1,5 +1,20 @@
 # Project handoff (28 Dec 2026): code work closed, not deployed
 
+## START HERE (30 Dec 2026, latest)
+
+Live: https://ilovepdf.cyou (build is older than main: About "See all tools" still points to /#tools-root).
+Plan and checklist: docs/ROADMAP.md (11 done, 27 open).
+
+Done today, in `main`, not deployed: bookmarks kept in merge/split/reorder (test: tests/e2e/bookmarks.py);
+About link and 5 dead sitemap URLs fixed. run.py 79 pass, npm test 131 pass, 41 cards click-tested (Chromium).
+
+Next: Phase 2 technical SEO. Waiting on owner: name decision, ratings/About text, announcement popup, deploy log.
+Also still open from the engine work: PDF to Word fidelity (owner's file not received), then Office to PDF.
+
+Rules (current): work on `ui-home-v2`, merge to `main` with `[skip ci]`; deploy and force push only with permission;
+no design changes without permission; ask before shortening the opening animation; test every screen size and show
+screenshots; no Replit Agent; never write a token into the repo; reply in short Roman Urdu.
+
 ## Engine work, 29 Dec 2026 (PDF to Word/Excel are in `main`; newer work on `ui-home-v2`; not deployed)
 
 ### Next chat: start here (30 Dec 2026)
