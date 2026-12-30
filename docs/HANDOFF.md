@@ -2,13 +2,20 @@
 
 ## START HERE (30 Dec 2026, latest)
 
+Phase 2 (part 1) done, not deployed: `scripts/seo.cjs` (runs at the end of the build) sets tool titles, descriptions,
+og/Twitter tags, homepage JSON-LD, `public/sitemap.xml` (89 URLs) and `scripts/lastmod.json`. One H1 per page
+(extra headings are `h2.h1`; CSS covers both). Tool steps pixel-identical before/after at 360/430/768/1366/1920
+(Chromium); calculator article heading changed tag only. `public/og-image.png` is new, owner to approve.
+Left in Phase 2: related links (visible change, needs permission), speed and accessibility audits; 36 blog titles
+over 60 characters; "2024" in best-pdf-tools title; blog index says 35 tools.
+
 Live: https://ilovepdf.cyou (build is older than main: About "See all tools" still points to /#tools-root).
-Plan and checklist: docs/ROADMAP.md (11 done, 27 open).
+Plan and checklist: docs/ROADMAP.md (16 done, 22 open).
 
 Done today, in `main`, not deployed: bookmarks kept in merge/split/reorder (test: tests/e2e/bookmarks.py);
 About link and 5 dead sitemap URLs fixed. run.py 79 pass, npm test 131 pass, 41 cards click-tested (Chromium).
 
-Next: Phase 2 technical SEO. Waiting on owner: name decision, ratings/About text, announcement popup, deploy log.
+Waiting on owner: name decision, ratings/About text, announcement popup, deploy log.
 Also still open from the engine work: PDF to Word fidelity (owner's file not received), then Office to PDF.
 
 Rules (current): work on `ui-home-v2`, merge to `main` with `[skip ci]`; deploy and force push only with permission;
