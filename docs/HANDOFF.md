@@ -25,7 +25,7 @@ Not proven / open:
 - PDF to Word OCR speed: English uses `vendor/tessdata_fast` (accuracy unchanged in tests), render scale 2.4, several pages in parallel on multi-core devices (up to 4 workers with 8 GB, else 2). 12 dense scanned pages: 155s -> 105s on 1 core. Parallel output verified identical to single lane, but the multi-core speed-up itself is NOT measured (test machine has 1 core); phone memory not tested.
 - PDF to Word: ruled tables are rebuilt from the drawn lines (merged cells, wrapped cell text, alignment) in `pdf2word-grid.js`; text colour kept (whole item only for non-Latin scripts). Fixed a crash from dbcc70b on OCR pages with lifted diagrams. Borderless tables remain heuristic; cell shading, footnotes, real Word lists, original fonts, equations are not done.
 - Multi-core speed gain of compress is not measured. No real phone, Safari or Firefox test. No 1 GB+ test.
-- Bookmarks are lost in merge and split. Text-heavy split output is about 2x the old size.
+- Bookmarks are now kept in merge, split and reorder (`shell/bookmarks.js`, 30 Dec; tested on small generated files only, not on very large outlines). Text-heavy split output is about 2x the old size.
 - Owner-restricted PDFs are now accepted and come out without restrictions.
 - `tool.js` shows a generic error for merge/split, so the file name from the engine is not shown (changing it needs the owner's approval).
 - Service-worker caching of the changed workers has not been checked.
@@ -81,5 +81,5 @@ Blog and legal pages are hand-edited HTML. Future apps: docs/PLATFORMS.md.
 - admin/: Cloudflare Worker + D1 (admin/README.md). Tested locally only, not deployed. ChatGPT handles deployment.
 - public/shell/controls.js, announce.js and /report are connected; without /api/public the site behaves as before.
 - Background remover: self-hosted ISNet (two parts, 25 MB host limit) and U2Net-lite. RMBG removed.
-- Open: haze on blurred backgrounds, 40 s on some photos, DIS5K data terms to read, bookmarks lost on merge/split,
+- Open: haze on blurred backgrounds, 40 s on some photos, DIS5K data terms to read,
   Safari/Firefox/real phones untested, owner has not passed PDF to Word. No tokens or secrets in the repo.
