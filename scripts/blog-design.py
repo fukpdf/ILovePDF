@@ -29,7 +29,7 @@ def shot(pg, name, target):
     im = im.crop((0, 0, im.width, min(im.height, 760)))
     box, main = pg.locator(target).first.bounding_box(), pg.locator('main').bounding_box()
     w = box['width']  # small button: its centre; wide button: near the right edge, clear of the label
-    x, y = box['x'] - main['x'] + (w / 2 if w < 60 else w - 12), box['y'] - main['y'] + box['height'] * .62
+    x, y = box['x'] - main['x'] + (w / 2 if w < 60 else w - 6), box['y'] - main['y'] + box['height'] * .82
     assert 0 < x < im.width and 0 < y < im.height, f'{name}: click target outside the screenshot'
     pointer(im, x, y); im.save(f'public/blog/img/{name}.webp', quality=85)
 STEPS = [('upload', 'Upload screen', 'Click the button to choose your file.'), ('preview', 'Preview screen', 'Check your file and set the options.'),
