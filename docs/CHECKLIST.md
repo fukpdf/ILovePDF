@@ -4,7 +4,7 @@
 Tafseel aur hadein: `HANDOFF.md`. Sharten: `ENGINES.md`.
 
 ## A. Documents (pehle)
-- [~] 1. pdf-to-word (Urdu/Arabic Naskh theek; baqi: owner file, Nastaliq editable, tracemonkey 14 -> 15, MS Word, Firefox/Safari, real phone). `engines/pdf-to-word.md`
+- [~] 1. pdf-to-word (Urdu/Arabic Naskh aur tracemonkey 14 pages theek; baqi: owner file, Nastaliq editable, MS Word, Firefox/Safari, real phone). `engines/pdf-to-word.md`
 - [ ] 2. word-to-pdf
 - [ ] 3. excel-to-pdf
 - [ ] 4. powerpoint-to-pdf

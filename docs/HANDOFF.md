@@ -33,7 +33,7 @@ screenshots; no Replit Agent; never write a token into the repo; reply in short 
 ### Next chat: start here (30 Dec 2026)
 
 Roadmap: `docs/ENGINES.md`; progress: `docs/CHECKLIST.md` (update both after every engine).
-Engine 1 (30 Dec): PDF to Word Urdu/Arabic fixed: `/ActualText` honoured (`shell/pdf2word-text.js`), bidi order, RTL paragraphs and tables; broken or Nastaliq RTL pages stay pictures. e2e 81 pass. tracemonkey still 15 pages from 14. Details and open items: `docs/engines/pdf-to-word.md`. Not PRODUCTION READY. Waiting for the owner's NEXT before engine 2.
+Engine 1 (30 Dec): PDF to Word Urdu/Arabic fixed (`/ActualText`, bidi order, ligatures, RTL tables); broken or Nastaliq RTL pages stay pictures. tracemonkey now 14 -> 14 pages, Figure 11 kept as a picture. e2e 82 pass. Details and open items: `docs/engines/pdf-to-word.md`. Not PRODUCTION READY. Waiting for the owner's NEXT before engine 2.
 
 Done and merged to `main` (not deployed): PDF to Word, PDF to Excel, OCR PDF.
 
