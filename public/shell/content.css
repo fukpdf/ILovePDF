@@ -28,3 +28,22 @@
 .gbadge{display:inline-block;font:700 11px var(--mono);text-transform:uppercase;letter-spacing:.06em;border-radius:20px;padding:5px 12px;margin-top:28px;color:#fff;background:color-mix(in srgb,var(--c) 80%,#000)}.article .gbadge+h2{margin-top:8px}
 @media(max-width:520px){.article .guide-seals .seals{gap:6px;flex-wrap:nowrap}.article .guide-seals .seal{width:86px}.article .guide-seals svg{width:52px;height:52px}}
 @media(max-width:520px){.article .guide-seals .seal{width:100px;padding:8px 2px}.article .guide-seals small{font-size:11px;overflow-wrap:normal}}
+
+/* guide heading plate: edge to edge, starts at the top, curved bottom, tool logo cards */
+body:has(.guide-deco){overflow-x:clip}
+.article:has(.guide-deco){padding-top:0}
+.article:has(.guide-deco) .blog-breadcrumb{position:relative;z-index:2;margin:0;padding:12px 0;height:44px;box-sizing:border-box;white-space:nowrap}
+.article .blog-article-header:has(.guide-deco){position:relative;isolation:isolate;margin:-44px calc(50% - 50vw) 28px;padding:58px max(16px,calc(50vw - 380px)) 56px;background:linear-gradient(180deg,#ffd9ad 0%,#ffe9d2 55%,#fff4e8 100%);border-radius:0 0 50% 50%/0 0 56px 56px}
+.guide-deco i{position:absolute;z-index:-1;width:76px;height:70px;background:#fff;border-radius:16px;box-shadow:0 10px 22px #0f172a1f;display:grid;place-items:center}
+.article .guide-deco svg{width:58px!important;height:46px!important;max-width:none!important;max-height:none!important}
+.guide-deco i:nth-child(-n+4){left:max(12px,calc(50vw - 560px))}.guide-deco i:nth-child(n+5){right:max(12px,calc(50vw - 560px))}
+.guide-deco i:nth-child(4n+1){top:58px;rotate:-9deg}.guide-deco i:nth-child(4n+2){top:152px;rotate:7deg;translate:46px 0}.guide-deco i:nth-child(4n+3){top:250px;rotate:-6deg}.guide-deco i:nth-child(4n){top:346px;rotate:8deg;translate:46px 0}
+.guide-deco i:nth-child(n+5):nth-child(even){translate:-46px 0}
+@media(max-width:1023px){.guide-deco i{width:52px;height:48px;border-radius:12px}.article .guide-deco svg{width:40px!important;height:32px!important}
+.guide-deco i:nth-child(4n+3),.guide-deco i:nth-child(4n){display:none}
+.guide-deco i:nth-child(-n+4){left:12px}.guide-deco i:nth-child(n+5){right:12px}
+.guide-deco i:nth-child(n){translate:none}.guide-deco i:nth-child(4n+1){top:52px}.guide-deco i:nth-child(4n+2){top:116px}
+.guide-deco i:nth-child(2),.guide-deco i:nth-child(6){translate:22px 0}.guide-deco i:nth-child(6){translate:-22px 0}}
+@media(max-width:380px){.guide-deco i{width:42px;height:40px}.article .guide-deco svg{width:32px!important;height:28px!important}.guide-deco i:nth-child(n){translate:none}}
+@media(max-width:340px){.guide-deco i:nth-child(4n+2){display:none}}
+.article .blog-article-header .guide-seals{content-visibility:visible;contain:none;overflow:visible}.article .blog-article-header .guide-seals .seal{background:none!important;box-shadow:none!important;border:0!important}

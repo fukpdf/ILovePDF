@@ -48,6 +48,10 @@ def place_shots(h, figs):
     for i, k in where.items():
         if k in figs: new = new.replace(items[i], items[i][:-5] + f'<!--gd--><div class="guide-shots">{figs[k]}</div><!--/gd--></li>')
     return h[:m.start(1)] + new + h[m.end(1):]
+def deco():
+    """Document tool logos as small cards on the heading plate: four on each side."""
+    names = ['pdf-to-word', 'pdf-to-powerpoint', 'pdf-to-excel', 'pdf-to-jpg', 'excel-to-pdf', 'jpg-to-pdf', 'word-to-pdf', 'powerpoint-to-pdf']
+    return ''.join('<i>' + re.search(r'<div class="ticon">(<svg.*?</svg>)</div>', open(f'public/{n}.html').read(), re.S)[1] + '</i>' for n in names)
 only = [a for a in sys.argv[1:] if not a.startswith('--')]  # e.g. merge-pdf
 with sync_playwright() as p:
     ctx = p.chromium.launch().new_context(viewport={'width': 760, 'height': 900}, reduced_motion='reduce', service_workers='block'); ctx.route('**/*', serve)
@@ -80,7 +84,7 @@ with sync_playwright() as p:
         if 'go' in figs: figs['preview'] = figs['preview'].replace('Check your file and set the options.', 'Use the arrows under a file to change the order.')
         logo = re.search(r'<div class="ticon">(<svg.*?</svg>)</div>', src, re.S)[1]
         h = re.sub(r'<!--gd-->.*?<!--/gd-->', '', h, flags=re.S)
-        h = re.sub(r'(<header class="blog-article-header">)', lambda m: m[1] + f'<!--gd--><div class="guide-logo">{logo}</div><!--/gd-->', h, count=1)
+        h = re.sub(r'(<header class="blog-article-header">)', lambda m: m[1] + f'<!--gd--><div class="guide-deco" aria-hidden="true">{deco()}</div><div class="guide-logo">{logo}</div><!--/gd-->', h, count=1)
         h = place_shots(h, figs)
         h = h.replace('By ILovePDF ·', 'By Muhammad Safdar ·').replace('"author":{"@type":"Organization","name":"ILovePDF","url":"https://ilovepdf.cyou"}', '"author":{"@type":"Person","name":"Muhammad Safdar"}')
         h = re.sub(r'<p>[^<]{0,60}is one of 35\+ free tools in the ILovePDF suite.*?</p>', lambda m: '<p>That is all there is to it. Try it once with a copy of your file, check the result, and you will know the steps for next time. ' + (re.search(r'Give it a spin:.*?(?=</p>)', m[0], re.S) or [''])[0] + '</p>', h, flags=re.S)
