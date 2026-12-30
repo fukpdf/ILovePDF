@@ -2,12 +2,24 @@
 
 ## Engine work, 29 Dec 2026 (PDF to Word/Excel are in `main`; newer work on `ui-home-v2`; not deployed)
 
+### Next chat: start here (30 Dec 2026)
+
+Done and merged to `main` (not deployed): PDF to Word, PDF to Excel, OCR PDF.
+
+Open, in this order:
+1. PDF to Word fidelity: the owner saw a difference between his original PDF and the Word file. His file has not been received yet; ask for it. Known gap: the 14-page two-column paper (mozilla/pdf.js `tracemonkey.pdf`) renders as 20 pages in LibreOffice (18 before the font/table pass).
+2. Next engine: Office to PDF (Word, Excel, PowerPoint to PDF). Then the remaining tools.
+
+Rules: work on `ui-home-v2`; measure the current engine first, then improve, test on big/damaged/real files, verify output, run `python3 tests/e2e/run.py`, update this file, commit with `[skip ci]`, push. No main merge, deploy or force push without the owner's permission. No design, tool-flow, animation or AdSense changes (`design-lock-v5`). No login, ad placeholders or language selector. User files are never uploaded. No Replit Agent. Never write a token into a file or commit. Do not call anything done that was not tested. Reply to the owner in short Roman Urdu. Another session also pushes to these branches: fetch before pushing and re-run e2e after a rebase.
+
+
 Done:
 - **Merge** (`public/shell/merge-worker.js`): qpdf WASM, page-count check, repair of lightly damaged files, form fields kept.
 - **Split / Organize / Rotate** (`split-worker.js`): qpdf WASM, removed pages not carried over, page check, same repair.
 - **Compress** (`compress-worker.js`, `jpeg-worker.js`): multi-core image encoding with single-core fallback, page check.
 - **OCR PDF** (`shell/ocr.js`, wired in `tool.js`): searchable PDF keeps the original pages and adds hidden text (all scripts, rotations checked); Word output reuses PDF to Word with the chosen language; text output in reading order. Pages with real text are not OCRed. All 11 UI languages are self-hosted. Paper scan word recall 93.9% -> 96.5%; old searchable PDF dropped the scan and crashed on Urdu. 12 dense pages ~107s on 1 core. Not tested: real camera scans, Nastaliq Urdu, Arabic accuracy; Urdu model misreads some words (same as before); OCR Mode does not affect Word output; tilted pages are not straightened inside the searchable PDF.
 - PDF to Word layout: centre/right/justified alignment, indents, space between paragraphs, real bullet lists (symbol-font bullets used to merge into one line). Full and two-column pages get little or no extra spacing. Checked visually on one LibreOffice letter only; the owner's reported file has not been seen.
+- PDF to Word formats: real font names mapped to Word fonts, underline, strikethrough, table cell shading, row heights and indent, headings no longer forced bold. Fixed a bug from 9fd6841 that capped all paragraph spacing at 3pt. Checked on generated LibreOffice files only, not in Microsoft Word.
 - **PDF to Excel** (`shell/pdf2excel.js`, wired in `tool.js`): ruled tables with merged cells, unruled tables by column gaps, wrapped cells joined, numbers typed with their format (leading zeros, long IDs, dates stay text; no formulas), pages with the same columns merged into one sheet with the repeated heading dropped, OCR for scans (unreadable pages get a note, nothing guessed). Tested: 120-row 3-page statement all rows exact; ruled invoice; 500 pages 3-4s; ruled and tilted scans (generated); damaged files rejected; cancel. Not tested: real bank statements or camera scans, Microsoft Excel itself, European 1.234,56 numbers (stay text), Urdu/Arabic tables.
 - Fixed in shared code: "101.00" was taken for a section number and glued to the next cell (affected Word too).
 - **PDF to Word** (`pdf2word.js`): two-column reading order, tables with empty cells, bold/italic, split-word joining, rotated pages, source page size, form/inline/1-bit images, clear message for damaged files (a page that cannot be decoded stops the job).

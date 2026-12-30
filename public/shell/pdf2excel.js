@@ -1,6 +1,6 @@
 // PDF to Excel on the device: ruled and unruled tables, typed values, one sheet per table flow. Nothing is uploaded.
 import { placed, segmentsOf, regions, unreadable, typed, white, hasContent } from './pdf2word.js';
-import { grids, fill } from './pdf2word-grid.js';
+import { grids, fill, strokes } from './pdf2word-grid.js';
 
 const PDFJS = '/vendor/pdfjs-dist@4.10.38/build/';
 const esc = s => s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -143,7 +143,7 @@ export async function convert(file, stopped, progress = () => {}) {
       if (content.items.some(it => it.str.trim())) {
         const list = await page.getOperatorList(), notes = await page.getAnnotations();
         items = placed(content.items, vp.transform, () => ({}), []).flat.concat(typed(notes, vp));
-        for (const g of grids(list, lib.OPS, vp.transform)) {
+        for (const g of grids(strokes(list, lib.OPS, vp.transform))) {
           const t = fill(g, items); if (!t) continue;
           items = items.filter(p => !t.used.has(p)); ruled.push({ ...g, ...t });
         }

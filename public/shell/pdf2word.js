@@ -7,7 +7,7 @@ const zipLib = () => window.JSZip ? Promise.resolve() : new Promise((res, rej) =
   const s = document.createElement('script'); s.src = '/vendor/jszip@3.10.1/dist/jszip.min.js'; s.onload = res; s.onerror = rej; document.head.append(s);
 });
 
-import { colours, paint, grids, fill } from './pdf2word-grid.js';
+import { colours, paint, grids, fill, strokes, decorate } from './pdf2word-grid.js';
 
 const CJK = /[\u3040-\u30FF\u3400-\u9FFF\uF900-\uFAFF]/;
 const MARK = /^([•◦▪‣\-*–]|\d{1,3}[.)]|[a-zA-Z][.)]|\d+(\.\d+)+\.?)$/;
@@ -38,6 +38,12 @@ export function typed(notes, vp) {
   return out;
 }
 
+// The Word font that matches a PDF font name; unknown names use the document's default.
+const FAMILIES = [[/liberationsans|helvetica|nimbussan|arimo|arial(?!.*unicode)/, 'Arial'], [/liberationserif|times|nimbusrom|tinos|^cmr|lmroman/, 'Times New Roman'], [/liberationmono|courier|nimbusmon|cousine|^cmtt/, 'Courier New'],
+  [/carlito|calibri/, 'Calibri'], [/caladea|cambria/, 'Cambria'], [/georgia/, 'Georgia'], [/verdana/, 'Verdana'], [/tahoma/, 'Tahoma'], [/trebuchet/, 'Trebuchet MS'], [/garamond/, 'Garamond'], [/palatino|bookantiqua/, 'Palatino Linotype'], [/segoe/, 'Segoe UI'],
+  [/centurygothic/, 'Century Gothic'], [/consolas/, 'Consolas'], [/dejavusansmono/, 'DejaVu Sans Mono'], [/dejavusans/, 'DejaVu Sans'], [/dejavuserif/, 'DejaVu Serif'], [/roboto/, 'Roboto'], [/opensans/, 'Open Sans'], [/lato/, 'Lato'], [/montserrat/, 'Montserrat'], [/poppins/, 'Poppins'], [/notonastaliq/, 'Noto Nastaliq Urdu'], [/jameel/, 'Jameel Noori Nastaleeq']];
+const familyOf = name => { const key = name.replace(/^[A-Z]{6}\+/, '').toLowerCase().replace(/[^a-z]/g, ''); return FAMILIES.find(([re]) => re.test(key))?.[1] || ''; };
+
 export function placed(items, view, fonts, links) {
   const flat = [], turned = [], seen = new Set();
   for (const it of items) {
@@ -48,7 +54,7 @@ export function placed(items, view, fonts, links) {
     const spot = it.str + '|' + Math.round(m[4]) + '|' + Math.round(m[5]); if (seen.has(spot)) continue; seen.add(spot);
     const f = fonts(it.fontName);
     const str = /^\s*[\uE000-\uF8FF]\s*$/.test(it.str) ? '•' : it.str;
-    const p = { x: m[4], y: m[5], w: it.width, size, str, b: f.b, i: f.i, m: f.m, serif: f.serif };
+    const p = { x: m[4], y: m[5], w: it.width, size, str, b: f.b, i: f.i, m: f.m, serif: f.serif, f: f.f };
     const cx = p.x + p.w / 2, cy = p.y - size * 0.3, hit = links.find(l => cx >= l.x0 && cx <= l.x1 && cy >= l.y0 && cy <= l.y1); if (hit) p.u = hit.url;
     // Sideways text (margin stamps) is kept, but outside the reading flow.
     (Math.abs(Math.atan2(m[1], m[0])) > 0.2 ? turned : flat).push(p);
@@ -77,7 +83,7 @@ export function segmentsOf(items) {
       for (const p of seg.parts) {
         const gap = prev ? (rtl ? prev.x - (p.x + p.w) : p.x - (prev.x + prev.w)) : 0;
         const space = prev && gap > row.size * 0.15 && !/\s$/.test(prev.str) && !/^\s/.test(p.str) ? ' ' : '';
-        addRun(runs, space + p.str, p.b, p.i, p.u, p.c); prev = p;
+        addRun(runs, space + p.str, p); prev = p;
       }
       // A line is as big as most of its letters, not its tallest symbol.
       const bySize = {}; seg.parts.forEach(p => { bySize[p.size] = (bySize[p.size] || 0) + p.str.length; });
@@ -95,9 +101,10 @@ export function segmentsOf(items) {
   }
   return out;
 }
-function addRun(runs, t, b, i, u, c) {
+const STYLE = ['b', 'i', 'u', 'c', 'f', 'ul', 'st'];
+function addRun(runs, t, style = {}) {
   const last = runs[runs.length - 1];
-  if (last && last.b === b && last.i === i && last.u === u && last.c === c) last.t += t; else runs.push({ t, b, i, u, c });
+  if (last && STYLE.every(k => last[k] === style[k])) last.t += t; else runs.push(Object.assign({ t }, ...STYLE.map(k => ({ [k]: style[k] }))));
 }
 
 // Reading order: find a column gutter; lines that cross it (titles, wide captions) split the page into bands.
@@ -144,9 +151,9 @@ function blocks(segs, words) {
       const r = rows[i], runs = []; let used = 0;
       for (const c of r.cells) {
         const pad = Math.max(used ? 1 : 0, Math.round((c.x - codeLeft) / (c.size * 0.6)) - used);
-        addRun(runs, ' '.repeat(pad), false, false); c.runs.forEach(q => addRun(runs, q.t, q.b, q.i, q.u, q.c)); used += pad + c.str.length;
+        addRun(runs, ' '.repeat(pad)); c.runs.forEach(q => addRun(runs, q.t, q)); used += pad + c.str.length;
       }
-      out.push({ code: true, runs, size: r.size, y: r.y }); continue;
+      out.push({ code: true, runs, size: r.size, y: r.y, x: r.cells[0].x, lines: [{ x: r.cells[0].x, end: r.cells[r.cells.length - 1].end, y: r.y }] }); continue;
     }
     let end = i;
     while (rows[i].cells.length > 1 && rows[end + 1]?.cells.length > 1 && !isCode(rows[end + 1]) && rows[end + 1].y - rows[end].y < rows[end].size * 3.5) end++;
@@ -168,7 +175,7 @@ function blocks(segs, words) {
       }
     }
     const r = rows[i], str = r.cells.map(c => c.str).join('    '), x = r.cells[0].x, lineEnd = r.cells[r.cells.length - 1].end;
-    const runs = []; r.cells.forEach((c, k) => c.runs.forEach((q, j) => addRun(runs, (k && !j ? '    ' : '') + q.t, q.b, q.i, q.u, q.c)));
+    const runs = []; r.cells.forEach((c, k) => c.runs.forEach((q, j) => addRun(runs, (k && !j ? '    ' : '') + q.t, q)));
     const joins = text && Math.abs(text.size - r.size) < 1 && r.y - text.y < r.size * 1.75 && r.y > text.y && !LIST.test(str)
       && !(text.lines.length > 1 && r.y - text.y > (text.y - text.lines[0].y) / (text.lines.length - 1) * 1.3)
       && !(/[.:!?۔]["'”’)]?$/.test(text.last) && (text.lastEnd < right - r.size * 4 || x > text.x + r.size * 0.8));
@@ -181,14 +188,14 @@ function blocks(segs, words) {
       const [h, t] = [head[1].toLowerCase(), next[0].toLowerCase()];
       gap = ''; if (words.has(h + t) || !(words.has(h) && words.has(t))) tail.t = tail.t.slice(0, -1);
     } else if (CJK.test(tail.t.slice(-1)) && CJK.test(str[0])) gap = '';
-    addRun(text.runs, gap + runs[0].t, runs[0].b, runs[0].i, runs[0].u, runs[0].c); runs.slice(1).forEach(q => addRun(text.runs, q.t, q.b, q.i, q.u, q.c));
+    addRun(text.runs, gap + runs[0].t, runs[0]); runs.slice(1).forEach(q => addRun(text.runs, q.t, q));
     text.y = r.y; text.last = str; text.lastEnd = lineEnd; text.lines.push({ x, end: lineEnd, y: r.y });
   }
   flush(); return out;
 }
 
 // links: url -> relationship id, filled while the document is written.
-const run = (r, half, mono) => `<w:r><w:rPr>${mono ? '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>' : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.u ? '<w:color w:val="0563C1"/>' : r.c ? `<w:color w:val="${r.c}"/>` : ''}<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>${r.u ? '<w:u w:val="single"/>' : ''}${RTL.test(r.t) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${esc(r.t)}</w:t></w:r>`;
+const run = (r, half, mono) => `<w:r><w:rPr>${mono || r.f ? `<w:rFonts w:ascii="${mono ? 'Courier New' : r.f}" w:hAnsi="${mono ? 'Courier New' : r.f}" w:cs="${mono ? 'Courier New' : r.f}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.st ? '<w:strike/>' : ''}${r.u ? '<w:color w:val="0563C1"/>' : r.c ? `<w:color w:val="${r.c}"/>` : ''}<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>${r.u || r.ul ? '<w:u w:val="single"/>' : ''}${RTL.test(r.t) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${esc(r.t)}</w:t></w:r>`;
 function para(runs, size, { style, brk, code, links, shape } = {}) {
   const half = Math.max(2, Math.round(size * 2));
   const body = runs.map(r => {
@@ -197,7 +204,7 @@ function para(runs, size, { style, brk, code, links, shape } = {}) {
     return `<w:hyperlink r:id="${links.get(r.u)}">${x}</w:hyperlink>`;
   }).join('');
   const rtl = runs.some(r => RTL.test(r.t)), { before = 0, line = 0, align = '', left = 0, first = 0, bullet } = shape || {};
-  const spacing = code ? '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/>' : before || line ? `<w:spacing${before ? ` w:before="${before}"` : ''} w:after="0"${line ? ` w:line="${line}" w:lineRule="auto"` : ''}/>` : '';
+  const spacing = code ? `<w:spacing${before ? ` w:before="${before}"` : ''} w:after="0" w:line="240" w:lineRule="auto"/>` : before || line ? `<w:spacing${before ? ` w:before="${before}"` : ''} w:after="0"${line ? ` w:line="${line}" w:lineRule="auto"` : ''}/>` : '';
   const indent = !bullet && !rtl && (left || first) ? `<w:ind${left ? ` w:left="${left}"` : ''}${first > 0 ? ` w:firstLine="${first}"` : ''}/>` : bullet ? `<w:ind w:left="${left + 360}" w:hanging="360"/>` : '';
   return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${brk ? '<w:pageBreakBefore/>' : ''}${bullet ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' : ''}${rtl ? '<w:bidi/>' : ''}${spacing}${indent}${align ? `<w:jc w:val="${align}"/>` : ''}</w:pPr>${body}</w:p>`;
 }
@@ -271,7 +278,7 @@ async function cut(page, found, items) {
 }
 
 // A ruled table as drawn: column widths, merged cells and each cell's alignment.
-function gridTable({ cells, cols, rows, xs, size }, avail, links) {
+function gridTable({ cells, cols, rows, xs, ys, size }, avail, links, margin) {
   const k = Math.min(1, avail / (xs[cols] - xs[0]) / 20) * 20, w = Array.from({ length: cols }, (_, i) => Math.max(120, Math.floor((xs[i + 1] - xs[i]) * k)));
   const edge = s => `<w:${s} w:val="single" w:sz="4" w:color="808080"/>`, width = (c, n) => w.slice(c, c + n).reduce((a, b) => a + b, 0);
   const content = q => {
@@ -281,18 +288,18 @@ function gridTable({ cells, cols, rows, xs, size }, avail, links) {
       const align = Math.abs(left - right) < 4 && left > 8 ? 'center' : right < 9 && left > 20 ? 'right' : '';
       // A line that wrapped because the cell was full continues its paragraph.
       const wraps = last && s.y - last.y < s.size * 1.6 && align === last.align && q.x1 - last.end < Math.max(s.size * 6, (q.x1 - q.x0) * 0.3) && !/[.:!?]$/.test(last.str) && !LIST.test(s.str);
-      if (wraps) { addRun(last.runs, ' ', s.runs[0].b, s.runs[0].i, s.runs[0].u, s.runs[0].c); s.runs.forEach(r => addRun(last.runs, r.t, r.b, r.i, r.u, r.c)); Object.assign(last, { y: s.y, end: s.end, str: s.str }); }
+      if (wraps) { addRun(last.runs, ' ', s.runs[0]); s.runs.forEach(r => addRun(last.runs, r.t, r)); Object.assign(last, { y: s.y, end: s.end, str: s.str }); }
       else paras.push({ runs: s.runs.map(r => ({ ...r })), size: s.size, align, y: s.y, end: s.end, str: s.str });
     }
     return paras.map(p => { const x = para(p.runs, p.size, { links }); return p.align ? x.replace('</w:pPr>', `<w:jc w:val="${p.align}"/></w:pPr>`) : x; }).join('') || '<w:p/>';
   };
-  let out = `<w:tbl><w:tblPr><w:tblW w:w="${width(0, cols)}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(edge).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${w.map(v => `<w:gridCol w:w="${v}"/>`).join('')}</w:tblGrid>`;
+  let out = `<w:tbl><w:tblPr><w:tblW w:w="${width(0, cols)}" w:type="dxa"/>${margin !== undefined && xs[0] - margin > 8 ? `<w:tblInd w:w="${Math.round((xs[0] - margin) * 20)}" w:type="dxa"/>` : ''}<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(edge).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${w.map(v => `<w:gridCol w:w="${v}"/>`).join('')}</w:tblGrid>`;
   for (let r = 0; r < rows; r++) {
-    out += '<w:tr>';
+    out += `<w:tr><w:trPr><w:trHeight w:val="${Math.round(Math.min(700, ys[r + 1] - ys[r]) * 20)}"/></w:trPr>`;
     for (let c = 0; c < cols;) {
       const q = cells.find(x => x.c === c && x.r <= r && r < x.r + x.rs); if (!q) { c++; continue; }
       const span = q.cs > 1 ? `<w:gridSpan w:val="${q.cs}"/>` : '', merge = q.rs > 1 ? `<w:vMerge${q.r === r ? ' w:val="restart"' : ''}/>` : '';
-      out += `<w:tc><w:tcPr><w:tcW w:w="${width(c, q.cs)}" w:type="dxa"/>${span}${merge}</w:tcPr>${q.r === r ? content(q) : '<w:p/>'}</w:tc>`;
+      out += `<w:tc><w:tcPr><w:tcW w:w="${width(c, q.cs)}" w:type="dxa"/>${span}${merge}${q.shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${q.shade}"/>` : ''}</w:tcPr>${q.r === r ? content(q) : '<w:p/>'}</w:tc>`;
       c += q.cs;
     }
     out += '</w:tr>';
@@ -429,7 +436,7 @@ export async function convert(file, stopped, progress = () => {}, { language } =
       const fonts = id => seen[id] || (seen[id] = (() => {
         const f = page.commonObjs.has(id) ? page.commonObjs.get(id) : null, name = f?.name || '';
         const family = content.styles[id]?.fontFamily;
-        return { b: !!f?.bold || /bold|black|heavy|-medi|demi/i.test(name), i: !!f?.italic || /italic|oblique|ital$/i.test(name), m: family === 'monospace' || /mono|courier|consol|cmtt|inconsolata/i.test(name), serif: family === 'serif' || /times|roman|nimbusrom|^([A-Z]{6}\+)?(cm|lm)r|serif(?!.*sans)|georgia|garamond|minion|cambria/i.test(name) };
+        return { f: familyOf(name), b: !!f?.bold || /bold|black|heavy|-medi|demi/i.test(name), i: !!f?.italic || /italic|oblique|ital$/i.test(name), m: family === 'monospace' || /mono|courier|consol|cmtt|inconsolata/i.test(name), serif: family === 'serif' || /times|roman|nimbusrom|^([A-Z]{6}\+)?(cm|lm)r|serif(?!.*sans)|georgia|garamond|minion|cambria/i.test(name) };
       })());
       const notes = await page.getAnnotations();
       const areas = notes.filter(a => a.subtype === 'Link' && /^(https?|mailto):/i.test(a.url || '')).map(a => { const [x0, y0, x1, y1] = vp.convertToViewportRectangle(a.rect); return { url: a.url, x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0: Math.min(y0, y1), y1: Math.max(y0, y1) }; });
@@ -481,7 +488,9 @@ export async function convert(file, stopped, progress = () => {}, { language } =
       const all = flat;
       flat = paint(flat, list ? colours(list, lib.OPS, vp.transform) : []);
       const tables = [];
-      for (const g of list ? grids(list, lib.OPS, vp.transform) : []) {
+      const drawing = list ? strokes(list, lib.OPS, vp.transform) : { lines: [], boxes: [] };
+      flat = decorate(flat, drawing.lines);
+      for (const g of grids(drawing)) {
         const t = fill(g, flat); if (!t) continue;
         flat = flat.filter(p => !t.used.has(p));
         tables.push({ ...g, ...t, size: median([...t.used].map(p => p.size)) });
@@ -527,6 +536,8 @@ export async function convert(file, stopped, progress = () => {}, { language } =
   // Margins follow the source, so about the same amount of text fits on a page.
   const edges = pages.filter(p => p.segs?.length).map(p => [Math.min(...p.segs.map(c => c.x)), p.w - Math.max(...p.segs.map(c => c.end)), Math.min(...p.segs.map(c => c.y - c.size)), p.h - Math.max(...p.segs.map(c => c.y))]);
   const sides = [0, 1, 2, 3].map(k => edges.length ? median(edges.map(e => e[k])) : 36);
+  // A short page says nothing about its right margin: never make it wider than the left one.
+  sides[1] = Math.min(sides[1], sides[0]);
   const [mLeft, mRight, mTop, mBottom] = sides.map((v, k) => Math.round(Math.min(k < 2 ? 108 : 72, Math.max(18, v - (k > 1 ? 14 : 0))) * 20));
   const twips = v => Math.min(31680, Math.max(2880, Math.round(v * 20))), sizeOf = p => twips(p.w) + 'x' + twips(p.h);
   // Header and footer parts, referenced by the first section; later sections inherit them.
@@ -573,32 +584,36 @@ export async function convert(file, stopped, progress = () => {}, { language } =
     if (brk && (!page.items.length || page.items[0].table || page.items[0].grid)) { now.xml.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr></w:p>'); brk = false; }
     let above;
     // A full or two-column page has no room to spare: extra spacing there would spill onto another page.
-    const ys = (page.segs || []).map(c => c.y), full = columns || (ys.length > 0 && Math.max(...ys) - Math.min(...ys) > page.h * 0.66);
+    const ys = (page.segs || []).map(c => c.y), tight = columns || (ys.length > 0 && Math.max(...ys) - Math.min(...ys) > page.h * 0.66);
     for (const b of page.items) {
       const two = b.col !== undefined;
       if (two !== now.two) { open(two, two ? Math.round(Math.min(48, Math.max(12, b.gutter || 18)) * 20) : 0); side = 0; }
       const full = twips(page.w) - mLeft - mRight, avail = now.two ? (full - now.space) / 2 : full;
       let x;
       if (b.pic) x = picture(b.pic, page, avail, brk);
-      else if (b.grid) x = gridTable(b.grid, avail, links) + '<w:p/>';
+      else if (b.grid) x = gridTable(b.grid, avail, links, now.two ? undefined : mLeft / 20) + '<w:p/>';
       else if (b.table) x = table(b, avail, links) + '<w:p/>';
       else {
         const length = b.runs.reduce((t, r) => t + r.t.length, 0);
         const style = !b.code && b.size > body * 1.2 && length < 200 ? (b.size > body * 1.7 ? 'Heading1' : 'Heading2') : '';
         let shape, runs = b.runs;
-        if (b.lines) {
+        if (b.lines && b.code) shape = { before: tight ? 0 : shapeOf(b, { left: b.x, right: b.lines[0].end }, above).before };
+        else if (b.lines) {
           // Columns are measured against themselves, full-width text against the page's text box.
           const box = now.two ? { left: b.left, right: b.right } : { left: Math.min(sides[0], mLeft / 20), right: page.w - Math.min(sides[1], mRight / 20) };
           shape = shapeOf(b, box, brk ? undefined : above);
-          if (full) { delete shape.line; shape.before = columns ? 0 : Math.min(shape.before || 0, 60); }
+          if (tight) { delete shape.line; shape.before = columns ? 0 : Math.min(shape.before || 0, 60); }
           // A drawn bullet becomes a real Word list item.
-          if (/^[•◦▪‣]\s+/.test(runs[0].t) && !RTL.test(runs[0].t)) { runs = [{ ...runs[0], t: runs[0].t.replace(/^[•◦▪‣]\s+/, '') }, ...runs.slice(1)]; delete shape.align; shape.bullet = true; shape.left = Math.max(0, Math.round((b.x - box.left) * 20)); }
+          const whole = runs.map(r => r.t).join(''), mark = /^[•◦▪‣]\s+/.exec(whole);
+          if (mark && !RTL.test(whole)) {
+            // The bullet may sit in its own run (a symbol font), so it is cut across runs.
+            let cut = mark[0].length; runs = runs.map(r => { const t = r.t.slice(cut); cut = Math.max(0, cut - r.t.length); return { ...r, t }; }).filter(r => r.t); delete shape.align; shape.bullet = true; shape.left = Math.max(0, Math.round((b.x - box.left) * 20)); }
         }
         x = para(runs, b.size, { style, brk, code: b.code, links, shape });
       }
       if (two && b.col === 1 && side === 0) x = '<w:p><w:pPr><w:spacing w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:br w:type="column"/></w:r></w:p>' + x;
       if (two) side = b.col;
-      above = b.lines ? b.y : undefined;
+      above = b.lines ? b.y : b.grid ? b.grid.y + b.grid.h : undefined;
       now.xml.push(x); brk = false;
     }
   });
@@ -616,7 +631,7 @@ export async function convert(file, stopped, progress = () => {}, { language } =
     const tag = p.zone === 'header' ? 'hdr' : 'ftr';
     zip.file(`word/${p.zone}.xml`, `${head}<w:${tag} xmlns:w="${W}wordprocessingml/2006/main">${p.body}</w:${tag}>`);
   }
-  const style = (id, name, size) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:rPr><w:b/><w:sz w:val="${size}"/></w:rPr></w:style>`;
+  const style = (id, name, size) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:rPr><w:sz w:val="${size}"/></w:rPr></w:style>`;
   zip.file('[Content_Types].xml', `${head}<Types xmlns="${W}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${parts.map(p => `<Override PartName="/word/${p.zone}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.zone}+xml"/>`).join('')}</Types>`);
   zip.file('_rels/.rels', `${head}<Relationships xmlns="${W}package/2006/relationships"><Relationship Id="rId1" Type="${W}officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
   zip.file('word/_rels/document.xml.rels', `${head}<Relationships xmlns="${W}package/2006/relationships"><Relationship Id="rId1" Type="${W}officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNum" Type="${W}officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${parts.map(p => `<Relationship Id="${p.id}" Type="${W}officeDocument/2006/relationships/${p.zone}" Target="${p.zone}.xml"/>`).join('')}${rels.join('')}${[...links].map(([url, id]) => `<Relationship Id="${id}" Type="${W}officeDocument/2006/relationships/hyperlink" Target="${esc(url).replace(/"/g, '%22')}" TargetMode="External"/>`).join('')}</Relationships>`);
