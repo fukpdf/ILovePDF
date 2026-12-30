@@ -2,6 +2,10 @@
 
 ## START HERE (30 Dec 2026, latest)
 
+Phase 3 started: false claims (server upload, deletion in minutes, 100 MB account, rate limit, button names) fixed in 37 guides.
+Not done: full line-by-line guide review, how-to/FAQ on tool pages, new articles, About/Contact/Security pages.
+"Why choose" card text does not show at 360/768 px on the merge guide (not fixed).
+
 Phase 2 (part 1) done, not deployed: `scripts/seo.cjs` (runs at the end of the build) sets tool titles, descriptions,
 og/Twitter tags, homepage JSON-LD, `public/sitemap.xml` (89 URLs) and `scripts/lastmod.json`. One H1 per page
 (extra headings are `h2.h1`; CSS covers both). Tool steps pixel-identical before/after at 360/430/768/1366/1920
@@ -27,7 +31,7 @@ screenshots; no Replit Agent; never write a token into the repo; reply in short 
 ### Next chat: start here (30 Dec 2026)
 
 Roadmap: `docs/ENGINES.md`; progress: `docs/CHECKLIST.md` (update both after every engine).
-Latest: `tracemonkey.pdf` now 15 pages from 14 in LibreOffice (was 20): auto-hyphenation for English sources that hyphenate, and 0.1pt tighter letters in two-column text. Page 15 is reference-list overflow. Word recall 99.95% on this file, e2e 79 pass. Not checked in Microsoft Word; LibreOffice needs `hyphen-en-us` to reproduce. Owner's file still not received.
+Engine 1 (30 Dec): PDF to Word Urdu/Arabic fixed: `/ActualText` honoured (`shell/pdf2word-text.js`), bidi order, RTL paragraphs and tables; broken or Nastaliq RTL pages stay pictures. e2e 81 pass. tracemonkey still 15 pages from 14. Details and open items: `docs/engines/pdf-to-word.md`. Not PRODUCTION READY. Waiting for the owner's NEXT before engine 2.
 
 Done and merged to `main` (not deployed): PDF to Word, PDF to Excel, OCR PDF.
 

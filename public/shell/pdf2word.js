@@ -3,6 +3,30 @@ const PDFJS = '/vendor/pdfjs-dist@4.10.38/build/';
 // Anything XML cannot hold would make Word refuse the whole file.
 const esc = s => s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const RTL = /[\u0590-\u08FF\uFB1D-\uFEFF]/;
+// Direction follows the letters, not a stray word: an English line with one Urdu word stays left to right.
+const RTL_WORD = /[\u0590-\u05FF\u0620-\u064A\u066E-\u06D3\u06D5\u06FA-\u06FF\u0750-\u077F\u08A0-\u08C7\uFB1D-\uFDFF\uFE70-\uFEFC]+/g;
+// Counted in words, so one long English or short Urdu word does not tip a line.
+const rtlText = t => { const r = (t.match(RTL_WORD) || []).length; return r > 0 && r >= (t.match(/[A-Za-z\u00C0-\u024F]+/g) || []).length; };
+// Parts sorted left to right -> reading order. Runs that go against the line's direction keep their own order.
+function reading(parts, rtl) {
+  if (rtl) parts.reverse();
+  const against = p => rtl ? !RTL.test(p.str) && /[A-Za-z0-9]/.test(p.str) : RTL.test(p.str);
+  for (let i = 0; i < parts.length; i++) {
+    if (!against(parts[i])) continue;
+    let end = i; for (let k = i + 1; k < parts.length; k++) { if (against(parts[k])) end = k; else if (/[A-Za-z]|[\u0620-\u06D3]/.test(parts[k].str)) break; }
+    parts.splice(i, end - i + 1, ...parts.slice(i, end + 1).reverse()); i = end;
+  }
+  return parts;
+}
+// Right-to-left lines can draw "10 01 2027" first and the slashes into its gaps afterwards: put them back in place.
+function unwoven(parts) {
+  return parts.flatMap(p => {
+    const bits = p.str.trim().split(/\s+/); if (bits.length < 2 || RTL.test(p.str)) return [p];
+    const inside = parts.filter(q => q !== p && /^[^\p{L}\p{N}\s]+$/u.test(q.str) && q.x > p.x && q.x + q.w < p.x + p.w).sort((a, b) => a.x - b.x);
+    if (inside.length !== bits.length - 1) return [p];
+    return bits.map((str, k) => { const x = k ? inside[k - 1].x + inside[k - 1].w : p.x; return { ...p, str, x, w: (k < inside.length ? inside[k].x : p.x + p.w) - x }; });
+  });
+}
 const zipLib = () => window.JSZip ? Promise.resolve() : new Promise((res, rej) => {
   const s = document.createElement('script'); s.src = '/vendor/jszip@3.10.1/dist/jszip.min.js'; s.onload = res; s.onerror = rej; document.head.append(s);
 });
@@ -41,7 +65,7 @@ export function typed(notes, vp) {
 // The Word font that matches a PDF font name; unknown names use the document's default.
 const FAMILIES = [[/liberationsans|helvetica|nimbussan|arimo|arial(?!.*unicode)/, 'Arial'], [/liberationserif|times|nimbusrom|tinos|^cmr|lmroman/, 'Times New Roman'], [/liberationmono|courier|nimbusmon|cousine|^cmtt/, 'Courier New'],
   [/carlito|calibri/, 'Calibri'], [/caladea|cambria/, 'Cambria'], [/georgia/, 'Georgia'], [/verdana/, 'Verdana'], [/tahoma/, 'Tahoma'], [/trebuchet/, 'Trebuchet MS'], [/garamond/, 'Garamond'], [/palatino|bookantiqua/, 'Palatino Linotype'], [/segoe/, 'Segoe UI'],
-  [/centurygothic/, 'Century Gothic'], [/consolas/, 'Consolas'], [/dejavusansmono/, 'DejaVu Sans Mono'], [/dejavusans/, 'DejaVu Sans'], [/dejavuserif/, 'DejaVu Serif'], [/roboto/, 'Roboto'], [/opensans/, 'Open Sans'], [/lato/, 'Lato'], [/montserrat/, 'Montserrat'], [/poppins/, 'Poppins'], [/notonastaliq/, 'Noto Nastaliq Urdu'], [/jameel/, 'Jameel Noori Nastaleeq']];
+  [/centurygothic/, 'Century Gothic'], [/consolas/, 'Consolas'], [/dejavusansmono/, 'DejaVu Sans Mono'], [/dejavusans/, 'DejaVu Sans'], [/dejavuserif/, 'DejaVu Serif'], [/roboto/, 'Roboto'], [/opensans/, 'Open Sans'], [/lato/, 'Lato'], [/montserrat/, 'Montserrat'], [/poppins/, 'Poppins'], [/notonastaliq/, 'Noto Nastaliq Urdu'], [/jameel/, 'Jameel Noori Nastaleeq'], [/notonaskh/, 'Noto Naskh Arabic'], [/notosansarabic/, 'Noto Sans Arabic'], [/amiri/, 'Amiri'], [/scheherazade/, 'Scheherazade New']];
 const familyOf = name => { const key = name.replace(/^[A-Z]{6}\+/, '').toLowerCase().replace(/[^a-z]/g, ''); return FAMILIES.find(([re]) => re.test(key))?.[1] || ''; };
 
 export function placed(items, view, fonts, links) {
@@ -53,7 +77,8 @@ export function placed(items, view, fonts, links) {
     // Some PDFs draw a word twice in the same spot to fake bold.
     const spot = it.str + '|' + Math.round(m[4]) + '|' + Math.round(m[5]); if (seen.has(spot)) continue; seen.add(spot);
     const f = fonts(it.fontName);
-    const str = /^\s*[\uE000-\uF8FF]\s*$/.test(it.str) ? '•' : it.str;
+    // Joined letter shapes become ordinary letters, so Word can search and edit them.
+    const str = /^\s*[\uE000-\uF8FF]\s*$/.test(it.str) ? '•' : it.str.replace(/[\uFB50-\uFDFF\uFE70-\uFEFC]+/g, t => t.normalize('NFKC'));
     const p = { x: m[4], y: m[5], w: it.width, size, str, b: f.b, i: f.i, m: f.m, serif: f.serif, f: f.f };
     const cx = p.x + p.w / 2, cy = p.y - size * 0.3, hit = links.find(l => cx >= l.x0 && cx <= l.x1 && cy >= l.y0 && cy <= l.y1); if (hit) p.u = hit.url;
     // Sideways text (margin stamps) is kept, but outside the reading flow.
@@ -73,15 +98,16 @@ export function segmentsOf(items) {
   }
   const out = [];
   for (const row of rows) {
-    const rtl = row.parts.filter(p => RTL.test(p.str)).length * 2 > row.parts.length;
+    const rtl = rtlText(row.parts.map(p => p.str).join(''));
+    if (rtl) row.parts = unwoven(row.parts.filter(p => p.str.trim()));
     row.parts.sort((a, b) => a.x - b.x);
     let seg = null;
     const close = () => {
       if (!seg) return;
-      if (rtl) seg.parts.reverse();
+      reading(seg.parts, rtl);
       const runs = []; let prev = null;
       for (const p of seg.parts) {
-        const gap = prev ? (rtl ? prev.x - (p.x + p.w) : p.x - (prev.x + prev.w)) : 0;
+        const gap = prev ? Math.max(prev.x - (p.x + p.w), p.x - (prev.x + prev.w)) : 0;
         const space = prev && gap > row.size * 0.15 && !/\s$/.test(prev.str) && !/^\s/.test(p.str) ? ' ' : '';
         addRun(runs, space + p.str, p); prev = p;
       }
@@ -140,7 +166,7 @@ function blocks(segs, words) {
     if (row && Math.abs(row.y - s.y) < 0.5) row.cells.push(s); else rows.push({ y: s.y, size: s.size, cells: [s] });
   }
   rows.forEach(r => r.cells.sort((a, b) => a.x - b.x));
-  const right = Math.max(...segs.map(s => s.end)), out = [];
+  const right = Math.max(...segs.map(s => s.end)), left = Math.min(...segs.map(s => s.x)), out = [];
   let text = null;
   const isCode = r => r?.cells.every(c => c.mono), codeLeft = Math.min(...segs.filter(c => c.mono).map(c => c.x));
   const flush = () => { if (text) out.push(text); text = null; };
@@ -174,12 +200,13 @@ function blocks(segs, words) {
         i = end; continue;
       }
     }
-    const r = rows[i], str = r.cells.map(c => c.str).join('    '), x = r.cells[0].x, lineEnd = r.cells[r.cells.length - 1].end;
-    const runs = []; r.cells.forEach((c, k) => c.runs.forEach((q, j) => addRun(runs, (k && !j ? '    ' : '') + q.t, q)));
-    const joins = text && Math.abs(text.size - r.size) < 1 && r.y - text.y < r.size * 1.75 && r.y > text.y && !LIST.test(str)
+    const r = rows[i], rtl = rtlText(r.cells.map(c => c.str).join('')), cells = rtl ? [...r.cells].reverse() : r.cells, str = cells.map(c => c.str).join('    '), x = r.cells[0].x, lineEnd = r.cells[r.cells.length - 1].end;
+    const runs = []; cells.forEach((c, k) => c.runs.forEach((q, j) => addRun(runs, (k && !j ? '    ' : '') + q.t, q)));
+    const joins = text && Math.abs(text.size - r.size) < 1 && r.y - text.y < r.size * (rtl ? 2.2 : 1.75) && r.y > text.y && !LIST.test(str)
       && !(text.lines.length > 1 && r.y - text.y > (text.y - text.lines[0].y) / (text.lines.length - 1) * 1.3)
-      && !(/[.:!?۔]["'”’)]?$/.test(text.last) && (text.lastEnd < right - r.size * 4 || x > text.x + r.size * 0.8));
-    if (!joins) { flush(); text = { runs, size: r.size, x, y: r.y, last: str, lastEnd: lineEnd, lines: [{ x, end: lineEnd, y: r.y }] }; continue; }
+      && !(/[.:!?۔؟]["'”’)]?$/.test(text.last) && (rtl ? text.lastX > left + r.size * 4 || lineEnd < text.lastEnd - r.size * 0.8 && text.lines.length === 1 : text.lastEnd < right - r.size * 4 || x > text.x + r.size * 0.8))
+      && rtl === text.rtl;
+    if (!joins) { flush(); text = { runs, rtl, size: r.size, x, y: r.y, last: str, lastX: x, lastEnd: lineEnd, lines: [{ x, end: lineEnd, y: r.y }] }; continue; }
     const tail = text.runs[text.runs.length - 1], head = /(\p{L}+)-$/u.exec(tail.t), next = /^\p{Ll}+/u.exec(str);
     let gap = ' ';
     if (/\u00AD$/.test(tail.t)) { tail.t = tail.t.slice(0, -1); gap = ''; }
@@ -189,30 +216,35 @@ function blocks(segs, words) {
       gap = ''; if (words.has(h + t) || !(words.has(h) && words.has(t))) tail.t = tail.t.slice(0, -1);
     } else if (CJK.test(tail.t.slice(-1)) && CJK.test(str[0])) gap = '';
     addRun(text.runs, gap + runs[0].t, runs[0]); runs.slice(1).forEach(q => addRun(text.runs, q.t, q));
-    text.y = r.y; text.last = str; text.lastEnd = lineEnd; text.lines.push({ x, end: lineEnd, y: r.y });
+    text.y = r.y; text.last = str; text.lastX = x; text.lastEnd = lineEnd; text.lines.push({ x, end: lineEnd, y: r.y });
   }
   flush(); return out;
 }
 
 // links: url -> relationship id, filled while the document is written.
-const run = (r, half, mono) => `<w:r><w:rPr>${mono || r.f ? `<w:rFonts w:ascii="${mono ? 'Courier New' : r.f}" w:hAnsi="${mono ? 'Courier New' : r.f}" w:cs="${mono ? 'Courier New' : r.f}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.st ? '<w:strike/>' : ''}${r.u ? '<w:color w:val="0563C1"/>' : r.c ? `<w:color w:val="${r.c}"/>` : ''}<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>${r.u || r.ul ? '<w:u w:val="single"/>' : ''}${RTL.test(r.t) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${esc(r.t)}</w:t></w:r>`;
+// Latin words and numbers inside right-to-left text get their own left-to-right run, or Word reorders them.
+// Elongation marks only stretched a justified line; Word justifies by itself.
+const run = (r, half, mono) => (r.t = r.t.replace(/\u0640/g, ''), RTL.test(r.t) ? r.t.match(/[A-Za-z0-9\u00C0-\u024F](?:[A-Za-z0-9\u00C0-\u024F.,:\/@_+\- ]*[A-Za-z0-9\u00C0-\u024F%])?%?|[^A-Za-z0-9\u00C0-\u024F]+/g) : [r.t]).map(t => piece({ ...r, t }, half, mono)).join('');
+const piece = (r, half, mono) => `<w:r><w:rPr>${mono || r.f ? `<w:rFonts w:ascii="${mono ? 'Courier New' : r.f}" w:hAnsi="${mono ? 'Courier New' : r.f}" w:cs="${mono ? 'Courier New' : r.f}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.st ? '<w:strike/>' : ''}${r.u ? '<w:color w:val="0563C1"/>' : r.c ? `<w:color w:val="${r.c}"/>` : ''}<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>${r.u || r.ul ? '<w:u w:val="single"/>' : ''}${RTL.test(r.t) || r.dir && !/[A-Za-z0-9]/.test(r.t) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${esc(r.t)}</w:t></w:r>`;
 function para(runs, size, { style, brk, code, links, shape } = {}) {
-  const half = Math.max(2, Math.round(size * 2));
+  const half = Math.max(2, Math.round(size * 2)), rtl = rtlText(runs.map(r => r.t).join(''));
   const body = runs.map(r => {
-    const x = run(r, half, code); if (!r.u || !links) return x;
+    const x = run(rtl ? { ...r, dir: true } : r, half, code); if (!r.u || !links) return x;
     if (!links.has(r.u)) links.set(r.u, 'rLink' + (links.size + 1));
     return `<w:hyperlink r:id="${links.get(r.u)}">${x}</w:hyperlink>`;
   }).join('');
-  const rtl = runs.some(r => RTL.test(r.t)), { before = 0, line = 0, align = '', left = 0, first = 0, bullet } = shape || {};
+  const { before = 0, line = 0, align = '', left = 0, first = 0, bullet } = shape || {};
   const spacing = code ? `<w:spacing${before ? ` w:before="${before}"` : ''} w:after="0" w:line="240" w:lineRule="auto"/>` : before || line ? `<w:spacing${before ? ` w:before="${before}"` : ''} w:after="0"${line ? ` w:line="${line}" w:lineRule="auto"` : ''}/>` : '';
   const indent = !bullet && !rtl && (left || first) ? `<w:ind${left ? ` w:left="${left}"` : ''}${first > 0 ? ` w:firstLine="${first}"` : ''}/>` : bullet ? `<w:ind w:left="${left + 360}" w:hanging="360"/>` : '';
   return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${brk ? '<w:pageBreakBefore/>' : ''}${bullet ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' : ''}${rtl ? '<w:bidi/>' : ''}${spacing}${indent}${align ? `<w:jc w:val="${align}"/>` : ''}</w:pPr>${body}</w:p>`;
 }
 function table({ table: rows, widths, size }, avail, links) {
+  const rtl = rtlText(rows.flat(2).map(c => c.str).join(''));
+  if (rtl) { rows = rows.map(r => [...r].reverse()); widths = [...widths].reverse(); }
   const k = Math.min(1.15, avail / widths.reduce((a, b) => a + b, 0) / 20) * 20, w = widths.map(v => Math.max(200, Math.floor(v * k)));
   const edge = s => `<w:${s} w:val="single" w:sz="4" w:color="999999"/>`;
   const cell = (c, i) => `<w:tc><w:tcPr><w:tcW w:w="${w[i]}" w:type="dxa"/></w:tcPr>${para(c.flatMap((s, j) => j ? [{ t: ' ' }, ...s.runs] : s.runs), c[0]?.size || size, { links, code: c.length > 0 && c.every(s => s.mono) })}</w:tc>`;
-  return `<w:tbl><w:tblPr><w:tblW w:w="${w.reduce((a, b) => a + b, 0)}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(edge).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${w.map(v => `<w:gridCol w:w="${v}"/>`).join('')}</w:tblGrid>${rows.map(r => `<w:tr>${r.map(cell).join('')}</w:tr>`).join('')}</w:tbl>`;
+  return `<w:tbl><w:tblPr>${rtl ? '<w:bidiVisual/>' : ''}<w:tblW w:w="${w.reduce((a, b) => a + b, 0)}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(edge).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${w.map(v => `<w:gridCol w:w="${v}"/>`).join('')}</w:tblGrid>${rows.map(r => `<w:tr>${r.map(cell).join('')}</w:tr>`).join('')}</w:tbl>`;
 }
 
 // Vector drawings (diagrams, charts): paths that curve, slant or form bars, grouped into boxes.
@@ -281,11 +313,14 @@ async function cut(page, found, items) {
 function gridTable({ cells, cols, rows, xs, ys, size }, avail, links, margin) {
   const k = Math.min(1, avail / (xs[cols] - xs[0]) / 20) * 20, w = Array.from({ length: cols }, (_, i) => Math.max(120, Math.floor((xs[i + 1] - xs[i]) * k)));
   const edge = s => `<w:${s} w:val="single" w:sz="4" w:color="808080"/>`, width = (c, n) => w.slice(c, c + n).reduce((a, b) => a + b, 0);
+  const rtl = rtlText(cells.flatMap(q => q.items.map(i => i.str)).join(''));
+  if (rtl) { cells = cells.map(q => ({ ...q, c: cols - q.c - q.cs })); w.reverse(); }
   const content = q => {
     const segs = segmentsOf(q.items).sort((a, b) => a.y - b.y || a.x - b.x), paras = [];
     for (const s of segs) {
       const last = paras[paras.length - 1], left = s.x - q.x0, right = q.x1 - s.end;
-      const align = Math.abs(left - right) < 4 && left > 8 ? 'center' : right < 9 && left > 20 ? 'right' : '';
+      // In a right-to-left paragraph Word counts "right" as the far (left) side.
+      const align = Math.abs(left - right) < 4 && left > 8 ? 'center' : rtlText(s.str) ? (left < 9 && right > 20 ? 'right' : '') : right < 9 && left > 20 ? 'right' : '';
       // A line that wrapped because the cell was full continues its paragraph.
       const wraps = last && s.y - last.y < s.size * 1.6 && align === last.align && q.x1 - last.end < Math.max(s.size * 6, (q.x1 - q.x0) * 0.3) && !/[.:!?]$/.test(last.str) && !LIST.test(s.str);
       if (wraps) { addRun(last.runs, ' ', s.runs[0]); s.runs.forEach(r => addRun(last.runs, r.t, r)); Object.assign(last, { y: s.y, end: s.end, str: s.str }); }
@@ -293,7 +328,7 @@ function gridTable({ cells, cols, rows, xs, ys, size }, avail, links, margin) {
     }
     return paras.map(p => { const x = para(p.runs, p.size, { links }); return p.align ? x.replace('</w:pPr>', `<w:jc w:val="${p.align}"/></w:pPr>`) : x; }).join('') || '<w:p/>';
   };
-  let out = `<w:tbl><w:tblPr><w:tblW w:w="${width(0, cols)}" w:type="dxa"/>${margin !== undefined && xs[0] - margin > 8 ? `<w:tblInd w:w="${Math.round((xs[0] - margin) * 20)}" w:type="dxa"/>` : ''}<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(edge).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${w.map(v => `<w:gridCol w:w="${v}"/>`).join('')}</w:tblGrid>`;
+  let out = `<w:tbl><w:tblPr>${rtl ? '<w:bidiVisual/>' : ''}<w:tblW w:w="${width(0, cols)}" w:type="dxa"/>${!rtl && margin !== undefined && xs[0] - margin > 8 ? `<w:tblInd w:w="${Math.round((xs[0] - margin) * 20)}" w:type="dxa"/>` : ''}<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(edge).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${w.map(v => `<w:gridCol w:w="${v}"/>`).join('')}</w:tblGrid>`;
   for (let r = 0; r < rows; r++) {
     out += `<w:tr><w:trPr><w:trHeight w:val="${Math.round(Math.min(700, ys[r + 1] - ys[r]) * 20)}"/></w:trPr>`;
     for (let c = 0; c < cols;) {
@@ -312,6 +347,10 @@ function shapeOf(b, box, above) {
   const { lines } = b, n = lines.length, lo = box.left, hi = box.right, mid = (lo + hi) / 2;
   const start = Math.min(...lines.map(l => l.x)), rest = n > 1 ? Math.min(...lines.slice(1).map(l => l.x)) : start, shape = {};
   if (lines.every(l => Math.abs((l.x + l.end) / 2 - mid) < 7 && l.x - lo > 18)) shape.align = 'center';
+  else if (b.rtl) {
+    if (n > 1 && lines.slice(0, -1).every(l => hi - l.end < 4 && l.x - lo < (n > 2 ? 4 : 1.5))) shape.align = 'both';
+    else if (lines.every(l => l.x - lo < 6 && hi - l.end > (hi - lo) * 0.3)) shape.align = 'right';
+  }
   else if (lines.every(l => hi - l.end < 6 && l.x - lo > (hi - lo) * 0.3)) shape.align = 'right';
   else {
     if (n > 1 && lines.slice(0, -1).every(l => hi - l.end < (n > 2 ? 4 : 1.5))) shape.align = 'both';
@@ -319,7 +358,8 @@ function shapeOf(b, box, above) {
     if (lines[0].x - rest > 9) shape.first = Math.round((lines[0].x - rest) * 20);
   }
   const pitch = n > 1 ? (lines[n - 1].y - lines[0].y) / (n - 1) : 0;
-  if (pitch > b.size * 1.3) shape.line = Math.round(Math.min(2, pitch / (b.size * 1.15)) * 240);
+  const natural = b.rtl ? 1.7 : 1.15;
+  if (pitch > b.size * Math.max(1.3, natural)) shape.line = Math.round(Math.min(2, pitch / (b.size * natural)) * 240);
   const gap = above === undefined ? 0 : lines[0].y - above - (pitch || b.size * 1.2);
   if (gap > 2) shape.before = Math.round(Math.min(160, gap) * 20);
   return shape;
@@ -421,20 +461,33 @@ export async function convert(file, stopped, progress = () => {}, { language } =
   const assets = PDFJS.replace('build/', '');
   const doc = await lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, cMapUrl: assets + 'cmaps/', cMapPacked: true, standardFontDataUrl: assets + 'standard_fonts/' }).promise
     .catch(e => { throw e?.name === 'InvalidPDFException' ? damaged() : e; });
-  const zip = new JSZip(), rels = [], pages = [], tally = {}, families = {}, links = new Map(), words = new Set(), cache = new Map(); let count = 0, scanned = 0, ocr = null, width = 1, failed = null; const inflight = new Set();
+  const zip = new JSZip(), rels = [], pages = [], tally = {}, families = {}, links = new Map(), words = new Set(), cache = new Map(); let real; let count = 0, scanned = 0, ocr = null, width = 1, failed = null; const inflight = new Set();
   try {
     for (let n = 1; n <= doc.numPages; n++) {
       if (stopped()) throw Error('cancelled');
       progress((n - 1) / doc.numPages * 95);
       // A page that cannot be read stops the job: never hand back a document with pages missing.
       const page = await doc.getPage(n).catch(() => { throw damaged(); }), vp = page.getViewport({ scale: 1 });
-      const content = await page.getTextContent(), seen = {};
+      let content = await page.getTextContent(), seen = {}, from = page, slanted = false;
+      if (content.items.some(it => RTL.test(it.str)) && (content.items.map(it => it.str).join('').match(JUNK) || []).length) {
+        await page.getOperatorList();
+        slanted = content.items.some(it => page.commonObjs.has(it.fontName) && /nastaliq|nastaleeq/i.test(page.commonObjs.get(it.fontName).name || ''));
+      }
+      // Urdu and Arabic are read from a copy that keeps their real letters (see pdf2word-text.js).
+      if (content.items.some(it => RTL.test(it.str) || /[\u0000-\u0008\u000E-\u001F]/.test(it.str))) {
+        if (real === undefined) real = await import('./pdf2word-text.js').then(m => file.arrayBuffer().then(m.textCopy)).then(b => b && lib.getDocument({ data: b, isEvalSupported: false, cMapUrl: assets + 'cmaps/', cMapPacked: true, standardFontDataUrl: assets + 'standard_fonts/' }).promise).catch(() => null);
+        if (real) { from = await real.getPage(n); content = await from.getTextContent(); content.items.forEach(it => { it.str = it.str.replace(/\u200B/g, ''); }); await from.getOperatorList(); }
+      }
       // Scanned pages are rendered whole, so their drawing commands are not decoded twice.
       // A text layer of unmapped glyphs is worse than none: such a page is read like a scan.
       if (unreadable(content.items)) content.items = [];
+      const all_ = content.items.map(it => it.str).join(''), broken = RTL.test(all_) && (all_.match(JUNK) || []).length > all_.replace(/\s/g, '').length * 0.03
+        // Nastaliq stacks letters on a slant; where its letter map is incomplete the words come out wrong.
+        || slanted;
+      if (broken) content.items = [];
       const list = content.items.some(it => it.str.trim()) ? await page.getOperatorList() : null;
       const fonts = id => seen[id] || (seen[id] = (() => {
-        const f = page.commonObjs.has(id) ? page.commonObjs.get(id) : null, name = f?.name || '';
+        const f = from.commonObjs.has(id) ? from.commonObjs.get(id) : null, name = f?.name || '';
         const family = content.styles[id]?.fontFamily;
         return { f: familyOf(name), b: !!f?.bold || /bold|black|heavy|-medi|demi/i.test(name), i: !!f?.italic || /italic|oblique|ital$/i.test(name), m: family === 'monospace' || /mono|courier|consol|cmtt|inconsolata/i.test(name), serif: family === 'serif' || /times|roman|nimbusrom|^([A-Z]{6}\+)?(cm|lm)r|serif(?!.*sans)|georgia|garamond|minion|cambria/i.test(name) };
       })());
@@ -465,7 +518,8 @@ export async function convert(file, stopped, progress = () => {}, { language } =
         if (lifted.length) { text = document.createElement('canvas'); text.width = c.width; text.height = c.height; const g = text.getContext('2d'); g.drawImage(c, 0, 0); g.fillStyle = '#fff'; for (const a of lifted) g.fillRect(a.x * big.scale, a.y * big.scale, a.w * big.scale, a.h * big.scale); }
         page.cleanup();
         const job = (async () => {
-        const read = white(c) ? null : await ocr.read(text, big.scale);
+        // OCR can change digits and letters, so a page whose own text is broken stays a picture.
+        const read = white(c) || broken ? null : await ocr.read(text, big.scale);
         if (read) {
           const crops = [];
           for (const a of read.areas) {
@@ -509,7 +563,7 @@ export async function convert(file, stopped, progress = () => {}, { language } =
     await Promise.all(inflight);
     if (failed) throw failed;
     if (stopped()) throw Error('cancelled');
-  } finally { doc.destroy(); ocr?.close(); }
+  } finally { doc.destroy(); real?.destroy(); ocr?.close(); }
   const running = furniture(pages);
   for (const out of pages) {
     const { segs, pics, turned, tables = [] } = out; if (!segs) continue;
