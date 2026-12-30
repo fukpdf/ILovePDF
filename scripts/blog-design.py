@@ -57,8 +57,8 @@ with sync_playwright() as p:
             if not os.path.isfile(page): return m[0]
             t = open(page).read()
             icon = re.search(r'<div class="ticon">(<svg.*?</svg>)</div>', t, re.S)
-            sub = re.search(r'<p class="sub">(.*?)</p>', t, re.S)
             name = re.search(r'blog-tool-card-name">(.*?)</span>', m[0], re.S)[1]
-            return f'<a href="/{m[1]}" class="blog-tool-card"><span class="blog-tool-card-icon">{icon[1] if icon else ""}</span><span class="blog-tool-card-name">{name}</span><span class="blog-tool-card-text">{sub[1] if sub else ""}</span><span class="blog-tool-card-go">Open tool →</span></a>'
+            return f'<a href="/{m[1]}">{icon[1] if icon else ""}{name}</a>'
         h = re.sub(r'<a href="/([\w-]+)" class="blog-tool-card">.*?</a>', card, h, flags=re.S)
+        h = h.replace('class="blog-tool-card-grid"', 'class="next"')  # same component as the download page
         open(f, 'w').write(h)
