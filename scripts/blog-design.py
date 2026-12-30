@@ -49,4 +49,7 @@ with sync_playwright() as p:
         h = re.sub(r'(<ul class="blog-trust-strip".*?</ul>)', lambda m: m[1] + f'<!--gd--><section class="guide-shots" aria-label="Screenshots">{figs}</section><!--/gd-->', h, count=1, flags=re.S)
         h = h.replace('By ILovePDF ·', 'By Muhammad Safdar ·').replace('"author":{"@type":"Organization","name":"ILovePDF","url":"https://ilovepdf.cyou"}', '"author":{"@type":"Person","name":"Muhammad Safdar"}')
         h = re.sub(r'<p>[^<]{0,60}is one of 35\+ free tools in the ILovePDF suite.*?</p>', lambda m: '<p>That is all there is to it. Try it once with a copy of your file, check the result, and you will know the steps for next time. ' + (re.search(r'Give it a spin:.*?(?=</p>)', m[0], re.S) or [''])[0] + '</p>', h, flags=re.S)
+        mins = max(1, round(len(re.sub(r'<svg.*?</svg>|<script.*?</script>|<[^>]+>', ' ', h.split('<main', 1)[1].split('</main>')[0], flags=re.S).split()) / 200))
+        h = re.sub(r'(<ul class="blog-trust-strip"[^>]*>)', lambda m: m[1] + f'<!--gd--><li class="read">{mins} min read</li><!--/gd-->', h, count=1)
+        h = h.replace('<div class="blog-cta-box blog-cta-end">', '<!--gd--><div class="author-card"><b aria-hidden="true">MS</b><div><small>Written by</small><strong>Muhammad Safdar</strong></div></div><!--/gd--><div class="blog-cta-box blog-cta-end">', 1)
         open(f, 'w').write(h)
