@@ -2,6 +2,8 @@
 
 ## START HERE (30 Dec 2026, latest)
 
+Blog design approved and merged: read docs/BLOG_DESIGN.md before touching blogs.
+
 Phase 3 started: false claims (server upload, deletion in minutes, 100 MB account, rate limit, button names) fixed in 37 guides.
 Not done: full line-by-line guide review, how-to/FAQ on tool pages, new articles, About/Contact/Security pages.
 "Why choose" card text does not show at 360/768 px on the merge guide (not fixed).
