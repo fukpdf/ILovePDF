@@ -61,4 +61,12 @@ with sync_playwright() as p:
             return f'<a href="/{m[1]}">{icon[1] if icon else ""}{name}</a>'
         h = re.sub(r'<a href="/([\w-]+)" class="blog-tool-card">.*?</a>', card, h, flags=re.S)
         h = h.replace('class="blog-tool-card-grid"', 'class="next"')  # same component as the download page
+        # the homepage's own seal badges, then a small label on each main heading
+        seals = dict((re.search(r'<b>(.*?)</b>', x)[1], x) for x in re.findall(r'<figure class="seal".*?</figure>', open('content/home.html').read(), re.S))
+        names = (['AES-256'] if slug == 'protect-pdf' else []) + ['Private', 'No sign-up', 'Free']
+        row = ''.join(seals[n] for n in names)
+        if slug == 'translate-pdf': row = row.replace('Files stay with you', 'Asks before sending')
+        h = re.sub(r'<ul class="blog-trust-strip".*?</ul>', lambda m: m[0] + f'<!--gd--><div class="rich guide-seals"><div class="seals">{row}</div></div><!--/gd-->', h, count=1, flags=re.S)
+        for hid, label, colour in [('how-to', 'Step by step', '#f38020'), ('why', 'Benefits', '#1f8a4c'), ('use-cases', 'Real use', '#2b6cd4'), ('tips', 'Pro tips', '#c2410c'), ('faq', 'Help', '#7c3aed')]:
+            h = re.sub(rf'(<h2 id="{hid}">)', lambda m: f'<!--gd--><span class="gbadge" style="--c:{colour}">{label}</span><!--/gd-->' + m[1], h, count=1)
         open(f, 'w').write(h)
