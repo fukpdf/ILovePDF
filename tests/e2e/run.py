@@ -70,6 +70,9 @@ with sync_playwright() as p:
         pg.fill('.range', '1-2, 3'); pg.check('[value=ranges]')
         if os.environ.get('SHOT2'): pg.screenshot(path=os.environ['SHOT2'])
         z = zipfile.ZipFile(io.BytesIO(result(pg)[1])); assert [pages(z.read(n)) for n in z.namelist()] == [['P1', 'P2'], ['P3']]
+    def locked_office(pg):
+        pg.wait_for_function("document.querySelector('.msg').textContent.includes('password protected')")
+    test('locked docx message', 'word-to-pdf', upload('locked.docx', bytes.fromhex('D0CF11E0A1B11AE1') + bytes(2000)), locked_office)
     test('split ranges', 'split', [pdf('P', 3)], split_ranges)
     def shot(pg, n):
         if os.environ.get('SHOTS'): pg.screenshot(path=f"{os.environ['SHOTS']}/{n}.png")

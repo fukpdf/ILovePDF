@@ -1,4 +1,5 @@
 import {showResult,clearResult} from './result.js';
+import {problem} from './validate.js';
 // One upload -> preview -> download screen. A tool differs only by its entry here.
 const TOOLS={merge:{min:2,go:'Merge PDF',out:'merged.pdf',busy:'Merging'},split:{min:1,pages:true,out:'pages.pdf',busy:'Splitting'},organize:{min:1,pages:true,grid:true,worker:'split',out:'organized.pdf',busy:'Organizing'},rotate:{min:1,pages:true,grid:true,worker:'split',out:'rotated.pdf',busy:'Rotating'}};
 const CDN='/vendor/';
@@ -107,10 +108,6 @@ export function mount(main){
   // Engines that run correctly in engine-worker.js, and engines that already use WorkerPool.
   const OWN=new Set(['compress','protect','unlock','repair','jpg-to-pdf','crop-image','resize-image','image-filters']),FILES=new Set(['image-compressor','image-converter','zip-builder']),POOL=new Set([...FILES,'pdf-to-word','workflow','rotate','organize','crop','page-numbers','watermark','sign','edit','compare']);
   let queue=Promise.resolve();
-  const SIG={pdf:'%PDF-',docx:'PK',xlsx:'PK',pptx:'PK',jpg:'\xFF\xD8',jpeg:'\xFF\xD8',png:'\x89PNG',webp:'RIFF'};
-  async function problem(f){if(!f.size)return `${f.name} is empty.`;const ext=f.name.split('.').pop().toLowerCase(),sig=SIG[ext];if(!sig)return '';
-    const head=String.fromCharCode(...new Uint8Array(await f.slice(0,1024).arrayBuffer()));
-    return (ext==='pdf'?head.includes(sig):head.startsWith(sig))?'':`${f.name} is damaged or is not a real .${ext} file.`;}
   const cancel=()=>{job++;abort?.();abort=null;worker?.terminate();worker=null;window.WorkerPool?.terminateAll?.()};
   const guard=work=>new Promise((res,rej)=>{abort=()=>rej(Error('cancelled'));work.then(res,rej)});
   const stop=document.createElement('button');stop.className='link';stop.dataset.a='cancel';stop.textContent='Cancel';$('[data-step=busy]')?.append(stop);
