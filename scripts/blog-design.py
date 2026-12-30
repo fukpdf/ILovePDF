@@ -17,12 +17,25 @@ def shot(pg, name):
     pg.add_style_tag(content='header.top{display:none!important}'); pg.wait_for_timeout(700)
     im = Image.open(io.BytesIO(pg.locator('main').screenshot(animations='disabled'))).convert('RGB')
     im.crop((0, 0, im.width, min(im.height, 760))).save(f'public/blog/img/{name}.webp', quality=80)
-STEPS = [('upload', 'Step 1: Upload', 'Choose your file or drop it on the page.'), ('preview', 'Step 2: Preview', 'Check your file and set the options.'), ('download', 'Step 3: Download', 'Save the finished file to your device.')]
+STEPS = [('upload', 'Upload screen', 'Choose your file or drop it on the page.'), ('preview', 'Preview screen', 'Check your file and set the options.'), ('download', 'Download screen', 'Save the finished file to your device.')]
+def place_shots(h, figs):
+    """Put each screenshot inside the how-to step it shows: upload under the file-choosing step,
+    preview under the step after it (options / order), download under the last step."""
+    m = re.search(r'<h2 id="how-to">.*?<ol>(.*?)</ol>', h, re.S)
+    items = re.findall(r'<li>.*?</li>', m[1], re.S) if m else []
+    if len(items) < 3: print('no step list, screenshots not placed'); return h
+    up = next((i for i, x in enumerate(items[:-2]) if re.search(r'<strong>[^<]*(select|upload|drag|drop|choose|add|paste)', x, re.I)), 0)
+    where = {up: 'upload', up + 1: 'preview', len(items) - 1: 'download'}
+    new = m[1]
+    for i, k in where.items():
+        if k in figs: new = new.replace(items[i], items[i][:-5] + f'<!--gd--><div class="guide-shots">{figs[k]}</div><!--/gd--></li>')
+    return h[:m.start(1)] + new + h[m.end(1):]
+only = [a for a in sys.argv[1:] if not a.startswith('--')]  # e.g. merge-pdf
 with sync_playwright() as p:
     ctx = p.chromium.launch().new_context(viewport={'width': 760, 'height': 900}, reduced_motion='reduce', service_workers='block'); ctx.route('**/*', serve)
     for f in sorted(glob.glob('public/blog/*-guide.html')):
         slug = os.path.basename(f)[:-11]; tool = f'public/{slug}.html'
-        if not os.path.isfile(tool): continue
+        if not os.path.isfile(tool) or (only and slug not in only): continue
         src = open(tool).read(); tid = re.search(r'data-tool="([\w-]+)"', src)[1]
         if '--html-only' not in sys.argv:
             pg = ctx.new_page(); pg.set_default_timeout(12000)
@@ -41,12 +54,12 @@ with sync_playwright() as p:
             except Exception as e: print('partial', slug, str(e).split('\n')[0][:80], flush=True)
             pg.close()
         h = open(f).read()
-        figs = ''.join(f'<figure><figcaption><b>{t}</b><span>{d}</span></figcaption><img src="/blog/img/{slug}-{k}.webp" alt="{slug.replace("-", " ")} {k} page" loading="lazy" width="{Image.open(x).width}" height="{Image.open(x).height}"></figure>'
-                       for k, t, d in STEPS for x in [f'public/blog/img/{slug}-{k}.webp'] if os.path.isfile(x))
+        figs = {k: f'<figure><img src="/blog/img/{slug}-{k}.webp" alt="{slug.replace("-", " ")} {k} page" loading="lazy" width="{Image.open(x).width}" height="{Image.open(x).height}"><figcaption><b>{t}</b><span>{d}</span></figcaption></figure>'
+                for k, t, d in STEPS for x in [f'public/blog/img/{slug}-{k}.webp'] if os.path.isfile(x)}
         logo = re.search(r'<div class="ticon">(<svg.*?</svg>)</div>', src, re.S)[1]
         h = re.sub(r'<!--gd-->.*?<!--/gd-->', '', h, flags=re.S)
         h = re.sub(r'(<header class="blog-article-header">)', lambda m: m[1] + f'<!--gd--><div class="guide-logo">{logo}</div><!--/gd-->', h, count=1)
-        h = re.sub(r'(<ul class="blog-trust-strip".*?</ul>)', lambda m: m[1] + f'<!--gd--><section class="guide-shots" aria-label="Screenshots">{figs}</section><!--/gd-->', h, count=1, flags=re.S)
+        h = place_shots(h, figs)
         h = h.replace('By ILovePDF ·', 'By Muhammad Safdar ·').replace('"author":{"@type":"Organization","name":"ILovePDF","url":"https://ilovepdf.cyou"}', '"author":{"@type":"Person","name":"Muhammad Safdar"}')
         h = re.sub(r'<p>[^<]{0,60}is one of 35\+ free tools in the ILovePDF suite.*?</p>', lambda m: '<p>That is all there is to it. Try it once with a copy of your file, check the result, and you will know the steps for next time. ' + (re.search(r'Give it a spin:.*?(?=</p>)', m[0], re.S) or [''])[0] + '</p>', h, flags=re.S)
         mins = max(1, round(len(re.sub(r'<svg.*?</svg>|<script.*?</script>|<[^>]+>', ' ', h.split('<main', 1)[1].split('</main>')[0], flags=re.S).split()) / 200))
