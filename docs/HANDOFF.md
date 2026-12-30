@@ -2,13 +2,20 @@
 
 ## START HERE (30 Dec 2026, latest)
 
+Phase 2 (part 1) done, not deployed: `scripts/seo.cjs` (runs at the end of the build) sets tool titles, descriptions,
+og/Twitter tags, homepage JSON-LD, `public/sitemap.xml` (89 URLs) and `scripts/lastmod.json`. One H1 per page
+(extra headings are `h2.h1`; CSS covers both). Tool steps pixel-identical before/after at 360/430/768/1366/1920
+(Chromium); calculator article heading changed tag only. `public/og-image.png` is new, owner to approve.
+Left in Phase 2: related links (visible change, needs permission), speed and accessibility audits; 36 blog titles
+over 60 characters; "2024" in best-pdf-tools title; blog index says 35 tools.
+
 Live: https://ilovepdf.cyou (build is older than main: About "See all tools" still points to /#tools-root).
-Plan and checklist: docs/ROADMAP.md (11 done, 27 open).
+Plan and checklist: docs/ROADMAP.md (16 done, 22 open).
 
 Done today, in `main`, not deployed: bookmarks kept in merge/split/reorder (test: tests/e2e/bookmarks.py);
 About link and 5 dead sitemap URLs fixed. run.py 79 pass, npm test 131 pass, 41 cards click-tested (Chromium).
 
-Next: Phase 2 technical SEO. Waiting on owner: name decision, ratings/About text, announcement popup, deploy log.
+Waiting on owner: name decision, ratings/About text, announcement popup, deploy log.
 Also still open from the engine work: PDF to Word fidelity (owner's file not received), then Office to PDF.
 
 Rules (current): work on `ui-home-v2`, merge to `main` with `[skip ci]`; deploy and force push only with permission;
@@ -18,6 +25,9 @@ screenshots; no Replit Agent; never write a token into the repo; reply in short 
 ## Engine work, 29 Dec 2026 (PDF to Word/Excel are in `main`; newer work on `ui-home-v2`; not deployed)
 
 ### Next chat: start here (30 Dec 2026)
+
+Roadmap: `docs/ENGINES.md`; progress: `docs/CHECKLIST.md` (update both after every engine).
+Latest: `tracemonkey.pdf` now 15 pages from 14 in LibreOffice (was 20): auto-hyphenation for English sources that hyphenate, and 0.1pt tighter letters in two-column text. Page 15 is reference-list overflow. Word recall 99.95% on this file, e2e 79 pass. Not checked in Microsoft Word; LibreOffice needs `hyphen-en-us` to reproduce. Owner's file still not received.
 
 Done and merged to `main` (not deployed): PDF to Word, PDF to Excel, OCR PDF.
 

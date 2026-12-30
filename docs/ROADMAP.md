@@ -1,6 +1,6 @@
 # Roadmap aur checklist (30 Dec 2026)
 
-38 kaam: 11 ho chuke, 27 baqi. Design, colors, logo, upload/download pages nahi badalne.
+38 kaam: 16 ho chuke, 22 baqi. Design, colors, logo, upload/download pages nahi badalne.
 
 ## Pehla faisla: naam
 "ILovePDF" ilovepdf.com ka brand hai (footer par registered nishan). International jaane se pehle naya naam/domain (owner ka faisla; WIPO check, trademark wakeel).
@@ -12,7 +12,7 @@
 - aggregateRating 4.9 (742, 896) numbers-to-words aur currency-converter par; asli na hon to hatana.
 - ilovepdf.com ke muqable mein missing: PDF to PDF/A, PDF Forms, PDF to Markdown.
 
-## Ho chuka (11)
+## Ho chuka (11, aur Phase 2 ke 5 neeche)
 - [x] 41 tools, homepage links click test (Chromium)
 - [x] Files upload nahi hoti (Translate PDF pooch kar)
 - [x] Homepage/upload/download design (owner OK)
@@ -34,11 +34,11 @@
 - [ ] Page-not-found (tool.html) ka ghalat privacy text
 
 ## Phase 2: Technical SEO (design nahi badalta)
-- [ ] Sitemap build se: sab tools/guides, lastmod, clean URLs
-- [ ] Har page par aik H1
-- [ ] Har tool ka apna title/description
-- [ ] og:image PNG + Twitter cards
-- [ ] Homepage Organization/WebSite structured data
+- [x] Sitemap build se: sab tools/guides, lastmod, clean URLs (main mein, live nahi)
+- [x] Har page par aik H1 (main mein, live nahi)
+- [x] Har tool ka apna title/description (main mein, live nahi)
+- [x] og:image PNG + Twitter cards (main mein, live nahi)
+- [x] Homepage Organization/WebSite structured data (main mein, live nahi)
 - [ ] Related guides/tools links
 - [ ] Speed audit (opening animation se pehle poochna)
 - [ ] Accessibility audit
