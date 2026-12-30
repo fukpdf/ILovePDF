@@ -1,6 +1,6 @@
 """Guide design: real screenshots of each tool, tool logo, author. Safe to re-run. Needs playwright, pillow, reportlab."""
 import os, re, io, glob, sys
-from PIL import Image
+from PIL import Image, ImageDraw
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 head = open('tests/e2e/run.py').read().split('outside = []')[0].replace('__file__', "os.path.abspath('tests/e2e/run.py')")
 exec(head)
@@ -13,11 +13,28 @@ def serve(route):
     if not os.path.isfile(f): return route.fulfill(status=404, body='')
     route.fulfill(body=open(f, 'rb').read(), content_type='text/javascript' if f.endswith(('.js', '.mjs')) else mimetypes.guess_type(f)[0] or 'text/html')
 os.makedirs('public/blog/img', exist_ok=True)
-def shot(pg, name):
+def pointer(im, x, y):
+    """White mouse arrow with click marks, its tip at (x, y)."""
+    n = 4; layer = Image.new('RGBA', (110 * n, 110 * n)); d = ImageDraw.Draw(layer); o = 40  # tip inside the layer
+    P = lambda pts: [((o + a) * n, (o + b) * n) for a, b in pts]
+    d.ellipse(P([(-19, -19), (19, 19)]), fill=(243, 128, 32, 70), outline=(243, 128, 32, 255), width=3 * n)
+    for seg in ([(-27, 0), (-37, 0)], [(-19, -19), (-27, -27)], [(0, -27), (0, -37)], [(19, -19), (27, -27)], [(-19, 19), (-27, 27)]):
+        d.line(P(seg), fill=(255, 255, 255, 255), width=8 * n); d.line(P(seg), fill=(15, 23, 42, 255), width=4 * n)
+    arrow = P([(0, 0), (0, 46), (11, 36), (18, 53), (28, 49), (21, 33), (35, 33)])
+    d.line(arrow + arrow[:2], fill=(15, 23, 42, 255), width=7 * n, joint='curve'); d.polygon(arrow, fill=(255, 255, 255, 255))
+    layer = layer.resize((110, 110), Image.LANCZOS); im.paste(layer, (round(x) - o, round(y) - o), layer)
+def shot(pg, name, target):
     pg.add_style_tag(content='header.top{display:none!important}'); pg.wait_for_timeout(700)
     im = Image.open(io.BytesIO(pg.locator('main').screenshot(animations='disabled'))).convert('RGB')
-    im.crop((0, 0, im.width, min(im.height, 760))).save(f'public/blog/img/{name}.webp', quality=80)
-STEPS = [('upload', 'Upload screen', 'Choose your file or drop it on the page.'), ('preview', 'Preview screen', 'Check your file and set the options.'), ('download', 'Download screen', 'Save the finished file to your device.')]
+    im = im.crop((0, 0, im.width, min(im.height, 760)))
+    box, main = pg.locator(target).first.bounding_box(), pg.locator('main').bounding_box()
+    w = box['width']  # small button: its centre; wide button: near the right edge, clear of the label
+    x, y = box['x'] - main['x'] + (w / 2 if w < 60 else w - 12), box['y'] - main['y'] + box['height'] * .62
+    assert 0 < x < im.width and 0 < y < im.height, f'{name}: click target outside the screenshot'
+    pointer(im, x, y); im.save(f'public/blog/img/{name}.webp', quality=85)
+STEPS = [('upload', 'Upload screen', 'Click the button to choose your file.'), ('preview', 'Preview screen', 'Check your file and set the options.'),
+         ('go', 'Start', 'Click this button to start.'), ('download', 'Download screen', 'Click Download to save the file.')]
+MOVE = '[data-step=preview] .files button[aria-label="Move later"]'
 def place_shots(h, figs):
     """Put each screenshot inside the how-to step it shows: upload under the file-choosing step,
     preview under the step after it (options / order), download under the last step."""
@@ -26,6 +43,7 @@ def place_shots(h, figs):
     if len(items) < 3: print('no step list, screenshots not placed'); return h
     up = next((i for i, x in enumerate(items[:-2]) if re.search(r'<strong>[^<]*(select|upload|drag|drop|choose|add|paste)', x, re.I)), 0)
     where = {up: 'upload', up + 1: 'preview', len(items) - 1: 'download'}
+    if 'go' in figs: where[next((i for i in range(up + 2, len(items) - 1) if re.search(r'<strong>[^<]*(process|click|merge|start)', items[i], re.I)), up + 2)] = 'go'
     new = m[1]
     for i, k in where.items():
         if k in figs: new = new.replace(items[i], items[i][:-5] + f'<!--gd--><div class="guide-shots">{figs[k]}</div><!--/gd--></li>')
@@ -40,22 +58,26 @@ with sync_playwright() as p:
         if '--html-only' not in sys.argv:
             pg = ctx.new_page(); pg.set_default_timeout(12000)
             try:
-                pg.goto('http://site.test/' + slug); pg.wait_for_timeout(300); shot(pg, slug + '-upload')
+                pg.goto('http://site.test/' + slug); pg.wait_for_timeout(300); shot(pg, slug + '-upload', '[data-step=upload] [data-a=pick]')
                 inp = pg.locator('input[type=file]')
                 if inp.count():
                     acc = inp.get_attribute('accept')
                     if '.pdf' in acc: files = [pdf('Page', 3, True), pdf('Annex', 2, True)] if inp.get_attribute('multiple') is not None else pdf('Report', 3, True)
                     else: files = next(v for k, v in INPUT.items() if k in acc or (k == '.jpg' and 'image' in acc))
-                    inp.set_input_files(files); pg.wait_for_selector('[data-step=preview]:not([hidden])'); shot(pg, slug + '-preview')
+                    inp.set_input_files(files); pg.wait_for_selector('[data-step=preview]:not([hidden])'); pg.wait_for_selector('.go:not([disabled])')
+                    moves = pg.locator(MOVE).count() > 1
+                    shot(pg, slug + '-preview', MOVE if moves else '.go')
+                    if moves: shot(pg, slug + '-go', '.go')
                     for k, v in {'password': 'demo123', 'text': 'DEMO', 'signatureText': 'M. Safdar'}.items():
                         el = pg.locator(f'[name={k}]')
                         if el.count(): el.first.fill(v)
-                    pg.click('.go'); pg.wait_for_selector('.dl', state='visible'); shot(pg, slug + '-download')
+                    pg.click('.go'); pg.wait_for_selector('.dl', state='visible'); shot(pg, slug + '-download', '.dl')
             except Exception as e: print('partial', slug, str(e).split('\n')[0][:80], flush=True)
             pg.close()
         h = open(f).read()
         figs = {k: f'<figure><img src="/blog/img/{slug}-{k}.webp" alt="{slug.replace("-", " ")} {k} page" loading="lazy" width="{Image.open(x).width}" height="{Image.open(x).height}"><figcaption><b>{t}</b><span>{d}</span></figcaption></figure>'
                 for k, t, d in STEPS for x in [f'public/blog/img/{slug}-{k}.webp'] if os.path.isfile(x)}
+        if 'go' in figs: figs['preview'] = figs['preview'].replace('Check your file and set the options.', 'Use the arrows under a file to change the order.')
         logo = re.search(r'<div class="ticon">(<svg.*?</svg>)</div>', src, re.S)[1]
         h = re.sub(r'<!--gd-->.*?<!--/gd-->', '', h, flags=re.S)
         h = re.sub(r'(<header class="blog-article-header">)', lambda m: m[1] + f'<!--gd--><div class="guide-logo">{logo}</div><!--/gd-->', h, count=1)
