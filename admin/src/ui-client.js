@@ -72,12 +72,12 @@ tools:['WEBSITE','PDF Tools','tools.view',()=>soon('Full control of each PDF too
 switches:['WEBSITE','Tool switches','tools.configure',()=>content.Tools()],
 ai:['AI','AI Control Center','ai.view',()=>soon('Connect AI services safely.',['Providers, API keys and models','Prompts, limits and costs'])],
 users:['MANAGEMENT','Users & Permissions','users.view',usersPage],
-security:['MANAGEMENT','Security Center',null,securityPage],
+security:['MANAGEMENT','Security Center',null,async()=>[await securityPage(),await securityOverview()].flat()],
 approvals:['MANAGEMENT','Approval Center','approvals.approve',approvalsPage],
 analytics:['MANAGEMENT','Analytics','analytics.view',()=>soon('Traffic and tool reports from real sources.',['Visitors and countries','Tool usage and errors'])],
 infrastructure:['SYSTEM','Infrastructure','settings.configure',()=>soon('Health of your Cloudflare and hosting services.',['Service status and deployments','Alerts and maintenance mode'])],
 backup:['SYSTEM','Backup & Recovery','backup.view',()=>soon('Scheduled, verified backups.',['Automatic database backups','Restore testing'],card('Available now: manual content backup'),...content.Backup())],
-activity:['SYSTEM','Activity Logs','audit.view',activityPage],
+activity:['SYSTEM','Activity Logs','audit.view',async()=>[integrityCard(),await activityPage()].flat()],
 settings:['SYSTEM','Settings','settings.view',settingsPage]};
 const soonIds=['website','tools','ai','analytics','infrastructure','backup'];
 
@@ -96,6 +96,10 @@ boss?el('button',{className:d.on?'danger':'go',textContent:d.on?'Turn off':'Turn
 ...pending.map(r=>{const[a,reason]=field('Reason (optional)','');return card(r.summary,para('Asked by '+r.requester+' · '+when(r.created)+' · expires '+when(r.expires)),el('pre',{textContent:Object.entries(r.payload).filter(([k])=>k!=='id').map(([k,v])=>k+': '+v).join('\n')}),
 boss?el('div',{},a,el('div',{className:'row'},r.mine?el('span',{className:'badge',textContent:'Waiting for another Super Admin'}):el('button',{className:'go',textContent:'Approve',onclick:decide(r,true,reason)}),el('button',{className:'danger',textContent:r.mine?'Cancel request':'Reject',onclick:decide(r,false,reason)}))):null)}),
 card('History',table(['Request','By','Result','Decided by','Reason'],done.map(r=>[r.summary,r.requester,r.status,r.decider||'-',r.reason||'-'])))]}
+async function securityOverview(){const o=await api('overview');
+return[o.totals?el('div',{className:'grid'},...Object.entries(o.totals).map(([k,v])=>card(k,el('span',{className:'big',textContent:String(v)})))):null,
+card('Login history',table(['Time','Account','Event','Result'],o.logins.map(l=>[when(l.ts),l.actor==='-'?l.target||'-':l.actor,l.type.replace('login.','').replaceAll('_',' '),l.result])))].filter(Boolean)}
+function integrityCard(){const out=el('p');return card('Log integrity',para('Checks that recorded entries have not been changed or removed.'),el('button',{textContent:'Verify log',onclick:run(async()=>{const v=await api('audit/verify');out.className=v.intact?'ok':'bad';out.textContent=v.intact?v.checked+' entries verified. No tampering found.':'Check FAILED after '+v.checked+' entries. Contact the owner.'})}),out)}
 async function securityPage(){const s=await api('security'),out=el('div'),[a,o]=field('Current password','','password'),[b,n]=field('New password (12+ characters)','','password');
 return[el('div',{className:'grid'},card('Password','Set'),card('Two-step verification',el('span',{className:s.mfa?'ok':'bad',textContent:s.mfa?'On':'Off'}),el('br'),el('button',{textContent:'Move to a new phone',onclick:run(async()=>{const r=await api('mfa/start','POST',{}),[x,c]=field('Code from the new phone','');out.replaceChildren(card('Scan with your new phone',el('img',{src:r.qr,alt:'Authenticator QR code',width:200}),x,el('button',{className:'go',textContent:'Verify',onclick:run(async()=>{const v=await api('mfa/verify','POST',{code:c.value});codesScreen(v.codes,async()=>{await api('mfa/ack','POST',{});await route()})})})))})})),
 card('Recovery codes',el('span',{className:'big',textContent:s.recoveryLeft+' left'}),el('button',{textContent:'Make new codes',onclick:run(async()=>{const r=await api('recovery','POST',{});out.replaceChildren(card('New codes (shown once, old ones no longer work)',el('pre',{textContent:r.codes.join('\n')})))})})),
