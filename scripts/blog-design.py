@@ -23,17 +23,20 @@ def pointer(im, x, y):
     arrow = P([(0, 0), (0, 46), (11, 36), (18, 53), (28, 49), (21, 33), (35, 33)])
     d.line(arrow + arrow[:2], fill=(15, 23, 42, 255), width=7 * n, joint='curve'); d.polygon(arrow, fill=(255, 255, 255, 255))
     layer = layer.resize((110, 110), Image.LANCZOS); im.paste(layer, (round(x) - o, round(y) - o), layer)
-def shot(pg, name, target):
+def shot(pg, name, target, area='main'):
     pg.add_style_tag(content='header.top{display:none!important}'); pg.wait_for_timeout(700)
-    im = Image.open(io.BytesIO(pg.locator('main').screenshot(animations='disabled'))).convert('RGB')
-    im = im.crop((0, 0, im.width, min(im.height, 760)))
-    box, main = pg.locator(target).first.bounding_box(), pg.locator('main').bounding_box()
+    im = Image.open(io.BytesIO(pg.locator(area).first.screenshot(animations='disabled'))).convert('RGB')
+    box, main = pg.locator(target).first.bounding_box(), pg.locator(area).first.bounding_box()
     w = box['width']  # small button: its centre; wide button: near the right edge, clear of the label
     x, y = box['x'] - main['x'] + (w / 2 if w < 60 else w - 6), box['y'] - main['y'] + box['height'] * .82
+    top = round(max(0, min(y + 70, im.height) - 760))  # a button far down moves the 760px window down to it
+    im = im.crop((0, top, im.width, min(im.height, top + 760))); y -= top
     assert 0 < x < im.width and 0 < y < im.height, f'{name}: click target outside the screenshot'
     pointer(im, x, y); im.save(f'public/blog/img/{name}.webp', quality=85)
 STEPS = [('upload', 'Upload screen', 'Click the button to choose your file.'), ('preview', 'Preview screen', 'Check your file and set the options.'),
          ('go', 'Start', 'Click this button to start.'), ('download', 'Download screen', 'Click Download to save the file.')]
+CALC = {'numbers-to-words': ([('[name=number]', '1250')], '[data-a=copy]'),
+        'currency-converter': ([('[name=amount]', '100'), ('select[name=to]', 'PKR')], 'select[name=to]')}
 MOVE = '[data-step=preview] .files button[aria-label="Move later"]'
 def place_shots(h, figs):
     """Put each screenshot inside the how-to step it shows: upload under the file-choosing step,
@@ -41,8 +44,12 @@ def place_shots(h, figs):
     m = re.search(r'<h2 id="how-to">.*?<ol>(.*?)</ol>', h, re.S)
     items = re.findall(r'<li>.*?</li>', m[1], re.S) if m else []
     if len(items) < 3: print('no step list, screenshots not placed'); return h
-    up = next((i for i, x in enumerate(items[:-2]) if re.search(r'<strong>[^<]*(select|upload|drag|drop|choose|add|paste)', x, re.I)), 0)
-    where = {up: 'upload', up + 1: 'preview', len(items) - 1: 'download'}
+    up = next((i for i, x in enumerate(items[:-2]) if re.search(r'<strong>[^<]*(select|upload|drag|drop|choose|add|paste|enter)', x, re.I)), 0)
+    end = next((i for i in range(len(items) - 1, up, -1) if re.search(r'<strong>[^<]*(download|save|copy|read)', items[i], re.I)), len(items) - 1)
+    mid = up + 1
+    if 'go' not in figs:  # no extra shot: the preview, which points at the main button, goes under the step that says to click it
+        mid = next((i for i in range(up + 1, end) if re.search(r'<strong>[^<]*(process|click|merge|run)', items[i], re.I)), up + 1)
+    where = {up: 'upload', mid: 'preview', end: 'download'}
     if 'go' in figs: where[next((i for i in range(up + 2, len(items) - 1) if re.search(r'<strong>[^<]*(process|click|merge|start)', items[i], re.I)), up + 2)] = 'go'
     new = m[1]
     for i, k in where.items():
@@ -62,19 +69,31 @@ with sync_playwright() as p:
         if '--html-only' not in sys.argv:
             pg = ctx.new_page(); pg.set_default_timeout(12000)
             try:
-                pg.goto('http://site.test/' + slug); pg.wait_for_timeout(300); shot(pg, slug + '-upload', '[data-step=upload] [data-a=pick]')
+                pg.goto('http://site.test/' + slug); pg.wait_for_timeout(300); pg.add_style_tag(content='.calc .note{display:none}'); shot(pg, slug + '-upload', *(['[name=number], [name=amount]', '.card'] if slug in CALC else ['[data-step=upload] [data-a=pick]']))
                 inp = pg.locator('input[type=file]')
-                if inp.count():
+                if slug in CALC:
+                    fill, target = CALC[slug]
+                    for sel, v in fill: pg.select_option(sel, v) if 'select' in sel else pg.fill(sel, v)
+                    pg.wait_for_timeout(500)
+                    if slug != 'currency-converter': shot(pg, slug + '-preview', target)  # no rates offline: never show a made-up or failed result
+                elif inp.count():
                     acc = inp.get_attribute('accept')
                     if '.pdf' in acc: files = [pdf('Page', 3, True), pdf('Annex', 2, True)] if inp.get_attribute('multiple') is not None else pdf('Report', 3, True)
                     else: files = next(v for k, v in INPUT.items() if k in acc or (k == '.jpg' and 'image' in acc))
-                    inp.set_input_files(files); pg.wait_for_selector('[data-step=preview]:not([hidden])'); pg.wait_for_selector('.go:not([disabled])')
+                    inp.set_input_files(files); pg.wait_for_selector('[data-step=preview]:not([hidden])')
+                    if slug == 'redact-pdf':  # mark an area first, as the reader has to
+                        pg.wait_for_selector('.sheet canvas', state='visible'); pg.wait_for_timeout(500); pg.locator('.sheet canvas').evaluate("e => e.scrollIntoView({block: 'end'})"); b = pg.locator('.sheet canvas').bounding_box()
+                        y = b['y'] + b['height'] - 170  # low on the page, so the marked area is in the screenshot
+                        pg.mouse.move(b['x'] + 30, y); pg.mouse.down(); pg.mouse.move(b['x'] + b['width'] * .7, y + 60, steps=5); pg.mouse.up(); pg.evaluate('scrollTo(0, 0)')
+                    if slug == 'workflow-builder': pg.select_option('[name=step1]', 'rotate-90')
+                    pg.wait_for_selector('.go:not([disabled])')
                     moves = pg.locator(MOVE).count() > 1
                     shot(pg, slug + '-preview', MOVE if moves else '.go')
                     if moves: shot(pg, slug + '-go', '.go')
                     for k, v in {'password': 'demo123', 'text': 'DEMO', 'signatureText': 'M. Safdar'}.items():
                         el = pg.locator(f'[name={k}]')
                         if el.count(): el.first.fill(v)
+                    if slug == 'translate-pdf': raise Exception('translation needs an outside service: no download shot')
                     pg.click('.go'); pg.wait_for_selector('.dl', state='visible'); shot(pg, slug + '-download', '.dl')
             except Exception as e: print('partial', slug, str(e).split('\n')[0][:80], flush=True)
             pg.close()
@@ -82,6 +101,10 @@ with sync_playwright() as p:
         figs = {k: f'<figure><img src="/blog/img/{slug}-{k}.webp" alt="{slug.replace("-", " ")} {k} page" loading="lazy" width="{Image.open(x).width}" height="{Image.open(x).height}"><figcaption><b>{t}</b><span>{d}</span></figcaption></figure>'
                 for k, t, d in STEPS for x in [f'public/blog/img/{slug}-{k}.webp'] if os.path.isfile(x)}
         if 'go' in figs: figs['preview'] = figs['preview'].replace('Check your file and set the options.', 'Use the arrows under a file to change the order.')
+        if slug in CALC and 'preview' in figs:
+            figs['upload'] = figs['upload'].replace('Click the button to choose your file.', 'Click the box and type your number.')
+            figs['preview'] = figs['preview'].replace('Preview screen', 'Result').replace('Check your file and set the options.', 'Read the result on the screen.' if slug == 'currency-converter' else 'Click Copy result to copy the words.')
+        if slug == 'translate-pdf' and 'preview' in figs: figs['preview'] = figs['preview'].replace('Check your file and set the options.', 'Tick the agreement box, then click Translate.')
         logo = re.search(r'<div class="ticon">(<svg.*?</svg>)</div>', src, re.S)[1]
         h = re.sub(r'<!--gd-->.*?<!--/gd-->', '', h, flags=re.S)
         h = re.sub(r'(<header class="blog-article-header">)', lambda m: m[1] + f'<!--gd--><div class="guide-deco" aria-hidden="true">{deco()}</div><div class="guide-logo">{logo}</div><!--/gd-->', h, count=1)
@@ -108,4 +131,8 @@ with sync_playwright() as p:
         h = re.sub(r'<ul class="blog-trust-strip".*?</ul>', lambda m: m[0] + f'<!--gd--><div class="rich guide-seals"><div class="seals">{row}</div></div><!--/gd-->', h, count=1, flags=re.S)
         for hid, label, colour in [('how-to', 'Step by step', '#f38020'), ('why', 'Benefits', '#1f8a4c'), ('use-cases', 'Real use', '#2b6cd4'), ('tips', 'Pro tips', '#c2410c'), ('faq', 'Help', '#7c3aed')]:
             h = re.sub(rf'(<h2 id="{hid}">)', lambda m: f'<!--gd--><span class="gbadge" style="--c:{colour}">{label}</span><!--/gd-->' + m[1], h, count=1)
+        open(f, 'w').write(h)
+    for name in ['best-pdf-tools', 'support-the-project']:  # no single tool: site logo, no screenshots
+        f = f'public/blog/{name}.html'; h = re.sub(r'<!--gd-->.*?<!--/gd-->', '', open(f).read(), flags=re.S)
+        h = h.replace('<header class="blog-article-header">', f'<header class="blog-article-header"><!--gd--><div class="guide-deco" aria-hidden="true">{deco()}</div><div class="guide-logo"><img src="/shell/logo.png" alt="" width="96" height="96"></div><!--/gd-->', 1)
         open(f, 'w').write(h)

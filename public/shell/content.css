@@ -48,3 +48,15 @@ body:has(.guide-deco){overflow-x:clip}
 @media(max-width:340px){.guide-deco i:nth-child(4n+2){display:none}}
 .article .blog-article-header .guide-seals{content-visibility:visible;contain:none;overflow:visible}.article .blog-article-header .guide-seals .seal{background:none!important;box-shadow:none!important;border:0!important}
 .article .blog-article-header:has(.guide-deco){overflow:clip}
+
+/* plate colours: Cloudflare orange, deep curve (owner, 31 Dec 2026) */
+.article .blog-article-header:has(.guide-deco){background:linear-gradient(180deg,#f38020 0%,#f6901f 55%,#faae40 100%);border-radius:0 0 50% 50%/0 0 120px 120px;padding-bottom:124px;color:#111827}
+.article .blog-article-header:has(.guide-deco) :is(h1,.blog-meta,.blog-article-eyebrow>span){color:#111827}
+.article .blog-article-header:has(.guide-deco) .blog-article-eyebrow>span:first-child{background:#111827;color:#fff}
+.article:has(.guide-deco) .blog-breadcrumb,.article:has(.guide-deco) .blog-breadcrumb a{color:#111827}
+.article:has(.guide-deco)>.blog-breadcrumb{background:none}
+.article .blog-article-header .guide-seals .seal{background:#fff!important;border-radius:14px!important}
+.article .blog-article-header .guide-logo{width:max-content;margin-inline:auto;background:#fff;border-radius:24px;padding:6px 14px}
+@media(max-width:600px){.article .blog-article-header:has(.guide-deco){border-radius:0 0 50% 50%/0 0 70px 70px;padding-bottom:78px}}
+.article .blog-article-header:has(.guide-deco) .blog-article-eyebrow{flex-wrap:wrap}.article .blog-article-header:has(.guide-deco) .blog-article-eyebrow>span{white-space:normal;min-width:0;max-width:100%}
+.article:has(.guide-deco) .blog-breadcrumb{overflow:hidden;text-overflow:ellipsis}
