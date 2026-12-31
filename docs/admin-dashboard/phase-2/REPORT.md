@@ -1,4 +1,4 @@
-# Phase 2 report (parts 1 to 3)
+# Phase 2 report (parts 1 to 4)
 Approved by the owner. Verified locally only; not deployed.
 
 ## Added
@@ -13,10 +13,11 @@ If the rule is on and the other Super Admins are unavailable, only the Cloudflar
 | Fresh password + code for sensitive changes, passkeys, sessions, trusted devices, recovery codes, audit log, email alerts | From Phase 1; VERIFIED locally as described there |
 | Approval for other operations (secrets, backups, security settings), other secrets | NOT IMPLEMENTED |
 | Security overview and login history | COMPLETED & VERIFIED locally |
-| In-app notification history and preferences | PARTIALLY |
+| In-dashboard notification history with read state | COMPLETED & VERIFIED locally |
+| Notification preferences | NOT IMPLEMENTED |
 | Security policies (session limits, sign-in attempts, approval expiry) with history and restore; loosening needs approval when two-person approval is on | COMPLETED & VERIFIED locally |
 | Configurable verification level per operation | NOT IMPLEMENTED |
-| Progressive delays and lockout policy | PARTIALLY (request rate limits only) |
+| Progressive sign-in delay | IMPLEMENTED; basic limit verified locally |
 | Tamper-evident audit records (chained HMAC, Verify button) | COMPLETED & VERIFIED locally |
 | Emergency recovery workflow | PARTIALLY |
 | Cloudflare Access | Optional steps in admin/README.md; not configured |
@@ -28,3 +29,5 @@ If the rule is on and the other Super Admins are unavailable, only the Cloudflar
 Part 2 adds table `admin_audit_integrity` (re-run the schema command). The log check uses `AUDIT_KEY` if set, otherwise `SESSION_SECRET`; set `AUDIT_KEY` before first use, because changing the key makes older entries fail the check.
 
 Part 3 adds table `admin_policy_revisions` (re-run the schema command). Session limits moved from Settings to Security Policies.
+
+Part 4 adds two tables for sign-in delay and notifications (re-run the schema command).

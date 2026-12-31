@@ -99,7 +99,7 @@ try {
     await roles.getByRole('button', { name: 'Delete role' }).click(); await toast('Role deleted');
   });
   await step('notification bell and audit log', async () => {
-    await btn('Security alerts').click(); await page.getByRole('dialog').getByText('role.deleted').waitFor(); await btn('Close').click();
+    await btn('Security alerts').click(); await page.getByRole('dialog').getByText('A passkey was added').waitFor(); await shot('17-notifications'); await btn('Close').click();
     await open('activity', 'Activity Logs'); await page.getByRole('cell', { name: 'login.passkey' }).first().waitFor(); await shot('09-activity');
   });
   await step('log integrity and login history', async () => {
