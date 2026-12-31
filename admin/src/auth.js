@@ -5,6 +5,8 @@ import { hashPassword, verifyPassword, seal, open, sha, token, keyed } from './l
 import { event } from './audit.js';
 import { roles } from './rbac.js';
 import { getSettings } from './settings.js';
+import * as devices from './devices.js';
+import * as passkeys from './passkeys.js';
 
 const now = () => Math.floor(Date.now() / 1000);
 export const COOKIE_CLEAR = '__Host-admin=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0';
@@ -17,15 +19,19 @@ export const cleanName = n => { n = String(n || '').trim().toLowerCase(); if (!/
 export const cleanEmail = e => { e = String(e || '').trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || e.length > 120) throw Error('Enter a valid email'); return e; };
 
 // Creates the session and its audit entry together, replacing the old session (no fixation).
-async function start(env, req, user, stage, old, extra = []) {
-  const value = token(), cfg = await getSettings(env);
+async function start(env, req, user, stage, old, extra = [], device = null) {
+  const value = token(), cfg = await getSettings(env), sid = await sha(value);
+  const deviceId = device?.id ?? await devices.current(req, user.id);
   await env.DB.batch([
     ...(old ? [env.DB.prepare('DELETE FROM admin_sessions WHERE id=?').bind(old)] : []),
     // Extra statements run first: some delete other sessions and must not remove the new one.
     ...extra,
     env.DB.prepare('INSERT INTO admin_sessions(id,admin_id,stage,created,seen,device,country) VALUES(?,?,?,?,?,?,?)')
-      .bind(await sha(value), user.id, stage, now(), now(), (req.headers.get('user-agent') || '').slice(0, 160), req.cf?.country || '?')]);
-  return { stage, cookie: `__Host-admin=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${cfg.lifetimeHours * 3600}` };
+      .bind(sid, user.id, stage, now(), now(), (req.headers.get('user-agent') || '').slice(0, 160), req.cf?.country || '?'),
+    ...(device ? [device.statement] : []),
+    ...(deviceId ? [env.DB.prepare('INSERT INTO admin_session_devices VALUES(?,?)').bind(sid, deviceId)] : [])]);
+  const cookie = `__Host-admin=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${cfg.lifetimeHours * 3600}`;
+  return { stage, cookie: device ? [cookie, device.cookie] : cookie };
 }
 export async function session(env, req) {
   const value = req.headers.get('cookie')?.match(/(?:^|; )__Host-admin=([^;]+)/)?.[1];
@@ -59,11 +65,24 @@ const useRecovery = async (env, adminId, code) => !!await env.DB.prepare('DELETE
   .bind(adminId, await keyed('recovery', code.replace(/[\s-]/g, '').toUpperCase())).first();
 const next = me => me.mustChange ? 'password' : 'full';
 
+// Called once the second factor has passed.
+async function signedIn(env, req, me, stage, type, extra = [], meta = null) {
+  const device = await devices.recognise(env, req, me.id);
+  const result = await start(env, req, me, stage, me.sid, [event(env, me, type, { target: me.name, meta }),
+    ...(device.known ? [] : [event(env, me, 'device.new', { target: me.name })]), ...extra], device);
+  if (!device.known) env.alert(me.email, 'Sign-in from a new device');
+  return result;
+}
+const stamp = (env, me) => env.DB.prepare('UPDATE admin_users SET last_login=CURRENT_TIMESTAMP WHERE id=?').bind(me.id);
 export async function mfaLogin(env, req, me, code) {
   const recovery = !/^\d{6}$/.test(code);
   if (!(recovery ? await useRecovery(env, me.id, code) : await useTotp(env, me.id, code))) { await event(env, me, 'login.mfa_failed', { result: 'fail' }).run(); return null; }
-  return start(env, req, me, next(me), me.sid, [event(env, me, recovery ? 'login.recovery_code_used' : 'login.success', { target: me.name }),
-    env.DB.prepare("UPDATE admin_users SET last_login=CURRENT_TIMESTAMP WHERE id=?").bind(me.id)]);
+  if (recovery) env.alert(me.email, 'A recovery code was used to sign in');
+  return signedIn(env, req, me, next(me), recovery ? 'login.recovery_code_used' : 'login.success', [stamp(env, me)]);
+}
+export async function passkeyLogin(env, req, me, response) {
+  if (!await passkeys.verifyLogin(env, req, me, response)) { await event(env, me, 'login.passkey_failed', { result: 'fail' }).run(); return null; }
+  return signedIn(env, req, me, next(me), 'login.passkey', [stamp(env, me)]);
 }
 export async function enrollStart(env, me) {
   const secret = new Secret({ size: 20 }), uri = new TOTP({ issuer: 'ILovePDF Admin', label: me.name, secret }).toString();
@@ -89,9 +108,10 @@ export async function enrollVerify(env, req, me, code) {
     env.DB.prepare('UPDATE admin_mfa SET secret=pending, pending=NULL, last_step=?, enabled_at=CURRENT_TIMESTAMP WHERE admin_id=?').bind(Math.floor(now() / 30) + delta, me.id),
     env.DB.prepare('DELETE FROM admin_sessions WHERE admin_id=? AND id<>?').bind(me.id, me.sid),
     event(env, me, 'mfa.enabled', { target: me.name })]);
+  env.alert(me.email, 'Two-step verification was set up');
   return { codes, ...await start(env, req, me, 'ack', me.sid) };
 }
-export const acknowledge = (env, req, me) => start(env, req, me, next(me), me.sid, [event(env, me, 'login.success', { target: me.name, meta: { after: 'mfa enrolment' } })]);
+export const acknowledge = (env, req, me) => signedIn(env, req, me, next(me), 'login.success', [], { after: 'mfa enrolment' });
 
 export async function stepUp(env, me, password, code) {
   const u = await env.DB.prepare('SELECT password FROM admin_users WHERE id=?').bind(me.id).first();
@@ -105,6 +125,7 @@ export async function changePassword(env, req, me, current, fresh) {
   checkPassword(fresh, me.name);
   if (fresh === current) throw Error('Use a different password');
   const hash = await hashPassword(fresh);
+  env.alert(me.email, 'Your password was changed');
   return start(env, req, me, 'full', me.sid, [env.DB.prepare('UPDATE admin_users SET password=?, must_change=0, updated=CURRENT_TIMESTAMP WHERE id=?').bind(hash, me.id),
     env.DB.prepare('DELETE FROM admin_sessions WHERE admin_id=? AND id<>?').bind(me.id, me.sid), event(env, me, 'password.changed', { target: me.name })]);
 }

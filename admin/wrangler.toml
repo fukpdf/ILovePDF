@@ -2,10 +2,10 @@ name = "ilovepdf-admin"
 main = "src/worker.js"
 compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
-# After testing, enable:
+# After testing, enable these two. The dashboard and its API both live under /admin,
+# so they do not collide with the /api/admin/* routes of the queue Worker.
 # routes = [ { pattern = "ilovepdf.cyou/admin*", zone_name = "ilovepdf.cyou" },
-#            { pattern = "ilovepdf.cyou/api/public/*", zone_name = "ilovepdf.cyou" },
-#            { pattern = "ilovepdf.cyou/api/admin/*", zone_name = "ilovepdf.cyou" } ]
+#            { pattern = "ilovepdf.cyou/api/public/*", zone_name = "ilovepdf.cyou" } ]
 [[d1_databases]]
 binding = "DB"
 database_name = "ilovepdf-admin"
@@ -13,3 +13,12 @@ database_id = "REPLACE_WITH_ID"
 
 [triggers]
 crons = ["17 3 * * *"]
+
+# Staging: `wrangler deploy --env staging` (workers.dev address, its own database).
+[env.staging]
+name = "ilovepdf-admin-staging"
+workers_dev = true
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "ilovepdf-admin-staging"
+database_id = "REPLACE_WITH_STAGING_ID"

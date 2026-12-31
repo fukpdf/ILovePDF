@@ -16,26 +16,17 @@ Password → authenticator code (or recovery code) → dashboard. New accounts: 
 ## Status
 | Item | Status |
 |---|---|
-| Dashboard layout, navigation, dark/light, mobile/tablet | COMPLETED & VERIFIED |
-| Bootstrap, login, TOTP, recovery codes | COMPLETED & VERIFIED |
-| Roles, administrator management, last Super Admin guard | COMPLETED & VERIFIED |
-| Sessions, revoke, idle expiry, password-change invalidation | COMPLETED & VERIFIED |
-| Audit log with filters and pages | COMPLETED & VERIFIED |
-| Encryption and secret service (no UI yet) | COMPLETED & VERIFIED (unit tests) |
-| Global settings (English only) | COMPLETED & VERIFIED for page load and permissions; saving in the UI NEEDS VERIFICATION |
-| Custom roles | PARTIALLY: create and assign; no edit or delete |
-| Notifications | PARTIALLY: in-dashboard bell only, no email |
-| Trusted devices, new-device alerts | NOT IMPLEMENTED |
-| Passkeys / WebAuthn | NOT IMPLEMENTED (table only) |
-| Existing content, ads, announcement, inbox, tools, backup screens | NEEDS VERIFICATION: render and main APIs tested, not every button |
-| Public website and PDF tools | No files changed outside `admin/` and `docs/`; public admin-Worker endpoints tested; PDF tools not re-tested |
-| Real Cloudflare deployment | BLOCKED: needs owner setup |
+| Dashboard layout, navigation, dark/light, mobile | COMPLETED & VERIFIED locally |
+| Bootstrap, login, TOTP, recovery codes | COMPLETED & VERIFIED locally |
+| Passkeys (second factor after password) | COMPLETED & VERIFIED with a virtual authenticator; real phones and security keys NEED VERIFICATION |
+| Trusted devices, new-device alerts | COMPLETED & VERIFIED locally |
+| Roles, including custom role edit/delete | COMPLETED & VERIFIED locally |
+| Sessions, audit log, encryption service | COMPLETED & VERIFIED locally |
+| Settings save, content, announcement, ads, tool switches, inbox, backup buttons | COMPLETED & VERIFIED locally (main paths) |
+| Email alerts | IMPLEMENTED; tested against a fake mail service, real delivery NEEDS VERIFICATION |
+| End-to-end and UI tests in the repository | COMPLETED |
+| Route overlap with the queue Worker | RESOLVED: dashboard API moved to /admin/api/* |
+| Cloudflare staging deployment, password hashing on Workers Paid | BLOCKED: needs owner's Cloudflare account |
 
 ## Tests
-`npm test` (encryption and secret store). A separate local end-to-end run: 55 checks passed (auth, MFA, replay, rate limits, CSRF origin, RBAC, escalation, sessions, audit, public endpoints).
-
-## Limits and remaining risks
-- Workers free plan CPU limit is too low for password hashing.
-- Login throttling is per address; no Turnstile yet.
-- The Cloudflare account owner can still alter the database.
-- No audit retention policy; admin tables are not in the manual backup.
+`npm test`, `npm run test:e2e`, `npm run test:ui`. PDF tools were not re-tested; no files outside `admin/` and `docs/` changed.
