@@ -43,3 +43,9 @@ It only handles blog/<tool-slug>-guide.html that has a matching public/<tool-slu
 Open: blogs without the design; missing screenshots (redact, translate, workflow); humanize the text,
 5-6 guides at a time, each in its own voice; move the table of contents to the top (suggested, not yet approved);
 phone-sized screenshots (suggested, not yet approved).
+
+## Non-tool pages (31 Dec 2026)
+
+Home, about, blog list, privacy, terms, disclaimer, report and download/* carry the same plate, with no
+screenshots: `scripts/page-design.cjs` + `public/shell/plate.css`. It runs at the end of
+`scripts/assemble-homepage-index.js`; add a new page to `PAGES` in the script. Tool pages never get it.

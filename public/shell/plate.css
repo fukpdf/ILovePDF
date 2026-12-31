@@ -1,0 +1,32 @@
+/* Heading plate for non-tool pages (scripts/page-design.py): edge to edge, deep curve, tool logo cards */
+body:has(.plate){overflow-x:clip}
+main:has(.plate),.download-wrap:has(.plate){padding-top:0!important;margin-top:0!important}
+main .plate{position:relative;isolation:isolate;overflow:clip;display:block;box-sizing:border-box;width:auto;max-width:none;margin:0 calc(50% - 50vw) 28px;padding:18px max(16px,calc(50vw - 380px)) 112px;text-align:center;color:#111827;background:linear-gradient(180deg,#f38020 0%,#f6901f 55%,#faae40 100%);border-radius:0 0 50% 50%/0 0 120px 120px}
+main .plate>section{background:none!important;border:0!important;box-shadow:none!important;margin:0!important;padding:0!important;max-width:none}
+main .plate :is(h1,h2,p,li,a,strong,span,nav){color:#111827}
+main .plate h1{margin:14px auto 10px;max-width:760px;background:none;-webkit-text-fill-color:currentColor;text-align:center}
+main .plate p{margin-inline:auto;max-width:680px;text-align:center}
+main .plate :is(.notice,.download-notice,.download-secondary,.download-actions a){background:#fff;text-align:left}
+main .plate .download-actions{justify-content:center}
+main .plate .download-actions a{text-align:center}
+main .plate .notice{display:inline-flex;border-radius:12px;padding:10px 14px}
+main .plate :is(.download-eyebrow,.hero-eyebrow,.blog-eyebrow){display:inline-block;background:#111827;color:#fff;border-radius:999px;padding:4px 12px}
+.plate-logo{width:max-content;margin:0 auto;background:#fff;border-radius:24px;padding:8px 14px}
+.plate-logo img{display:block}
+.plate-deco i{position:absolute;z-index:-1;width:76px;height:70px;background:#fff;border-radius:16px;box-shadow:0 10px 22px #0f172a2e;display:grid;place-items:center}
+main .plate-deco svg{width:58px!important;height:46px!important;max-width:none!important}
+.plate-deco i:nth-child(-n+4){left:max(12px,calc(50vw - 560px))}.plate-deco i:nth-child(n+5){right:max(12px,calc(50vw - 560px))}
+.plate-deco i:nth-child(4n+1){top:24px;rotate:-9deg}.plate-deco i:nth-child(4n+2){top:108px;rotate:7deg;translate:46px}.plate-deco i:nth-child(4n+3){top:196px;rotate:-6deg}.plate-deco i:nth-child(4n){top:282px;rotate:8deg;translate:46px}
+.plate-deco i:nth-child(6),.plate-deco i:nth-child(8){translate:-46px}
+@media(min-width:1024px){main .plate{min-height:450px}}
+@media(max-width:1023px){.plate-deco i{width:52px;height:48px;border-radius:12px}main .plate-deco svg{width:40px!important;height:32px!important}
+.plate-deco i:nth-child(4n+3),.plate-deco i:nth-child(4n){display:none}
+.plate-deco i:nth-child(-n+4){left:12px}.plate-deco i:nth-child(n+5){right:12px}.plate-deco i:nth-child(n){translate:none}
+.plate-deco i:nth-child(4n+1){top:18px}.plate-deco i:nth-child(4n+2){top:80px}.plate-deco i:nth-child(2){translate:22px}.plate-deco i:nth-child(6){translate:-22px}}
+@media(max-width:600px){main .plate{border-radius:0 0 50% 50%/0 0 70px 70px;padding-bottom:74px}}
+@media(max-width:380px){.plate-deco i{width:42px;height:40px}main .plate-deco svg{width:32px!important;height:28px!important}.plate-deco i:nth-child(n){translate:none}}
+@media(max-width:340px){.plate-deco i:nth-child(4n+2){display:none}}
+@media(max-width:600px){main .plate .download-breadcrumb{padding-inline:56px;text-align:center}}
+main .plate+.download-hero{margin-top:0}
+main>.plate{max-width:none!important;margin-inline:calc(50% - 50vw)!important}
+@media(max-width:600px){main .plate .download-breadcrumb{padding-inline:78px}}

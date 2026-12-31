@@ -2,3 +2,4 @@
 await import('./build-shell-pages.cjs');
 await import('./strip-extras.cjs');
 await import('./seo.cjs');
+await import('./page-design.cjs');
