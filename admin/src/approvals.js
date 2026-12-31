@@ -1,4 +1,5 @@
 // Two-person approval for anything that touches a Super Admin. The stored request is exactly what runs.
+import * as policies from './policies.js';
 import * as admins from './admins.js';
 import { event } from './audit.js';
 import { roles } from './rbac.js';
@@ -14,6 +15,10 @@ export async function gate(env, me, kind, b) {
   if (!(await getSettings(env)).dualApproval) return null;
   let payload, summary, snapshot = null;
   if (kind === 'policy') { payload = { on: false }; summary = 'Turn two-person approval OFF'; }
+  else if (kind === 'policies') {
+    payload = b; summary = 'Loosen security policy: ' + Object.entries(b).map(([k, v]) => `${k} ${v}`).join(', ');
+    snapshot = JSON.stringify(await policies.active(env));
+  }
   else if (kind === 'create') {
     if (b.role !== 'super_admin') return null;
     payload = { name: cleanName(b.name), email: cleanEmail(b.email), role: b.role };
@@ -30,7 +35,7 @@ export async function gate(env, me, kind, b) {
   const json = JSON.stringify(payload);
   if (await env.DB.prepare("SELECT 1 FROM admin_approvals WHERE kind=? AND payload=? AND status='pending' AND expires>?").bind(kind, json, now()).first()) throw Error('The same request is already waiting for approval');
   await env.DB.batch([env.DB.prepare('INSERT INTO admin_approvals(id,requester_id,requester,kind,payload,summary,snapshot,created,expires) VALUES(?,?,?,?,?,?,?,?,?)')
-    .bind(crypto.randomUUID(), me.id, me.name, kind, json, summary, snapshot, now(), now() + 86400),
+    .bind(crypto.randomUUID(), me.id, me.name, kind, json, summary, snapshot, now(), now() + (await getSettings(env)).approvalHours * 3600),
     event(env, me, 'approval.requested', { target: summary, meta: payload })]);
   for (const s of await supers(env)) if (s.id !== me.id) env.alert(s.email, 'Approval needed: ' + summary);
   return { pending: true };
@@ -55,6 +60,15 @@ export async function policy(env, me, on) {
   return await gate(env, me, 'policy', {}) || {};
 }
 
+// Tightening applies at once. Loosening needs a second Super Admin when two-person approval is on.
+export async function savePolicies(env, me, body) {
+  if (me.role !== 'super_admin') throw Error('Only a Super Admin can change policies');
+  const values = policies.clean(body), before = await policies.active(env);
+  if (policies.loosens(before, values)) { const waiting = await gate(env, me, 'policies', values); if (waiting) return waiting; }
+  await policies.apply(env, me, values);
+  return {};
+}
+
 export async function decide(env, me, b) {
   if (me.role !== 'super_admin') throw Error('Only a Super Admin can decide');
   const r = await env.DB.prepare('SELECT * FROM admin_approvals WHERE id=?').bind(String(b.id)).first();
@@ -71,9 +85,10 @@ export async function decide(env, me, b) {
   if (!approve) return {};
   try {
     const p = JSON.parse(r.payload), u = p.id && await target(env, p.id);
-    if (!asker?.active || asker.role !== 'super_admin' || (r.snapshot && r.snapshot !== `${u?.role}:${u?.active}`)) throw Error('Things changed since this was requested. Make a new request.');
+    if (!asker?.active || asker.role !== 'super_admin' || (r.snapshot && r.snapshot !== (r.kind === 'policies' ? JSON.stringify(await policies.active(env)) : `${u?.role}:${u?.active}`))) throw Error('Things changed since this was requested. Make a new request.');
     const as = { ...asker, perms: (await roles(env)).super_admin[1] };
     if (r.kind === 'policy') { await setPolicy(env, me, false); return {}; }
+    if (r.kind === 'policies') { await policies.apply(env, me, policies.clean(p)); return {}; }
     return await (r.kind === 'create' ? admins.create : admins.change)(env, as, p);
   } catch (e) {
     await env.DB.prepare("UPDATE admin_approvals SET status='failed' WHERE id=?").bind(r.id).run();
