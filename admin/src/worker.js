@@ -3,6 +3,9 @@ import { hashPassword } from './lib/crypto.js';
 import tools from './tools.js';
 import * as auth from './auth.js';
 import * as admins from './admins.js';
+import * as passkeys from './passkeys.js';
+import * as devices from './devices.js';
+import { send, mailReady } from './mail.js';
 import { event, search } from './audit.js';
 import { can, covers, roles, PERMISSIONS } from './rbac.js';
 import { getSettings, cleanSettings } from './settings.js';
@@ -43,10 +46,10 @@ const save = async (env, key, value, me) => {
 };
 // Permission needed for each content route. Anything not listed is refused.
 function need(path, method, body) {
-  if (path === '/api/admin/page') return method === 'PUT' ? (body.publish ? 'website.publish' : 'website.edit') : method === 'DELETE' ? 'website.delete' : null;
-  if (path === '/api/admin/import' && method === 'POST') return 'backup.configure';
-  if (path === '/api/admin/settings' && method === 'PUT') return { announcement: 'website.publish', flags: 'tools.configure', ads: 'ads.configure' }[body.key];
-  if (path === '/api/admin/feedback' && method === 'PATCH') return 'inbox.edit';
+  if (path === '/admin/api/page') return method === 'PUT' ? (body.publish ? 'website.publish' : 'website.edit') : method === 'DELETE' ? 'website.delete' : null;
+  if (path === '/admin/api/import' && method === 'POST') return 'backup.configure';
+  if (path === '/admin/api/settings' && method === 'PUT') return { announcement: 'website.publish', flags: 'tools.configure', ads: 'ads.configure' }[body.key];
+  if (path === '/admin/api/feedback' && method === 'PATCH') return 'inbox.edit';
 }
 
 async function api(req, env, url) {
@@ -54,7 +57,7 @@ async function api(req, env, url) {
   if (path === '/api/public/config' && method === 'GET') { const { epoch, ...c } = await config(env); return json(c, 200, { 'cache-control': 'public, max-age=60' }); }
   // Every write must come from our own pages.
   if (method !== 'GET' && req.headers.get('origin') !== url.origin) return json({ error: 'Bad origin' }, 403);
-  const body = method === 'GET' ? {} : await req.text().then(t => t.length > (path === '/api/admin/import' ? 500000 : 20000) ? null : JSON.parse(t || '{}')).catch(() => null);
+  const body = method === 'GET' ? {} : await req.text().then(t => t.length > (path === '/admin/api/import' ? 500000 : 20000) ? null : JSON.parse(t || '{}')).catch(() => null);
   if (!body || typeof body !== 'object') return json({ error: 'Bad request' }, 400);
   if (path === '/api/public/event' && method === 'POST') {
     if (!['view', 'ok', 'error'].includes(body.event) || !(body.tool === 'home' || tools.some(t => t[0] === body.tool))) return json({ error: 'Bad event' }, 400);
@@ -68,17 +71,19 @@ async function api(req, env, url) {
     await env.DB.prepare('INSERT INTO feedback(kind,tool,message,contact) VALUES(?,?,?,?)').bind(body.kind === 'contact' ? 'contact' : 'bug', text(body.tool, 60), text(body.message, 2000), text(body.contact, 200)).run();
     return json({ ok: true });
   }
-  const reply = r => { const { cookie, ...d } = r; return json(d, 200, cookie ? { 'set-cookie': cookie } : {}); };
+  const reply = r => { const { cookie, ...d } = r; const res = json(d);
+    for (const c of [cookie || []].flat()) res.headers.append('set-cookie', c);
+    return res; };
   const tooMany = async (key, max, seconds) => await limited(env, key + ':' + b64(await hmac(env.SESSION_SECRET, key === 'ip' || key === 'boot' ? ip : String(me?.id))), max, seconds);
   const slow = () => json({ error: 'Too many attempts. Wait a few minutes.' }, 429);
   let me = null;
-  if (path === '/api/admin/status' && method === 'GET') {
+  if (path === '/admin/api/status' && method === 'GET') {
     const s = await getSettings(env);
     return json({ setup: !await env.DB.prepare('SELECT 1 FROM admin_users LIMIT 1').first(), brand: s.brand, theme: s.theme });
   }
   if (!env.SESSION_SECRET || !env.KEK_1) return json({ error: 'Server secrets are not set' }, 500);
   // One-time setup of the first Super Admin. It closes as soon as any account exists.
-  if (path === '/api/admin/bootstrap' && method === 'POST') {
+  if (path === '/admin/api/bootstrap' && method === 'POST') {
     if (await tooMany('boot', 5, 900)) return slow();
     const given = await hmac(env.SESSION_SECRET, text(body.token, 200));
     if (!env.BOOTSTRAP_TOKEN || env.BOOTSTRAP_TOKEN.length < 24 || !same(b64(given), b64(await hmac(env.SESSION_SECRET, env.BOOTSTRAP_TOKEN)))) return json({ error: 'Setup is not available or the setup key is wrong' }, 403);
@@ -90,7 +95,7 @@ async function api(req, env, url) {
     await event(env, { id, name }, 'admin.bootstrap', { target: name }).run();
     return reply(await auth.passwordLogin(env, req, name, body.password));
   }
-  if (path === '/api/admin/login' && method === 'POST') {
+  if (path === '/admin/api/login' && method === 'POST') {
     if (await tooMany('ip', 10, 900)) return slow();
     const r = await auth.passwordLogin(env, req, text(body.login, 120).trim().toLowerCase(), text(body.password, 128));
     return r ? reply(r) : json({ error: 'Sign-in failed. Check your details.' }, 401);
@@ -98,25 +103,31 @@ async function api(req, env, url) {
   me = await auth.session(env, req);
   if (!me) return json({ error: 'Sign in' }, 401);
   const code = text(body.code, 20).replace(/\s/g, '');
-  if (path === '/api/admin/me' && method === 'GET') return json({ stage: me.stage, name: me.name, email: me.email, role: me.role, perms: me.stage === 'full' ? me.perms : [] });
-  if (path === '/api/admin/logout' && method === 'POST') {
+  if (path === '/admin/api/me' && method === 'GET') return json({ stage: me.stage, name: me.name, email: me.email, role: me.role, perms: me.stage === 'full' ? me.perms : [], passkey: (await passkeys.list(env, me.id)).length > 0 });
+  if (path === '/admin/api/logout' && method === 'POST') {
     await env.DB.batch([env.DB.prepare('DELETE FROM admin_sessions WHERE id=?').bind(me.sid), event(env, me, 'logout')]);
     return json({ ok: true }, 200, { 'set-cookie': auth.COOKIE_CLEAR });
   }
-  if (method === 'POST' && me.stage === 'mfa' && path === '/api/admin/mfa') {
+  if (method === 'POST' && me.stage === 'mfa' && path === '/admin/api/mfa') {
     if (await tooMany('otp', 10, 300)) return slow();
     const r = await auth.mfaLogin(env, req, me, code);
     return r ? reply(r) : json({ error: 'Wrong code' }, 401);
   }
+  if (method === 'POST' && me.stage === 'mfa' && (path === '/admin/api/passkey-login/options' || path === '/admin/api/passkey-login')) {
+    if (await tooMany('otp', 10, 300)) return slow();
+    if (path.endsWith('options')) return json(await passkeys.loginOptions(env, req, me));
+    const r = await auth.passkeyLogin(env, req, me, body.response);
+    return r ? reply(r) : json({ error: 'The passkey was not accepted' }, 401);
+  }
   const enrolling = me.stage === 'enroll' || (me.stage === 'full' && me.elevated);
-  if (method === 'POST' && path === '/api/admin/mfa/start') return enrolling ? json(await auth.enrollStart(env, me)) : json({ error: 'Confirm your identity first', stepup: me.stage === 'full' }, 403);
-  if (method === 'POST' && path === '/api/admin/mfa/verify' && ['enroll', 'full'].includes(me.stage)) {
+  if (method === 'POST' && path === '/admin/api/mfa/start') return enrolling ? json(await auth.enrollStart(env, me)) : json({ error: 'Confirm your identity first', stepup: me.stage === 'full' }, 403);
+  if (method === 'POST' && path === '/admin/api/mfa/verify' && ['enroll', 'full'].includes(me.stage)) {
     if (await tooMany('otp', 10, 300)) return slow();
     const r = await auth.enrollVerify(env, req, me, code);
     return r ? reply(r) : json({ error: 'That code did not match' }, 400);
   }
-  if (method === 'POST' && path === '/api/admin/mfa/ack' && me.stage === 'ack') return reply(await auth.acknowledge(env, req, me));
-  if (method === 'POST' && path === '/api/admin/password' && ['password', 'full'].includes(me.stage)) {
+  if (method === 'POST' && path === '/admin/api/mfa/ack' && me.stage === 'ack') return reply(await auth.acknowledge(env, req, me));
+  if (method === 'POST' && path === '/admin/api/password' && ['password', 'full'].includes(me.stage)) {
     if (await tooMany('pw', 5, 900)) return slow();
     try { return reply(await auth.changePassword(env, req, me, body.current, body.password)); } catch (e) { return json({ error: e.message }, 400); }
   }
@@ -126,12 +137,45 @@ async function api(req, env, url) {
   const reverify = () => json({ error: 'Confirm your identity first', stepup: true }, 403);
   const stmt = (sql, ...a) => env.DB.prepare(sql).bind(...a);
   const all = (sql, ...a) => stmt(sql, ...a).all().then(r => r.results);
-  if (path === '/api/admin/stepup' && method === 'POST') {
+  if (path === '/admin/api/stepup' && method === 'POST') {
     if (await tooMany('otp', 10, 300)) return slow();
     return await auth.stepUp(env, me, text(body.password, 128), code) ? json({ ok: true }) : json({ error: 'Wrong password or code' }, 403);
   }
-  if (path === '/api/admin/recovery' && method === 'POST') return me.elevated ? json({ codes: await auth.recoveryCodes(env, me) }) : reverify();
-  if (path === '/api/admin/security' && method === 'GET') {
+  if (path === '/admin/api/recovery' && method === 'POST') return me.elevated ? json({ codes: await auth.recoveryCodes(env, me) }) : reverify();
+  if (path === '/admin/api/passkeys') {
+    if (method === 'GET') return json({ keys: await passkeys.list(env, me.id) });
+    const mine = async () => await stmt('SELECT 1 FROM admin_webauthn_credentials WHERE credential_id=? AND admin_id=?', text(body.id, 500), me.id).first();
+    if (method === 'PATCH') {
+      const label = text(body.label, 40).trim();
+      if (!label || !await mine()) return json({ error: 'Not found' }, 404);
+      await env.DB.batch([stmt('UPDATE admin_webauthn_credentials SET label=? WHERE credential_id=?', label, body.id), event(env, me, 'passkey.renamed', { target: me.name })]);
+      return json({ ok: true });
+    }
+    // Adding or removing a sign-in factor needs a fresh password and code.
+    if (!me.elevated) return reverify();
+    if (method === 'DELETE') {
+      if (!await mine()) return json({ error: 'Not found' }, 404);
+      await env.DB.batch([stmt('DELETE FROM admin_webauthn_credentials WHERE credential_id=?', body.id), event(env, me, 'passkey.removed', { target: me.name })]);
+      env.alert(me.email, 'A passkey was removed');
+      return json({ ok: true });
+    }
+    if (method === 'POST') {
+      if (!body.response) return json(await passkeys.registerOptions(env, req, me));
+      try { await passkeys.register(env, req, me, body.response, body.label); } catch (e) { return json({ error: e.message }, 400); }
+      env.alert(me.email, 'A passkey was added');
+      return json({ ok: true });
+    }
+  }
+  if (path === '/admin/api/devices') {
+    const here = await devices.current(req, me.id);
+    if (method === 'GET') return json({ devices: await devices.list(env, me.id, here) });
+    if (method === 'DELETE') {
+      if (!await stmt('SELECT 1 FROM admin_devices WHERE id=? AND admin_id=?', text(body.id, 60), me.id).first()) return json({ error: 'Not found' }, 404);
+      await env.DB.batch([...devices.remove(env, me.id, body.id), event(env, me, 'device.removed', { target: me.name })]);
+      return json({ ok: true, signedOut: body.id === here });
+    }
+  }
+  if (path === '/admin/api/security' && method === 'GET') {
     const wide = can(me, 'security.manage'), cfg = await getSettings(env), t = Math.floor(Date.now() / 1000);
     const sessions = await all("SELECT s.id,u.name,s.created,s.seen,s.device,s.country FROM admin_sessions s JOIN admin_users u ON u.id=s.admin_id WHERE s.stage='full' AND (u.id=?1 OR ?2=1) AND s.seen>?3 AND s.created>?4 ORDER BY s.seen DESC", me.id, wide ? 1 : 0, t - cfg.idleMinutes * 60, t - cfg.lifetimeHours * 3600);
     const mine = "(actor_id=?1 OR target=?2)", seeAll = can(me, 'security.view');
@@ -140,29 +184,29 @@ async function api(req, env, url) {
       mfa: !!await stmt('SELECT 1 FROM admin_mfa WHERE admin_id=? AND secret IS NOT NULL', me.id).first(),
       recoveryLeft: (await stmt('SELECT COUNT(*) n FROM admin_recovery_codes WHERE admin_id=?', me.id).first()).n,
       failed24h: seeAll ? (await stmt("SELECT COUNT(*) n FROM admin_audit_logs WHERE result='fail' AND ts>datetime('now','-1 day')").first()).n : null,
-      idleMinutes: cfg.idleMinutes, lifetimeHours: cfg.lifetimeHours, passkeys: 'not implemented' });
+      idleMinutes: cfg.idleMinutes, lifetimeHours: cfg.lifetimeHours, email: mailReady(env) });
   }
-  if (path === '/api/admin/session' && method === 'DELETE') {
+  if (path === '/admin/api/session' && method === 'DELETE') {
     const s = await stmt('SELECT s.id,u.name,u.role,u.id AS uid FROM admin_sessions s JOIN admin_users u ON u.id=s.admin_id WHERE s.id=?', text(body.id, 60)).first();
     if (!s || (s.uid !== me.id && !(can(me, 'security.manage') && covers(me, s.role, await roles(env))))) return deny();
     await env.DB.batch([stmt('DELETE FROM admin_sessions WHERE id=?', s.id), event(env, me, 'session.revoked', { target: s.name })]);
     return json({ ok: true });
   }
-  if (path === '/api/admin/logout-all' && method === 'POST') {
+  if (path === '/admin/api/logout-all' && method === 'POST') {
     await env.DB.batch([stmt('DELETE FROM admin_sessions WHERE admin_id=?', me.id), event(env, me, 'session.logout_all', { target: me.name })]);
     return json({ ok: true }, 200, { 'set-cookie': auth.COOKIE_CLEAR });
   }
-  if (path === '/api/admin/users' && method === 'GET') return can(me, 'users.view') ? json({ users: await admins.list(env), roles: await roles(env), permissions: PERMISSIONS }) : deny();
-  if (['/api/admin/users', '/api/admin/user', '/api/admin/roles'].includes(path)) {
-    if (!can(me, 'users.manage') || (method !== 'POST' && method !== 'PATCH')) return deny();
+  if (path === '/admin/api/users' && method === 'GET') return can(me, 'users.view') ? json({ users: await admins.list(env), roles: await roles(env), permissions: PERMISSIONS }) : deny();
+  if (['/admin/api/users', '/admin/api/user', '/admin/api/roles'].includes(path)) {
+    const fn = ({ users: { POST: admins.create }, user: { PATCH: admins.change }, roles: { POST: admins.createRole, PATCH: admins.editRole, DELETE: admins.deleteRole } })[path.split('/').pop()][method];
+    if (!can(me, 'users.manage') || !fn) return deny();
     if (!me.elevated) return reverify();
     try {
-      const fn = path === '/api/admin/roles' ? admins.createRole : method === 'PATCH' ? admins.change : admins.create;
       return json(await fn(env, me, body));
     } catch (e) { console.error(e.message); return json({ error: e.message }, 400); }
   }
-  if (path === '/api/admin/audit' && method === 'GET') return can(me, 'audit.view') ? json(await search(env, url.searchParams)) : deny();
-  if (path === '/api/admin/preferences') {
+  if (path === '/admin/api/audit' && method === 'GET') return can(me, 'audit.view') ? json(await search(env, url.searchParams)) : deny();
+  if (path === '/admin/api/preferences') {
     if (method === 'GET') return json(await getSettings(env));
     if (method !== 'PUT' || !can(me, 'settings.configure')) return deny();
     const before = await getSettings(env); let value;
@@ -172,7 +216,7 @@ async function api(req, env, url) {
     await env.DB.batch([...Object.entries(value).map(([k, v]) => stmt('INSERT INTO admin_settings VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2', k, JSON.stringify(v))), event(env, me, 'settings.changed', { meta: { before, after: value } })]);
     return json(value);
   }
-  if (path === '/api/admin/state' && method === 'GET') {
+  if (path === '/admin/api/state' && method === 'GET') {
     const c = await config(env), show = (p, v, empty) => can(me, p) ? v() : empty;
     return json({ announcement: c.announcement, flags: c.flags, ads: c.ads, tools,
       stats: await show('analytics.view', () => overview(env), null),
@@ -183,17 +227,17 @@ async function api(req, env, url) {
   if (!permission) return json({ error: 'Not found' }, 404);
   if (!can(me, permission)) return deny();
   const note = (e, type, before, after) => log(e, me, type, before, after);
-  if (path === '/api/admin/page' && method === 'PUT') {
+  if (path === '/admin/api/page' && method === 'PUT') {
     let p; try { p = cleanPage(body.path, body.value); } catch (e) { return json({ error: e.message }, 400); }
     const old = await env.DB.prepare('SELECT live FROM pages WHERE path=?').bind(body.path).first(), live = body.publish === true ? JSON.stringify(p) : old?.live ?? null;
     await env.DB.batch([env.DB.prepare('INSERT INTO pages VALUES(?1,?2,?3) ON CONFLICT(path) DO UPDATE SET draft=?2,live=?3').bind(body.path, JSON.stringify(p), live), note(env, (body.publish ? 'publish ' : 'draft ') + body.path, old?.live ? JSON.parse(old.live) : null, p)]);
     return json({ ok: true, cache: body.publish ? await purge(env, body.path) : '' });
   }
-  if (path === '/api/admin/page' && method === 'DELETE') {
+  if (path === '/admin/api/page' && method === 'DELETE') {
     await env.DB.batch([env.DB.prepare('DELETE FROM pages WHERE path=?').bind(String(body.path)), note(env, 'delete page ' + text(body.path, 100), null, null)]);
     return json({ ok: true, cache: await purge(env, text(body.path, 100)) });
   }
-  if (path === '/api/admin/import' && method === 'POST') {
+  if (path === '/admin/api/import' && method === 'POST') {
     let settings, pages;
     try {
       // Validate everything before writing anything.
@@ -205,16 +249,16 @@ async function api(req, env, url) {
       note(env, 'import backup', null, { settings: settings.map(s => s[0]), pages: pages.length })]);
     return json({ ok: true });
   }
-  if (path === '/api/admin/state') {
+  if (path === '/admin/api/state') {
     const all = sql => env.DB.prepare(sql).all().then(r => r.results);
     return json({ ...await config(env), me: { name: me.name, role: me.role }, tools, stats: await overview(env), pages: await all('SELECT * FROM pages ORDER BY path'),
       feedback: me.role === 'viewer' ? [] : await all('SELECT * FROM feedback ORDER BY id DESC LIMIT 500'), audit: me.role === 'super' ? await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100') : [] });
   }
-  if (path === '/api/admin/settings' && method === 'PUT') {
+  if (path === '/admin/api/settings' && method === 'PUT') {
     try { await save(env, body.key, body.value || {}, me); } catch (e) { return json({ error: e.message }, 400); }
     return json({ ok: true });
   }
-  if (path === '/api/admin/feedback' && method === 'PATCH') {
+  if (path === '/admin/api/feedback' && method === 'PATCH') {
     if (!['open', 'investigating', 'resolved'].includes(body.status)) return json({ error: 'Bad status' }, 400);
     const old = await env.DB.prepare('SELECT status FROM feedback WHERE id=?').bind(body.id | 0).first();
     if (!old) return json({ error: 'Not found' }, 404);
@@ -225,10 +269,12 @@ async function api(req, env, url) {
 }
 
 export default {
-  async scheduled(controller, env) { await auth.purgeSessions(env); await env.DB.prepare('DELETE FROM hits WHERE reset<?').bind(Math.floor(Date.now() / 1000)).run(); },
-  async fetch(req, env) {
+  async scheduled(controller, env) { await auth.purgeSessions(env); await env.DB.prepare('DELETE FROM admin_webauthn_challenges WHERE expires<?').bind(Math.floor(Date.now() / 1000)).run(); await env.DB.prepare('DELETE FROM hits WHERE reset<?').bind(Math.floor(Date.now() / 1000)).run(); },
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    if (url.pathname.startsWith('/api/')) return api(req, env, url).catch(e => { console.error(e); return json({ error: 'Server error' }, 500); });
+    // Emails are sent after the response, so they never slow or fail a request.
+    const scoped = { ...env, alert: (to, what) => ctx.waitUntil(send(env, to, what)) };
+    if (url.pathname.startsWith('/admin/api/') || url.pathname.startsWith('/api/public/')) return api(req, scoped, url).catch(e => { console.error(e); return json({ error: 'Server error' }, 500); });
     if (url.pathname !== '/admin' && !url.pathname.startsWith('/admin/')) return env.SEO_REWRITE === '1' ? rewrite(req, env) : new Response('Not found', { status: 404 });
     const nonce = crypto.randomUUID();
     return new Response(page.replaceAll('NONCE', nonce), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'strict-transport-security': 'max-age=31536000',

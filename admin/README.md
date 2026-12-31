@@ -12,15 +12,15 @@ Re-run `npm run db` after upgrading (adds the stats and pages tables).
     npx wrangler secret put SESSION_SECRET        # 40+ random characters
     npm run deploy
 
-Then uncomment `routes` in wrangler.toml and deploy again. Check first that the
-existing site does not already use /api/admin/* or /api/public/*.
+Then uncomment `routes` in wrangler.toml and deploy again. The dashboard API is under /admin/api/*.
+Check first that the existing site does not already use /api/public/*.
 
 ## Public site (already connected)
 announce.js, controls.js and /report are in public/; they do nothing until /api/public/* exists.
 Then publish the announcement again from the panel (it starts off).
 
 ## Optional: Cloudflare Access in front of /admin
-Zero Trust > Access > Applications > Self-hosted, path `admin` and `api/admin`,
+Zero Trust > Access > Applications > Self-hosted, path `admin`,
 policy: allow your email, login method One-time PIN. The free plan may ask for a card.
 The password + authenticator login stays on either way.
 
@@ -59,13 +59,27 @@ consent banner where the law requires one.
 Other ad networks (arbitrary ad scripts would be an injection risk), per-page ad rules
 beyond "homepage only", editing tool-specific FAQs inside the generator.
 
-## Phase 1 setup (not yet deployed)
-1. `npm install`, create the D1 database, put its id in `wrangler.toml`, then `npm run db`.
-2. Secrets (`npx wrangler secret put NAME`):
-   - `SESSION_SECRET`: 48+ random characters.
-   - `KEK_1`: 32 random bytes, base64url (`openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`). Keep an offline copy; without it authenticator keys cannot be read.
-   - `BOOTSTRAP_TOKEN`: 24+ random characters. Delete it after creating the first Super Admin.
-3. Deploy to a staging hostname first. Password hashing (scrypt) needs more CPU than the Workers free plan allows, so plan for Workers Paid and verify there.
-4. Open `/admin`, create the Super Admin, scan the QR code, save the recovery codes.
+## Phase 1 setup (not yet deployed): staging first
+Run inside `admin/`. Staging uses its own database and a workers.dev address.
 
-Lost access: recovery code, or another Super Admin uses "Reset 2-step" / "Reset password". Last resort, the Cloudflare account owner removes that row from `admin_mfa` with `wrangler d1 execute` and re-enrols at once.
+1. `npm install`, `npx wrangler login`
+2. `npx wrangler d1 create ilovepdf-admin-staging`, put the id under `[env.staging]` in `wrangler.toml`, then `npm run db:staging`
+3. `npx wrangler secret put NAME --env staging` for:
+   - `SESSION_SECRET`: 48+ random characters.
+   - `KEK_1`: `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`. Keep an offline copy.
+   - `BOOTSTRAP_TOKEN`: 24+ random characters. Delete it after creating the first Super Admin.
+4. `npx wrangler deploy --env staging`. Password hashing needs Workers Paid; confirm sign-in works there.
+5. Open `/admin`, create the Super Admin, save the recovery codes, then add a passkey.
+
+Production uses the same steps without `--env staging`, and needs the owner's approval. Passkeys belong to one
+hostname, so ones added on staging do not work on production.
+
+### Email alerts (optional)
+Verify a sending domain at Resend, then set the secret `RESEND_API_KEY` and `MAIL_FROM` (for example
+`security@your-domain`). Without both, alerts are off and the Security Center says so.
+
+### Tests
+`npm test` (unit), `npm run test:e2e` (API on a local Worker), `npm run test:ui` (real browser; set
+`CHROMIUM_PATH` or run `npx playwright-core install chromium`). Ports 8890-8895 must be free.
+
+Lost access: recovery code, or another Super Admin uses "Reset 2-step" / "Reset password". Last resort: the Cloudflare account owner.

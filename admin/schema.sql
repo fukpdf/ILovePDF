@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS admin_recovery_codes (admin_id TEXT NOT NULL REFERENC
 CREATE TABLE IF NOT EXISTS admin_sessions (id TEXT PRIMARY KEY, admin_id TEXT NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE, stage TEXT NOT NULL,
   created INTEGER NOT NULL, seen INTEGER NOT NULL, elevated INTEGER NOT NULL DEFAULT 0, device TEXT, country TEXT);
 CREATE INDEX IF NOT EXISTS admin_sessions_user ON admin_sessions(admin_id);
--- Passkeys: data model only. Registration and sign-in are NOT implemented.
+-- Passkeys (second factor after the password).
 CREATE TABLE IF NOT EXISTS admin_webauthn_credentials (credential_id TEXT PRIMARY KEY, admin_id TEXT NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
   public_key TEXT NOT NULL, sign_count INTEGER NOT NULL DEFAULT 0, transports TEXT, label TEXT, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS admin_audit_logs (id TEXT PRIMARY KEY, ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, actor_id TEXT, actor TEXT NOT NULL, category TEXT NOT NULL, type TEXT NOT NULL, target TEXT, result TEXT NOT NULL, meta TEXT);
@@ -25,3 +25,7 @@ CREATE TRIGGER IF NOT EXISTS admin_audit_no_update BEFORE UPDATE ON admin_audit_
 CREATE TRIGGER IF NOT EXISTS admin_audit_no_delete BEFORE DELETE ON admin_audit_logs BEGIN SELECT RAISE(ABORT,'audit is append-only'); END;
 CREATE TABLE IF NOT EXISTS admin_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS admin_secrets (name TEXT PRIMARY KEY, sealed TEXT NOT NULL, last4 TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS admin_devices (id TEXT PRIMARY KEY, admin_id TEXT NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE, label TEXT, country TEXT,
+  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS admin_session_devices (session_id TEXT PRIMARY KEY REFERENCES admin_sessions(id) ON DELETE CASCADE, device_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS admin_webauthn_challenges (session_id TEXT NOT NULL REFERENCES admin_sessions(id) ON DELETE CASCADE, purpose TEXT NOT NULL, challenge TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(session_id, purpose));

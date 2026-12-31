@@ -9,12 +9,13 @@ function confirmIdentity(){return new Promise(done=>{const[a,p]=field('Your pass
 const d=el('dialog',{},el('h2',{textContent:'Confirm it is you'}),para('Needed for sensitive changes. Valid for 5 minutes.'),a,b,err,el('div',{className:'row'},
 el('button',{className:'go',textContent:'Confirm',onclick:async()=>{try{await api('stepup','POST',{password:p.value,code:c.value});d.remove();done(true)}catch(e){err.textContent=e.message}}}),
 el('button',{textContent:'Cancel',onclick:()=>{d.remove();done(false)}})));document.body.append(d);d.showModal()})}
-async function api(path,method='GET',body){const r=await fetch('/api/admin/'+path,{method,body:body&&JSON.stringify(body),headers:{'content-type':'application/json'}}),d=await r.json();
+async function api(path,method='GET',body){const r=await fetch('/admin/api/'+path,{method,body:body&&JSON.stringify(body),headers:{'content-type':'application/json'}}),d=await r.json();
 if(r.ok)return d;if(d.stepup){if(await confirmIdentity())return api(path,method,body);throw Error('Cancelled')}
 if(r.status===401&&ME&&d.error==='Sign in'){ME=null;signIn();}throw Error(d.error)}
 const run=f=>async e=>{const b=e&&e.currentTarget;msg('');if(b&&b.tagName==='BUTTON')b.disabled=true;try{await f()}catch(x){msg(x.message)}finally{if(b)b.disabled=false}};
 function field(label,value,type='text'){const i=el(type==='area'?'textarea':'input');if(type!=='area')i.type=type;if(type==='checkbox')i.checked=value;else i.value=value;const l=el('label',{},label+' ',i);
 if(type==='password')return[el('div',{},l,el('button',{type:'button',textContent:'Show password',onclick:e=>{const s=i.type==='password';i.type=s?'text':'password';e.target.textContent=s?'Hide password':'Show password'}})),i];return[l,i]}
+const browserName=ua=>{const pick=list=>(list.find(([k])=>(ua||'').includes(k))||[])[1];const b=pick([['Edg','Edge'],['OPR','Opera'],['Firefox','Firefox'],['Chrome','Chrome'],['Safari','Safari']]),o=pick([['Android','Android'],['iPhone','iPhone'],['iPad','iPad'],['Windows','Windows'],['Mac OS','Mac'],['Linux','Linux']]);return el('span',{title:ua||'',textContent:(b||'Unknown browser')+(o?' on '+o:'')})};
 const select=(options,value)=>el('select',{},...options.map(([v,t])=>el('option',{value:v,textContent:t,selected:v===value})));
 const when=t=>{if(!t)return'Never';const d=new Date(typeof t==='number'?t*1000:t.replace(' ','T')+'Z');try{return new Intl.DateTimeFormat('en-GB',{dateStyle:PREF.dateFormat||'medium',timeStyle:'short',timeZone:PREF.timezone}).format(d)}catch{return d.toISOString()}};
 function theme(t){const dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=dark?'dark':'light'}
@@ -32,8 +33,11 @@ authBox('Create the first Super Admin',para('This screen works only once.'),form
 function signIn(){const[a,u]=field('Username or email',''),[b,p]=field('Password','','password');u.autocomplete='username';p.autocomplete='current-password';
 authBox('Admin sign in',form('Continue',async()=>{await api('login','POST',{login:u.value,password:p.value});await route()},a,b))}
 const startOver=()=>el('button',{type:'button',textContent:'Start over',onclick:run(async()=>{await api('logout','POST',{});ME=null;signIn()})});
+const passkeyOk=()=>!!(window.PublicKeyCredential&&PublicKeyCredential.parseCreationOptionsFromJSON);
+async function passkeyCeremony(kind,options){const o=kind==='create'?PublicKeyCredential.parseCreationOptionsFromJSON(options):PublicKeyCredential.parseRequestOptionsFromJSON(options);
+try{return(await navigator.credentials[kind]({publicKey:o})).toJSON()}catch(e){throw Error(e.name==='InvalidStateError'?'This passkey is already added.':'Passkey was cancelled or is not available.')}}
 function mfa(){const[a,c]=field('Authenticator code or recovery code','');c.autocomplete='one-time-code';
-authBox('Two-step verification',para('Open your authenticator app and type the code.'),form('Verify',async()=>{await api('mfa','POST',{code:c.value});await route()},a),el('p',{},startOver()))}
+authBox('Two-step verification',para('Open your authenticator app and type the code.'),form('Verify',async()=>{await api('mfa','POST',{code:c.value});await route()},a),ME.passkey&&passkeyOk()?el('p',{},el('button',{type:'button',textContent:'Use a passkey instead',onclick:run(async()=>{const response=await passkeyCeremony('get',await api('passkey-login/options','POST',{}));await api('passkey-login','POST',{response});await route()})})):null,el('p',{},startOver()))}
 async function enroll(){const r=await api('mfa/start','POST',{}),[a,c]=field('6-digit code from the app','');c.inputMode='numeric';
 authBox('Set up your authenticator',para('1. Open Google or Microsoft Authenticator. 2. Scan this code. 3. Type the 6-digit number.'),el('img',{src:r.qr,alt:'Authenticator QR code'}),el('details',{},el('summary',{textContent:'Cannot scan? Show setup key'}),el('pre',{textContent:r.key})),
 form('Turn on two-step verification',async()=>{const v=await api('mfa/verify','POST',{code:c.value});codesScreen(v.codes,async()=>{await api('mfa/ack','POST',{});await route()})},a))}
@@ -58,12 +62,12 @@ overview:['MAIN','Overview',null,async()=>{const s=await api('security'),actions
 const stat=(t,v,h)=>card(t,el('span',{className:'big',textContent:v}),h?go(h,'Open'):null);
 return[card('Welcome, '+ME.name,para(ME.email+' · '+ME.role.replaceAll('_',' '))),el('div',{className:'grid'},stat('Two-step verification',s.mfa?'On':'Off','security'),stat('Recovery codes left',s.recoveryLeft,'security'),stat('Active sessions',s.sessions.filter(x=>x.name===ME.name).length,'security'),stat('System status','API responding')),
 card('Pending security actions',actions.length?el('ul',{},...actions.map(t=>el('li',{textContent:t}))):para('Nothing pending.')),card('Recent activity',eventRows(s.events.slice(0,6))),
-el('div',{className:'grid'},card('Website statistics',para('Not connected yet. No numbers are shown until real analytics is built.')),card('Phase 1',para('Sign-in, two-step verification, roles, sessions and audit log are active. Passkeys are not yet available.')))]}],
+el('div',{className:'grid'},card('Website statistics',para('Not connected yet. No numbers are shown until real analytics is built.')),card('Phase 1',para('Sign-in, two-step verification, passkeys, roles, devices, sessions and audit log are active.')))]}],
 website:['WEBSITE','Website Management','website.view',()=>soon('A visual builder for your website.',['Homepage, header and footer editing','Preview and rollback'],card('Already available',el('p',{},go('content','Pages and SEO text'))))],
 content:['WEBSITE','Pages and SEO text','website.view',()=>content.Content()],
 announcement:['WEBSITE','Announcement','website.publish',()=>content.Announcement()],
 ads:['WEBSITE','Ads','ads.configure',()=>content.Ads()],
-inbox:['WEBSITE','Inbox','inbox.view',()=>content.Inbox()],
+inbox:['WEBSITE','Inbox','inbox.view',async()=>{S=await api('state');return content.Inbox()}],
 tools:['WEBSITE','PDF Tools','tools.view',()=>soon('Full control of each PDF tool.',['Names, icons, order and limits','Usage and error monitoring'],has('tools.configure')?card('Already available',el('p',{},go('switches','Turn tools on or off'))):null)],
 switches:['WEBSITE','Tool switches','tools.configure',()=>content.Tools()],
 ai:['AI','AI Control Center','ai.view',()=>soon('Connect AI services safely.',['Providers, API keys and models','Prompts, limits and costs'])],
@@ -76,11 +80,18 @@ activity:['SYSTEM','Activity Logs','audit.view',activityPage],
 settings:['SYSTEM','Settings','settings.view',settingsPage]};
 const soonIds=['website','tools','ai','analytics','infrastructure','backup'];
 
+async function passkeyCard(){const{keys}=await api('passkeys'),[a,n]=field('Name for the new passkey','');
+return card('Passkeys',para('Use your phone, computer or security key instead of the 6-digit code. Keep the authenticator app as a backup.'),
+table(['Name','Added',''],keys.map(k=>[k.label,when(k.created),el('div',{className:'row'},el('button',{textContent:'Rename',onclick:run(async()=>{const label=prompt('New name',k.label);if(!label)return;await api('passkeys','PATCH',{id:k.id,label});await draw()})}),el('button',{className:'danger',textContent:'Remove',onclick:run(async()=>{if(!confirm('Remove the passkey '+k.label+'?'))return;await api('passkeys','DELETE',{id:k.id});await draw();msg('Passkey removed.')})}))])),
+passkeyOk()?el('div',{},a,el('button',{className:'go',textContent:'Add passkey',onclick:run(async()=>{const response=await passkeyCeremony('create',await api('passkeys','POST',{}));await api('passkeys','POST',{response,label:n.value});await draw();msg('Passkey added.')})})):para('This browser does not support passkeys here.'))}
+async function deviceCard(){const{devices}=await api('devices');
+return card('Trusted devices',para('Devices that passed two-step verification. They are still asked for it every time.'),
+table(['Device','Country','Last used',''],devices.map(d=>[browserName(d.label),d.country,when(d.last_seen),el('div',{className:'row'},d.current?el('span',{className:'badge',textContent:'This device'}):null,el('button',{className:'danger',textContent:'Remove',onclick:run(async()=>{if(!confirm('Remove this device and sign it out?'))return;const r=await api('devices','DELETE',{id:d.id});if(r.signedOut){ME=null;return signIn()}await draw()})}))])))}
 async function securityPage(){const s=await api('security'),out=el('div'),[a,o]=field('Current password','','password'),[b,n]=field('New password (12+ characters)','','password');
 return[el('div',{className:'grid'},card('Password','Set'),card('Two-step verification',el('span',{className:s.mfa?'ok':'bad',textContent:s.mfa?'On':'Off'}),el('br'),el('button',{textContent:'Move to a new phone',onclick:run(async()=>{const r=await api('mfa/start','POST',{}),[x,c]=field('Code from the new phone','');out.replaceChildren(card('Scan with your new phone',el('img',{src:r.qr,alt:'Authenticator QR code',width:200}),x,el('button',{className:'go',textContent:'Verify',onclick:run(async()=>{const v=await api('mfa/verify','POST',{code:c.value});codesScreen(v.codes,async()=>{await api('mfa/ack','POST',{});await route()})})})))})})),
 card('Recovery codes',el('span',{className:'big',textContent:s.recoveryLeft+' left'}),el('button',{textContent:'Make new codes',onclick:run(async()=>{const r=await api('recovery','POST',{});out.replaceChildren(card('New codes (shown once, old ones no longer work)',el('pre',{textContent:r.codes.join('\n')})))})})),
-card('Passkeys',para('Not available yet.'))),out,
-card('Active sessions',para('Sessions end after '+s.idleMinutes+' idle minutes or '+s.lifetimeHours+' hours.'),table(['Who','Device','Country','Last seen',''],s.sessions.map(x=>[x.name,el('small',{textContent:x.device}),x.country,when(x.seen),x.current?el('span',{className:'badge',textContent:'This device'}):el('button',{className:'danger',textContent:'Revoke',onclick:run(async()=>{await api('session','DELETE',{id:x.id});await draw()})})])),
+card('Email alerts',para(s.email?'On for important security events.':'Off. No email service is set up yet.'))),out,await passkeyCard(),await deviceCard(),
+card('Active sessions',para('Sessions end after '+s.idleMinutes+' idle minutes or '+s.lifetimeHours+' hours.'),table(['Who','Device','Country','Last seen',''],s.sessions.map(x=>[x.name,browserName(x.device),x.country,when(x.seen),x.current?el('span',{className:'badge',textContent:'This device'}):el('button',{className:'danger',textContent:'Revoke',onclick:run(async()=>{await api('session','DELETE',{id:x.id});await draw()})})])),
 el('button',{className:'danger',textContent:'Sign out all my devices',onclick:run(async()=>{if(!confirm('Sign out everywhere, including here?'))return;await api('logout-all','POST',{});ME=null;signIn()})})),
 card('Change password',a,b,el('button',{textContent:'Change password',onclick:run(async()=>{await api('password','POST',{current:o.value,password:n.value});await draw();msg('Password changed. Other sessions were signed out.')})})),
 card(s.failed24h===null?'My security events':'Security events · '+s.failed24h+' failed attempts in 24 hours',eventRows(s.events),has('audit.view')?go('activity','See all with filters'):null)]}
@@ -94,7 +105,12 @@ const list=[out,card('Administrators',table(['Account','Role','Status','2-step',
 if(manage){const[a,n]=field('Username',''),[b,m]=field('Email','','email'),r=select(roleList,'content_manager');
 list.push(card('Add administrator',a,b,el('label',{},'Role',r),el('button',{className:'go',textContent:'Create account',onclick:run(async()=>{const v=await api('users','POST',{name:n.value,email:m.value,role:r.value});await draw();document.getElementById('out').replaceChildren(card('Temporary password for '+v.name+' (shown once)',el('pre',{textContent:v.password})))})})));
 const[c,l]=field('Role name',''),boxes=d.permissions.filter(p=>ME.perms.includes(p)).map(p=>{const[x,i]=field(p,false,'checkbox');return{p,i,x}});
-list.push(card('Create a custom role',c,el('div',{className:'grid'},...boxes.map(x=>x.x)),el('button',{textContent:'Create role',onclick:run(async()=>{await api('roles','POST',{label:l.value,permissions:boxes.filter(x=>x.i.checked).map(x=>x.p)});await draw();msg('Role created.')})})))}
+list.push(card('Create a custom role',c,el('div',{className:'grid'},...boxes.map(x=>x.x)),el('button',{textContent:'Create role',onclick:run(async()=>{await api('roles','POST',{label:l.value,permissions:boxes.filter(x=>x.i.checked).map(x=>x.p)});await draw();msg('Role created.')})})));
+const custom=Object.entries(d.roles).filter(([id])=>id.startsWith('custom_'));
+if(custom.length)list.push(card('Custom roles',...custom.map(([id,[label,perms]])=>{const[x,name]=field('Name',label),checks=d.permissions.filter(p=>ME.perms.includes(p)).map(p=>{const[y,i]=field(p,perms.includes(p),'checkbox');return{p,i,y}});
+return el('details',{},el('summary',{textContent:label+' · '+perms.length+' permissions'}),x,el('div',{className:'grid'},...checks.map(c=>c.y)),el('div',{className:'row'},
+el('button',{textContent:'Save role',onclick:run(async()=>{await api('roles','PATCH',{id,label:name.value,permissions:checks.filter(c=>c.i.checked).map(c=>c.p)});await draw();msg('Role saved.')})}),
+el('button',{className:'danger',textContent:'Delete role',onclick:run(async()=>{if(!confirm('Delete the role '+label+'?'))return;await api('roles','DELETE',{id});await draw();msg('Role deleted.')})})))})))}
 return list}
 async function activityPage(query){const q=new URLSearchParams(query),search=el('input',{placeholder:'Search event, person or target',value:q.get('q')||'',ariaLabel:'Search'}),cat=select([['','All types'],['security','Security'],['activity','Content']],q.get('category')||''),res=select([['','Any result'],['ok','Success'],['fail','Failed']],q.get('result')||'');
 const d=await api('audit?'+q),jump=p=>{const n=new URLSearchParams({q:search.value,category:cat.value,result:res.value,actor:q.get('actor')||'',page:p});location.hash='activity?'+n};
@@ -103,7 +119,7 @@ function settingsPage(){const f={brand:field('Dashboard name',PREF.brand),timezo
 const th=select([['system','Follow device'],['light','Light'],['dark','Dark']],PREF.theme),df=select([['short','Short'],['medium','Medium'],['long','Long']],PREF.dateFormat),lang=select([['en','English']],'en'),can=has('settings.configure');
 const box=card('Dashboard settings',f.brand[0],el('label',{},'Theme',th),el('label',{},'Language',lang),f.timezone[0],el('label',{},'Date format',df),f.notify[0],f.idleMinutes[0],f.lifetimeHours[0],can?el('button',{className:'go',textContent:'Save settings',onclick:run(async()=>{PREF=await api('preferences','PUT',{brand:f.brand[1].value,theme:th.value,language:lang.value,timezone:f.timezone[1].value,dateFormat:df.value,notify:f.notify[1].checked,idleMinutes:+f.idleMinutes[1].value,lifetimeHours:+f.lifetimeHours[1].value});try{localStorage.removeItem('theme')}catch{}theme(PREF.theme);await draw();msg('Settings saved.')})}):para('Your role can view but not change settings.'));return[box]}
 
-async function bell(){const s=await api('security'),list=s.events.filter(e=>e.result==='fail'||/recovery|password|mfa|role|created|deactivated/.test(e.type)).slice(0,6);
+async function bell(){const s=await api('security'),list=s.events.filter(e=>!/^login\.(password_ok|success|passkey)$/.test(e.type)).filter(e=>e.result==='fail'||/recovery|password|mfa|role|created|deactivated|passkey|device/.test(e.type)).slice(0,6);
 const d=el('dialog',{},el('h2',{textContent:'Security alerts'}),...(PREF.notify&&list.length?list.map(e=>el('p',{},el('b',{textContent:e.type}),el('br'),el('small',{textContent:e.actor+' · '+when(e.ts)}))):[para('No alerts.')]),el('button',{textContent:'Close',onclick:()=>d.remove()}));document.body.append(d);d.showModal()}
 let drawing=0;
 async function draw(){if(!ME||ME.stage!=='full')return;const turn=++drawing,[id,query]=(location.hash.slice(1)||'overview').split('?'),p=pages[id]&&has(pages[id][2])?pages[id]:pages.overview,key=p===pages[id]?id:'overview';
