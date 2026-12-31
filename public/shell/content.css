@@ -8,7 +8,7 @@
 .article details{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0}.calc .article{margin-top:24px;text-align:left}
 .article h2.h1{margin:0;font-size:clamp(28px,5vw,44px)}
 .article .blog-article-header{background:linear-gradient(180deg,#fff1e2,#fff);border-radius:16px;padding:20px 16px;text-align:center}.article .blog-article-header h1{text-align:center}.guide-logo svg{width:144px;height:112px;filter:drop-shadow(0 8px 14px #0f172a33)}.article .blog-trust-strip{text-align:left;display:inline-block}
-.guide-shots{display:grid;gap:20px;margin:24px 0}.guide-shots figure{margin:0;border:2px solid #f38020;border-radius:14px;overflow:hidden;background:#fff}.guide-shots figcaption{padding:12px 16px;background:#fff1e2;color:#0f172a}.guide-shots figcaption b{display:block;font-size:18px}.guide-shots img{display:block;width:100%;height:auto}
+.guide-shots{display:block;margin:12px 0 4px}@media(max-width:520px){.article .guide-shots{margin-left:-44px}}.guide-shots figure{margin:0;border:2px solid #f38020;border-radius:14px;overflow:hidden;background:#fff}.guide-shots figcaption{padding:12px 16px;background:#fff1e2;color:#0f172a}.guide-shots figcaption b{display:block;font-size:18px}.guide-shots img{display:block;width:100%;height:auto}
 .article .blog-article-header .guide-logo svg{width:144px!important;height:112px!important;max-width:none!important;max-height:none!important;display:block;margin:0 auto 8px}
 .article .blog-trust-strip{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;list-style:none;padding:0;margin:14px 0 0}.article .blog-trust-strip li{background:#fff;border:1px solid #f8c999;border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600;margin:0}.blog-trust-strip li::before{content:"✓ ";color:#1f8a5b}.blog-trust-strip li.read{background:#0f172a;border-color:#0f172a;color:#fff}.blog-trust-strip li.read::before{content:"⏱ ";color:#fff}.blog-trust-strip i{display:none}
 .article .blog-article-tag{display:inline-block;background:#f38020;color:#0f172a;font-weight:700;border-radius:999px;padding:4px 14px;margin-right:8px}
@@ -28,3 +28,35 @@
 .gbadge{display:inline-block;font:700 11px var(--mono);text-transform:uppercase;letter-spacing:.06em;border-radius:20px;padding:5px 12px;margin-top:28px;color:#fff;background:color-mix(in srgb,var(--c) 80%,#000)}.article .gbadge+h2{margin-top:8px}
 @media(max-width:520px){.article .guide-seals .seals{gap:6px;flex-wrap:nowrap}.article .guide-seals .seal{width:86px}.article .guide-seals svg{width:52px;height:52px}}
 @media(max-width:520px){.article .guide-seals .seal{width:100px;padding:8px 2px}.article .guide-seals small{font-size:11px;overflow-wrap:normal}}
+
+/* guide heading plate: edge to edge, starts at the top, curved bottom, tool logo cards */
+body:has(.guide-deco){overflow-x:clip}
+.article:has(.guide-deco){padding-top:0}
+.article:has(.guide-deco) .blog-breadcrumb{position:relative;z-index:2;margin:0;padding:12px 0;height:44px;box-sizing:border-box;white-space:nowrap}
+.article .blog-article-header:has(.guide-deco){position:relative;isolation:isolate;margin:-44px calc(50% - 50vw) 28px;padding:58px max(16px,calc(50vw - 380px)) 56px;background:linear-gradient(180deg,#ffd9ad 0%,#ffe9d2 55%,#fff4e8 100%);border-radius:0 0 50% 50%/0 0 56px 56px}
+.guide-deco i{position:absolute;z-index:-1;width:76px;height:70px;background:#fff;border-radius:16px;box-shadow:0 10px 22px #0f172a1f;display:grid;place-items:center}
+.article .guide-deco svg{width:58px!important;height:46px!important;max-width:none!important;max-height:none!important}
+.guide-deco i:nth-child(-n+4){left:max(12px,calc(50vw - 560px))}.guide-deco i:nth-child(n+5){right:max(12px,calc(50vw - 560px))}
+.guide-deco i:nth-child(4n+1){top:58px;rotate:-9deg}.guide-deco i:nth-child(4n+2){top:152px;rotate:7deg;translate:46px 0}.guide-deco i:nth-child(4n+3){top:250px;rotate:-6deg}.guide-deco i:nth-child(4n){top:346px;rotate:8deg;translate:46px 0}
+.guide-deco i:nth-child(n+5):nth-child(even){translate:-46px 0}
+@media(max-width:1023px){.guide-deco i{width:52px;height:48px;border-radius:12px}.article .guide-deco svg{width:40px!important;height:32px!important}
+.guide-deco i:nth-child(4n+3),.guide-deco i:nth-child(4n){display:none}
+.guide-deco i:nth-child(-n+4){left:12px}.guide-deco i:nth-child(n+5){right:12px}
+.guide-deco i:nth-child(n){translate:none}.guide-deco i:nth-child(4n+1){top:52px}.guide-deco i:nth-child(4n+2){top:116px}
+.guide-deco i:nth-child(2),.guide-deco i:nth-child(6){translate:22px 0}.guide-deco i:nth-child(6){translate:-22px 0}}
+@media(max-width:380px){.guide-deco i{width:42px;height:40px}.article .guide-deco svg{width:32px!important;height:28px!important}.guide-deco i:nth-child(n){translate:none}}
+@media(max-width:340px){.guide-deco i:nth-child(4n+2){display:none}}
+.article .blog-article-header .guide-seals{content-visibility:visible;contain:none;overflow:visible}.article .blog-article-header .guide-seals .seal{background:none!important;box-shadow:none!important;border:0!important}
+.article .blog-article-header:has(.guide-deco){overflow:clip}
+
+/* plate colours: Cloudflare orange, deep curve (owner, 31 Dec 2026) */
+.article .blog-article-header:has(.guide-deco){background:linear-gradient(180deg,#f38020 0%,#f6901f 55%,#faae40 100%);border-radius:0 0 50% 50%/0 0 120px 120px;padding-bottom:124px;color:#111827}
+.article .blog-article-header:has(.guide-deco) :is(h1,.blog-meta,.blog-article-eyebrow>span){color:#111827}
+.article .blog-article-header:has(.guide-deco) .blog-article-eyebrow>span:first-child{background:#111827;color:#fff}
+.article:has(.guide-deco) .blog-breadcrumb,.article:has(.guide-deco) .blog-breadcrumb a{color:#111827}
+.article:has(.guide-deco)>.blog-breadcrumb{background:none}
+.article .blog-article-header .guide-seals .seal{background:#fff!important;border-radius:14px!important}
+.article .blog-article-header .guide-logo{width:max-content;margin-inline:auto;background:#fff;border-radius:24px;padding:6px 14px}
+@media(max-width:600px){.article .blog-article-header:has(.guide-deco){border-radius:0 0 50% 50%/0 0 70px 70px;padding-bottom:78px}}
+.article .blog-article-header:has(.guide-deco) .blog-article-eyebrow{flex-wrap:wrap}.article .blog-article-header:has(.guide-deco) .blog-article-eyebrow>span{white-space:normal;min-width:0;max-width:100%}
+.article:has(.guide-deco) .blog-breadcrumb{overflow:hidden;text-overflow:ellipsis}

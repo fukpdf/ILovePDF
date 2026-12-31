@@ -404,6 +404,15 @@ with sync_playwright() as p:
         assert [[c.text for c in r.cells] for r in d.tables[0].rows] == ARABIC, [[c.text for c in r.cells] for r in d.tables[0].rows]
         assert '<w:bidi/>' in xml and '<w:bidiVisual/>' in xml
     test('pdf to word: Arabic text, right-to-left table, numbers', 'pdf-to-word', [arabic_pdf()], word_arabic)
+    # A long full-width listing must not hide the two columns below it.
+    def below_pdf():
+        g = ctx.new_page(); line = 'mov eax, ebx  // ' + 'load the value from the trace activation record ' * 2
+        g.set_content('<body style="font:11px serif;margin:0"><pre style="font-size:9px">' + '\n'.join([line] * 40) + '</pre><div style="columns:2;column-gap:30px;height:300px;column-fill:auto">' + '<p style="margin:0">' + 'The compiler records each trace and then checks that the guards still hold for later runs. ' * 30 + '</p></div>')
+        data = g.pdf(format='A4', margin={'top': '40px', 'left': '40px', 'right': '40px', 'bottom': '40px'}); g.close(); return upload('below.pdf', data)
+    def word_below(pg):
+        pg.wait_for_selector('.go:not([disabled])'); xml = Document(io.BytesIO(result(pg)[1])).element.xml
+        assert 'w:num="2"' in xml, 'no two-column section'
+    test('pdf to word: two columns below a full-width block', 'pdf-to-word', [below_pdf()], word_below)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
     def cancel_kills(pg):
