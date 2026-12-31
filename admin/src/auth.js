@@ -1,114 +1,114 @@
-// Accounts, sessions, recovery codes and roles (Phase 1).
-const enc = new TextEncoder(), dec = new TextDecoder();
-const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-const sha = async s => b64(await crypto.subtle.digest('SHA-256', enc.encode(s)));
-const same = (a, b) => { if (a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; };
-const hmac = async (key, data, hash = 'SHA-256') => crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash }, false, ['sign']), data);
-const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-const random32 = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => B32[x % 32]).join('');
-const IDLE = 30 * 60, LIFE = 8 * 3600;
+// Sign-in stages: password -> mfa | enroll -> ack -> password (forced change) -> full.
+import { Secret, TOTP } from 'otpauth';
+import qrcode from 'qrcode-generator';
+import { hashPassword, verifyPassword, seal, open, sha, token, keyed } from './lib/crypto.js';
+import { event } from './audit.js';
+import { roles } from './rbac.js';
+import { getSettings } from './settings.js';
+
 const now = () => Math.floor(Date.now() / 1000);
+export const COOKIE_CLEAR = '__Host-admin=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0';
+export function checkPassword(pw, name) {
+  if (typeof pw !== 'string' || pw.length < 12 || pw.length > 128) throw Error('Password needs 12 to 128 characters');
+  if (pw.toLowerCase().includes(name.toLowerCase()) || /^(.)\1+$/.test(pw) || /password123|123456789|qwertyuiop/i.test(pw)) throw Error('Choose a password that is harder to guess');
+  return pw;
+}
+export const cleanName = n => { n = String(n || '').trim().toLowerCase(); if (!/^[a-z0-9_.-]{3,32}$/.test(n)) throw Error('Username: 3-32 letters, numbers, . _ -'); return n; };
+export const cleanEmail = e => { e = String(e || '').trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || e.length > 120) throw Error('Enter a valid email'); return e; };
 
-export const ROLES = ['super', 'editor', 'viewer'];
-// Deny by default: a role may only do what is listed here.
-export function allowed(role, method, path, body) {
-  if (role === 'super') return true;
-  if (['/api/admin/state', '/api/admin/logout', '/api/admin/logout-all', '/api/admin/security', '/api/admin/recovery', '/api/admin/session'].includes(path)) return true;
-  if (role !== 'editor') return false;
-  if (path === '/api/admin/page' || path === '/api/admin/feedback') return true;
-  return path === '/api/admin/settings' && ['announcement', 'flags'].includes(body.key);
-}
-
-async function totp(secret, code) {
-  let bits = '';
-  for (const c of secret.replace(/[\s=]/g, '').toUpperCase()) bits += B32.indexOf(c).toString(2).padStart(5, '0');
-  const key = new Uint8Array(bits.match(/.{8}/g).map(x => parseInt(x, 2)));
-  const t = Math.floor(Date.now() / 30000);
-  for (const step of [t - 1, t, t + 1]) {
-    const msg = new DataView(new ArrayBuffer(8)); msg.setUint32(4, step);
-    const h = new Uint8Array(await hmac(key, msg.buffer, 'SHA-1')), o = h[19] & 15;
-    const n = (((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6;
-    if (same(String(n).padStart(6, '0'), code)) return step;
-  }
-  return 0;
-}
-// Workers caps PBKDF2 at 100,000 iterations.
-const pbkdf2 = async (password, salt) => b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100000 }, await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']), 256));
-const vault = async env => crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', enc.encode(env.ENC_KEY)), 'AES-GCM', false, ['encrypt', 'decrypt']);
-async function seal(env, value, name) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  return b64(iv) + '.' + b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(name) }, await vault(env), enc.encode(value)));
-}
-async function open(env, sealed, name) {
-  const [iv, data] = sealed.split('.');
-  return dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv), additionalData: enc.encode(name) }, await vault(env), unb64(data)));
-}
-
-// The owner account comes from Worker secrets; other admins live in D1.
-async function account(env, name) {
-  if (name === 'owner') return { name, role: 'super', secret: env.TOTP_SECRET, check: async p => same(await sha(p), await sha(env.ADMIN_PASSWORD)) };
-  const r = await env.DB.prepare('SELECT * FROM admins WHERE name=? AND active=1').bind(name).first();
-  if (!r || !env.ENC_KEY) return null;
-  return { name, role: r.role, secret: await open(env, r.totp_enc, name), check: async p => same(await pbkdf2(p, unb64(r.pw_salt)), r.pw_hash) };
-}
-// A code works once only.
-export async function useCode(env, limited, name, code) {
-  const a = await account(env, name), step = a && await totp(a.secret, code);
-  return !!step && !await limited(env, `code:${name}:${step}`, 1, 120);
-}
-
-export async function login(env, limited, req, body) {
-  const name = String(body.name || 'owner').toLowerCase().slice(0, 32), a = await account(env, name);
-  const password = String(body.password || '').slice(0, 200), code = String(body.code || '').replace(/\s/g, '').toUpperCase().slice(0, 16);
-  if (!a || !await a.check(password)) return null;
-  if (/^\d{6}$/.test(code)) { if (!await useCode(env, limited, name, code)) return null; }
-  else {
-    const used = await env.DB.prepare('DELETE FROM recovery WHERE user=? AND code_hash=? RETURNING user').bind(name, await sha(code)).first();
-    if (!used) return null;
-  }
-  const token = b64(crypto.getRandomValues(new Uint8Array(32)));
-  await env.DB.prepare('INSERT INTO sessions VALUES(?,?,?,?,?,?)').bind(await sha(token), name, now(), now(), (req.headers.get('user-agent') || '').slice(0, 120), req.cf?.country || '?').run();
-  return { name, recovery: !/^\d{6}$/.test(code), cookie: `__Host-admin=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${LIFE}` };
+// Creates the session and its audit entry together, replacing the old session (no fixation).
+async function start(env, req, user, stage, old, extra = []) {
+  const value = token(), cfg = await getSettings(env);
+  await env.DB.batch([
+    ...(old ? [env.DB.prepare('DELETE FROM admin_sessions WHERE id=?').bind(old)] : []),
+    // Extra statements run first: some delete other sessions and must not remove the new one.
+    ...extra,
+    env.DB.prepare('INSERT INTO admin_sessions(id,admin_id,stage,created,seen,device,country) VALUES(?,?,?,?,?,?,?)')
+      .bind(await sha(value), user.id, stage, now(), now(), (req.headers.get('user-agent') || '').slice(0, 160), req.cf?.country || '?')]);
+  return { stage, cookie: `__Host-admin=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${cfg.lifetimeHours * 3600}` };
 }
 export async function session(env, req) {
-  const token = req.headers.get('cookie')?.match(/(?:^|; )__Host-admin=([^;]+)/)?.[1];
-  if (!token) return null;
-  const id = await sha(token), s = await env.DB.prepare('SELECT * FROM sessions WHERE id=?').bind(id).first();
-  if (!s || now() - s.seen > IDLE || now() - s.created > LIFE) return null;
-  const role = s.user === 'owner' ? 'super' : (await env.DB.prepare('SELECT role FROM admins WHERE name=? AND active=1').bind(s.user).first())?.role;
-  if (!role) return null;
-  await env.DB.prepare('UPDATE sessions SET seen=? WHERE id=?').bind(now(), id).run();
-  return { id, name: s.user, role };
+  const value = req.headers.get('cookie')?.match(/(?:^|; )__Host-admin=([^;]+)/)?.[1];
+  if (!value) return null;
+  const id = await sha(value);
+  const r = await env.DB.prepare('SELECT s.*, u.name, u.email, u.role, u.must_change FROM admin_sessions s JOIN admin_users u ON u.id=s.admin_id WHERE s.id=? AND u.active=1').bind(id).first();
+  const cfg = r && await getSettings(env);
+  if (!r || now() - r.created > cfg.lifetimeHours * 3600 || now() - r.seen > (r.stage === 'full' ? cfg.idleMinutes : 10) * 60) return null;
+  await env.DB.prepare('UPDATE admin_sessions SET seen=? WHERE id=?').bind(now(), id).run();
+  return { sid: id, id: r.admin_id, name: r.name, email: r.email, role: r.role, stage: r.stage, mustChange: !!r.must_change, elevated: r.elevated > now(), perms: (await roles(env))[r.role]?.[1] || [] };
 }
-export const purgeSessions = env => env.DB.prepare('DELETE FROM sessions WHERE seen<? OR created<?').bind(now() - IDLE, now() - LIFE).run();
 
-export async function security(env, me) {
-  const q = (sql, ...a) => env.DB.prepare(sql).bind(...a).all().then(r => r.results);
-  return {
-    me: { name: me.name, role: me.role },
-    sessions: (await q('SELECT id,user,created,seen,device,country FROM sessions WHERE (user=?1 OR ?2=1) AND seen>?3 AND created>?4 ORDER BY seen DESC', me.name, me.role === 'super' ? 1 : 0, now() - IDLE, now() - LIFE)).map(s => ({ ...s, current: s.id === me.id })),
-    recoveryLeft: (await q('SELECT COUNT(*) n FROM recovery WHERE user=?', me.name))[0].n,
-    admins: me.role === 'super' ? await q('SELECT name,role,created FROM admins WHERE active=1 ORDER BY name') : [],
-  };
+let dummy;
+export async function passwordLogin(env, req, login, password) {
+  const user = await env.DB.prepare('SELECT u.*, m.admin_id AS mfa FROM admin_users u LEFT JOIN admin_mfa m ON m.admin_id=u.id AND m.secret IS NOT NULL WHERE (u.name=?1 OR u.email=?1) AND u.active=1').bind(login).first();
+  // Same work for unknown accounts, so timing does not reveal them.
+  const ok = await verifyPassword(password, user?.password || (dummy ||= await hashPassword(token())));
+  if (!user || !ok) { await event(env, user, 'login.failed', { result: 'fail' }).run(); return null; }
+  return start(env, req, user, user.mfa ? 'mfa' : 'enroll', null, [event(env, user, 'login.password_ok')]);
 }
-export async function newRecovery(env, name) {
-  const codes = Array.from({ length: 10 }, () => random32(12));
-  await env.DB.batch([env.DB.prepare('DELETE FROM recovery WHERE user=?').bind(name),
-    ...await Promise.all(codes.map(async c => env.DB.prepare('INSERT INTO recovery VALUES(?,?)').bind(name, await sha(c))))]);
+
+// One-time: the step must be newer than the last accepted one.
+export async function useTotp(env, adminId, code) {
+  const r = await env.DB.prepare('SELECT secret FROM admin_mfa WHERE admin_id=?').bind(adminId).first();
+  if (!r?.secret || !/^\d{6}$/.test(code)) return false;
+  const delta = new TOTP({ secret: Secret.fromBase32(await open(env, r.secret, 'totp:' + adminId)) }).validate({ token: code, window: 1 });
+  if (delta === null) return false;
+  return !!await env.DB.prepare('UPDATE admin_mfa SET last_step=?1 WHERE admin_id=?2 AND last_step<?1 RETURNING 1').bind(Math.floor(now() / 30) + delta, adminId).first();
+}
+const useRecovery = async (env, adminId, code) => !!await env.DB.prepare('DELETE FROM admin_recovery_codes WHERE admin_id=? AND code_hash=? RETURNING 1')
+  .bind(adminId, await keyed('recovery', code.replace(/[\s-]/g, '').toUpperCase())).first();
+const next = me => me.mustChange ? 'password' : 'full';
+
+export async function mfaLogin(env, req, me, code) {
+  const recovery = !/^\d{6}$/.test(code);
+  if (!(recovery ? await useRecovery(env, me.id, code) : await useTotp(env, me.id, code))) { await event(env, me, 'login.mfa_failed', { result: 'fail' }).run(); return null; }
+  return start(env, req, me, next(me), me.sid, [event(env, me, recovery ? 'login.recovery_code_used' : 'login.success', { target: me.name }),
+    env.DB.prepare("UPDATE admin_users SET last_login=CURRENT_TIMESTAMP WHERE id=?").bind(me.id)]);
+}
+export async function enrollStart(env, me) {
+  const secret = new Secret({ size: 20 }), uri = new TOTP({ issuer: 'ILovePDF Admin', label: me.name, secret }).toString();
+  // The pending secret does not replace a working one until a code is verified.
+  await env.DB.prepare('INSERT INTO admin_mfa(admin_id,pending) VALUES(?1,?2) ON CONFLICT(admin_id) DO UPDATE SET pending=?2').bind(me.id, await seal(env, secret.base32, 'totp:' + me.id)).run();
+  const qr = qrcode(0, 'M'); qr.addData(uri); qr.make();
+  return { qr: qr.createDataURL(5, 8), key: secret.base32 };
+}
+export async function recoveryCodes(env, me, extra = []) {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const codes = Array.from({ length: 10 }, () => [...crypto.getRandomValues(new Uint8Array(12))].map(x => abc[x % 32]).join('').replace(/(.{4})(?=.)/g, '$1-'));
+  await env.DB.batch([env.DB.prepare('DELETE FROM admin_recovery_codes WHERE admin_id=?').bind(me.id),
+    ...await Promise.all(codes.map(async c => env.DB.prepare('INSERT INTO admin_recovery_codes VALUES(?,?)').bind(me.id, await keyed('recovery', c.replace(/-/g, ''))))),
+    event(env, me, 'mfa.recovery_codes_generated', { target: me.name }), ...extra]);
   return codes;
 }
-export async function addAdmin(env, body) {
-  const name = String(body.name || '').toLowerCase(), password = String(body.password || '');
-  if (!env.ENC_KEY) throw Error('Set the ENC_KEY secret first');
-  if (!/^[a-z0-9_]{3,32}$/.test(name) || name === 'owner') throw Error('Name: 3-32 letters, numbers or _');
-  if (password.length < 12 || password.length > 200) throw Error('Password needs 12 to 200 characters');
-  if (!ROLES.includes(body.role)) throw Error('Unknown role');
-  if (await env.DB.prepare('SELECT 1 FROM admins WHERE name=? AND active=1').bind(name).first()) throw Error('Name already exists');
-  const salt = crypto.getRandomValues(new Uint8Array(16)), secret = random32(32);
-  await env.DB.batch([env.DB.prepare('DELETE FROM sessions WHERE user=?').bind(name), env.DB.prepare('DELETE FROM recovery WHERE user=?').bind(name),
-    env.DB.prepare('INSERT OR REPLACE INTO admins(name,role,pw_hash,pw_salt,totp_enc,active) VALUES(?,?,?,?,?,1)').bind(name, body.role, await pbkdf2(password, salt), b64(salt), await seal(env, secret, name))]);
-  return { name, role: body.role, secret, uri: `otpauth://totp/ILovePDF:${name}?secret=${secret}&issuer=ILovePDF` };
+export async function enrollVerify(env, req, me, code) {
+  const r = await env.DB.prepare('SELECT pending FROM admin_mfa WHERE admin_id=?').bind(me.id).first();
+  if (!r?.pending || !/^\d{6}$/.test(code)) return null;
+  const delta = new TOTP({ secret: Secret.fromBase32(await open(env, r.pending, 'totp:' + me.id)) }).validate({ token: code, window: 1 });
+  if (delta === null) { await event(env, me, 'mfa.enroll_failed', { result: 'fail' }).run(); return null; }
+  const codes = await recoveryCodes(env, me, [
+    env.DB.prepare('UPDATE admin_mfa SET secret=pending, pending=NULL, last_step=?, enabled_at=CURRENT_TIMESTAMP WHERE admin_id=?').bind(Math.floor(now() / 30) + delta, me.id),
+    env.DB.prepare('DELETE FROM admin_sessions WHERE admin_id=? AND id<>?').bind(me.id, me.sid),
+    event(env, me, 'mfa.enabled', { target: me.name })]);
+  return { codes, ...await start(env, req, me, 'ack', me.sid) };
 }
-export const removeAdmin = (env, name) => env.DB.batch([env.DB.prepare('UPDATE admins SET active=0 WHERE name=?').bind(name),
-  env.DB.prepare('DELETE FROM sessions WHERE user=?').bind(name), env.DB.prepare('DELETE FROM recovery WHERE user=?').bind(name)]);
+export const acknowledge = (env, req, me) => start(env, req, me, next(me), me.sid, [event(env, me, 'login.success', { target: me.name, meta: { after: 'mfa enrolment' } })]);
+
+export async function stepUp(env, me, password, code) {
+  const u = await env.DB.prepare('SELECT password FROM admin_users WHERE id=?').bind(me.id).first();
+  const ok = await verifyPassword(password, u.password) && await useTotp(env, me.id, code);
+  await env.DB.batch([...(ok ? [env.DB.prepare('UPDATE admin_sessions SET elevated=? WHERE id=?').bind(now() + 300, me.sid)] : []), event(env, me, 'auth.reverify', { result: ok ? 'ok' : 'fail' })]);
+  return ok;
+}
+export async function changePassword(env, req, me, current, fresh) {
+  const u = await env.DB.prepare('SELECT password FROM admin_users WHERE id=?').bind(me.id).first();
+  if (!await verifyPassword(String(current), u.password)) throw Error('Current password is wrong');
+  checkPassword(fresh, me.name);
+  if (fresh === current) throw Error('Use a different password');
+  const hash = await hashPassword(fresh);
+  return start(env, req, me, 'full', me.sid, [env.DB.prepare('UPDATE admin_users SET password=?, must_change=0, updated=CURRENT_TIMESTAMP WHERE id=?').bind(hash, me.id),
+    env.DB.prepare('DELETE FROM admin_sessions WHERE admin_id=? AND id<>?').bind(me.id, me.sid), event(env, me, 'password.changed', { target: me.name })]);
+}
+export async function purgeSessions(env) {
+  const cfg = await getSettings(env);
+  await env.DB.prepare('DELETE FROM admin_sessions WHERE seen<? OR created<?').bind(now() - cfg.idleMinutes * 60, now() - cfg.lifetimeHours * 3600).run();
+}

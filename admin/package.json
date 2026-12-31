@@ -1,1 +1,1 @@
-{ "private": true, "type": "module", "scripts": { "dev": "wrangler dev", "db": "wrangler d1 execute ilovepdf-admin --remote --file=schema.sql", "deploy": "wrangler deploy" }, "devDependencies": { "wrangler": "^4" } }
+{"private":true,"type":"module","scripts":{"dev":"wrangler dev","test":"node --test --experimental-sqlite test/*.test.mjs","db":"wrangler d1 execute ilovepdf-admin --remote --file=schema.sql","deploy":"wrangler deploy"},"devDependencies":{"wrangler":"^4"},"dependencies":{"otpauth":"^9.6.0","qrcode-generator":"^1.5.2"}}

@@ -9,8 +9,6 @@ Re-run `npm run db` after upgrading (adds the stats and pages tables).
     npx wrangler d1 create ilovepdf-admin        # copy database_id into wrangler.toml
     npm run db
     node -e "const a='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';console.log([...require('crypto').randomBytes(32)].map(b=>a[b%32]).join(''))"
-    npx wrangler secret put ADMIN_PASSWORD        # long and unique
-    npx wrangler secret put TOTP_SECRET           # the line printed above; also add it to an authenticator app
     npx wrangler secret put SESSION_SECRET        # 40+ random characters
     npm run deploy
 
@@ -31,12 +29,10 @@ The password + authenticator login stays on either way.
 - Changes reach visitors in about a minute.
 - No public report form yet: POST /api/public/feedback {kind, tool, message, contact}.
 - The audit log cannot be edited from the app; the Cloudflare account owner still can.
-- Sign-out ends this session. Sign out everywhere ends all of them.
 - Backup: npx wrangler d1 export ilovepdf-admin --remote --output=backup.sql
 - Restore into an empty database: npx wrangler d1 execute ilovepdf-admin --remote --file=backup.sql
 
 ## Local test
-Put ADMIN_PASSWORD, TOTP_SECRET, SESSION_SECRET in .dev.vars (never commit it), then
 `npx wrangler d1 execute ilovepdf-admin --local --file=schema.sql` and `npm run dev`.
 
 ## Public report page (optional, not linked from the site)
@@ -63,10 +59,13 @@ consent banner where the law requires one.
 Other ad networks (arbitrary ad scripts would be an injection risk), per-page ad rules
 beyond "homepage only", editing tool-specific FAQs inside the generator.
 
-## Phase 1: accounts, sessions, recovery, roles
-- Run `npm run db` again (adds admins, sessions, recovery).
-- `npx wrangler secret put ENC_KEY` (40+ random characters) before adding admins. Keep an offline copy.
-- Owner signs in with the name left empty. Roles: super, editor, viewer.
-- Security tab: make recovery codes, revoke sessions, add or remove admins (each needs a fresh authenticator code).
-- Sessions end after 30 minutes idle or 8 hours. Changing SESSION_SECRET no longer signs people out; use Sign out everywhere.
-- Not yet: passkeys, QR image, password change for added admins (remove and add again).
+## Phase 1 setup (not yet deployed)
+1. `npm install`, create the D1 database, put its id in `wrangler.toml`, then `npm run db`.
+2. Secrets (`npx wrangler secret put NAME`):
+   - `SESSION_SECRET`: 48+ random characters.
+   - `KEK_1`: 32 random bytes, base64url (`openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`). Keep an offline copy; without it authenticator keys cannot be read.
+   - `BOOTSTRAP_TOKEN`: 24+ random characters. Delete it after creating the first Super Admin.
+3. Deploy to a staging hostname first. Password hashing (scrypt) needs more CPU than the Workers free plan allows, so plan for Workers Paid and verify there.
+4. Open `/admin`, create the Super Admin, scan the QR code, save the recovery codes.
+
+Lost access: recovery code, or another Super Admin uses "Reset 2-step" / "Reset password". Last resort, the Cloudflare account owner removes that row from `admin_mfa` with `wrangler d1 execute` and re-enrols at once.
