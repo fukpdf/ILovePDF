@@ -1,4 +1,4 @@
-# Phase 2 report (parts 1 and 2)
+# Phase 2 report (parts 1 to 3)
 Approved by the owner. Verified locally only; not deployed.
 
 ## Added
@@ -11,10 +11,11 @@ If the rule is on and the other Super Admins are unavailable, only the Cloudflar
 |---|---|
 | Approval workflow and Approval Center | COMPLETED & VERIFIED locally (scope above) |
 | Fresh password + code for sensitive changes, passkeys, sessions, trusted devices, recovery codes, audit log, email alerts | From Phase 1; VERIFIED locally as described there |
-| Approval for other operations (secrets, backups, security settings), configurable verification levels | NOT IMPLEMENTED |
+| Approval for other operations (secrets, backups, security settings), other secrets | NOT IMPLEMENTED |
 | Security overview and login history | COMPLETED & VERIFIED locally |
 | In-app notification history and preferences | PARTIALLY |
-| Configurable security policies with revisions and rollback | NOT IMPLEMENTED |
+| Security policies (session limits, sign-in attempts, approval expiry) with history and restore; loosening needs approval when two-person approval is on | COMPLETED & VERIFIED locally |
+| Configurable verification level per operation | NOT IMPLEMENTED |
 | Progressive delays and lockout policy | PARTIALLY (request rate limits only) |
 | Tamper-evident audit records (chained HMAC, Verify button) | COMPLETED & VERIFIED locally |
 | Emergency recovery workflow | PARTIALLY |
@@ -25,3 +26,5 @@ If the rule is on and the other Super Admins are unavailable, only the Cloudflar
 `npm test`, `npm run test:e2e` (includes approvals), `npm run test:ui`.
 
 Part 2 adds table `admin_audit_integrity` (re-run the schema command). The log check uses `AUDIT_KEY` if set, otherwise `SESSION_SECRET`; set `AUDIT_KEY` before first use, because changing the key makes older entries fail the check.
+
+Part 3 adds table `admin_policy_revisions` (re-run the schema command). Session limits moved from Settings to Security Policies.

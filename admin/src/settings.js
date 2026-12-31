@@ -1,5 +1,5 @@
 // Private dashboard settings. Kept apart from the public `settings` table, which visitors can read.
-export const DEFAULTS = { brand: 'ILovePDF Admin', theme: 'system', language: 'en', timezone: 'Asia/Karachi', dateFormat: 'medium', notify: true, idleMinutes: 30, lifetimeHours: 8 };
+export const DEFAULTS = { brand: 'ILovePDF Admin', theme: 'system', language: 'en', timezone: 'Asia/Karachi', dateFormat: 'medium', notify: true, idleMinutes: 30, lifetimeHours: 8, loginAttempts: 10, approvalHours: 24 };
 export async function getSettings(env) {
   const { results } = await env.DB.prepare('SELECT key,value FROM admin_settings').all();
   return { ...DEFAULTS, ...Object.fromEntries(results.map(r => [r.key, JSON.parse(r.value)])) };

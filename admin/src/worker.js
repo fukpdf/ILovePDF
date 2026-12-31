@@ -6,6 +6,7 @@ import * as admins from './admins.js';
 import * as passkeys from './passkeys.js';
 import * as approvals from './approvals.js';
 import { sealLog, verifyLog } from './integrity.js';
+import * as policies from './policies.js';
 import * as devices from './devices.js';
 import { send, mailReady } from './mail.js';
 import { event, search } from './audit.js';
@@ -98,7 +99,7 @@ async function api(req, env, url) {
     return reply(await auth.passwordLogin(env, req, name, body.password));
   }
   if (path === '/admin/api/login' && method === 'POST') {
-    if (await tooMany('ip', 10, 900)) return slow();
+    if (await tooMany('ip', (await getSettings(env)).loginAttempts, 900)) return slow();
     const r = await auth.passwordLogin(env, req, text(body.login, 120).trim().toLowerCase(), text(body.password, 128));
     return r ? reply(r) : json({ error: 'Sign-in failed. Check your details.' }, 401);
   }
@@ -208,6 +209,13 @@ async function api(req, env, url) {
       return json((kind && await approvals.gate(env, me, kind, body)) || await fn(env, me, body));
     } catch (e) { console.error(e.message); return json({ error: e.message }, 400); }
   }
+  if (path === '/admin/api/policies') {
+    if (!can(me, 'approvals.approve')) return deny();
+    if (method === 'GET') return json({ values: await policies.active(env), rules: policies.RULES, history: await policies.history(env) });
+    if (method !== 'PUT') return deny();
+    if (!me.elevated) return reverify();
+    try { return json(await approvals.savePolicies(env, me, body)); } catch (e) { console.error(e.message); return json({ error: e.message }, 400); }
+  }
   if (path === '/admin/api/approvals') {
     if (!can(me, 'approvals.approve')) return deny();
     if (method === 'GET') return json(await approvals.list(env, me));
@@ -230,7 +238,7 @@ async function api(req, env, url) {
     if (method === 'GET') return json(await getSettings(env));
     if (method !== 'PUT' || !can(me, 'settings.configure')) return deny();
     const before = await getSettings(env); let value;
-    try { value = cleanSettings(body); } catch (e) { return json({ error: e.message }, 400); }
+    try { value = cleanSettings({ ...body, idleMinutes: before.idleMinutes, lifetimeHours: before.lifetimeHours }); } catch (e) { return json({ error: e.message }, 400); }
     // Session policy is a security setting.
     if (value.idleMinutes !== before.idleMinutes || value.lifetimeHours !== before.lifetimeHours) { if (!can(me, 'security.manage')) return deny(); if (!me.elevated) return reverify(); }
     await env.DB.batch([...Object.entries(value).map(([k, v]) => stmt('INSERT INTO admin_settings VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2', k, JSON.stringify(v))), event(env, me, 'settings.changed', { meta: { before, after: value } })]);

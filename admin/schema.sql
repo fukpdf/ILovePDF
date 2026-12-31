@@ -32,3 +32,4 @@ CREATE TABLE IF NOT EXISTS admin_webauthn_challenges (session_id TEXT NOT NULL R
 CREATE TABLE IF NOT EXISTS admin_approvals (id TEXT PRIMARY KEY, requester_id TEXT NOT NULL, requester TEXT NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL, summary TEXT NOT NULL,
   snapshot TEXT, status TEXT NOT NULL DEFAULT 'pending', created INTEGER NOT NULL, expires INTEGER NOT NULL, decider TEXT, reason TEXT, decided INTEGER);
 CREATE TABLE IF NOT EXISTS admin_audit_integrity (seq INTEGER PRIMARY KEY, hash TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS admin_policy_revisions (id INTEGER PRIMARY KEY, ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, actor TEXT NOT NULL, data TEXT NOT NULL);

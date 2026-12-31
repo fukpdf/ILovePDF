@@ -45,6 +45,16 @@ test('two-person approval', { timeout: 280000 }, async t => {
   assert.ok((await ok(a('approvals', 'PUT', { on: false }))).pending, 'turning off needs approval');
   assert.equal((await a('approvals')).on, true);
 
+  const values = (await a('policies')).values;
+  await no(400, a('policies', 'PUT', { ...values, loginAttempts: 500 }));
+  assert.ok(!(await ok(a('policies', 'PUT', { ...values, idleMinutes: 10 }))).pending, 'tightening is immediate');
+  assert.ok((await ok(a('policies', 'PUT', values))).pending, 'loosening waits');
+  assert.equal((await a('policies')).values.idleMinutes, 10);
+  const loosen = (await a('approvals')).requests.find(r => r.status === 'pending' && r.payload.idleMinutes);
+  await ok(b('approvals', 'POST', { id: loosen.id, approve: true }));
+  assert.equal((await a('policies')).values.idleMinutes, values.idleMinutes);
+  assert.ok((await a('policies')).history.length >= 3);
+
   if (!process.env.CHROMIUM_PATH) return;
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
@@ -61,4 +71,8 @@ test('two-person approval', { timeout: 280000 }, async t => {
   await page.screenshot({ path: join(shots, '13-approval-mobile.png'), fullPage: true });
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await page.getByText('Off. It needs at least').waitFor();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(server.url + '/admin#policies');
+  await page.getByRole('button', { name: 'Save policy' }).waitFor();
+  await page.screenshot({ path: join(shots, '16-security-policies.png'), fullPage: true });
 });
