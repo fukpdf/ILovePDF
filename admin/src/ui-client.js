@@ -1,0 +1,120 @@
+export default String.raw`
+const app=document.getElementById('app');let toast;
+const msg=t=>{const m=document.getElementById('msg');m.textContent=t;clearTimeout(toast);if(t)toast=setTimeout(()=>m.textContent='',6000)};
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!==null&&k!==false&&k!==undefined));return e};
+const card=(title,...k)=>el('div',{className:'card'},title?el('h2',{textContent:title}):null,...k);
+const para=t=>el('p',{className:'muted',textContent:t});
+let ME,S,PREF={},menuOpen=false;
+function confirmIdentity(){return new Promise(done=>{const[a,p]=field('Your password','','password'),[b,c]=field('New 6-digit authenticator code','');c.inputMode='numeric';const err=el('p',{className:'bad'});
+const d=el('dialog',{},el('h2',{textContent:'Confirm it is you'}),para('Needed for sensitive changes. Valid for 5 minutes.'),a,b,err,el('div',{className:'row'},
+el('button',{className:'go',textContent:'Confirm',onclick:async()=>{try{await api('stepup','POST',{password:p.value,code:c.value});d.remove();done(true)}catch(e){err.textContent=e.message}}}),
+el('button',{textContent:'Cancel',onclick:()=>{d.remove();done(false)}})));document.body.append(d);d.showModal()})}
+async function api(path,method='GET',body){const r=await fetch('/api/admin/'+path,{method,body:body&&JSON.stringify(body),headers:{'content-type':'application/json'}}),d=await r.json();
+if(r.ok)return d;if(d.stepup){if(await confirmIdentity())return api(path,method,body);throw Error('Cancelled')}
+if(r.status===401&&ME&&d.error==='Sign in'){ME=null;signIn();}throw Error(d.error)}
+const run=f=>async e=>{const b=e&&e.currentTarget;msg('');if(b&&b.tagName==='BUTTON')b.disabled=true;try{await f()}catch(x){msg(x.message)}finally{if(b)b.disabled=false}};
+function field(label,value,type='text'){const i=el(type==='area'?'textarea':'input');if(type!=='area')i.type=type;if(type==='checkbox')i.checked=value;else i.value=value;const l=el('label',{},label+' ',i);
+if(type==='password')return[el('div',{},l,el('button',{type:'button',textContent:'Show password',onclick:e=>{const s=i.type==='password';i.type=s?'text':'password';e.target.textContent=s?'Hide password':'Show password'}})),i];return[l,i]}
+const select=(options,value)=>el('select',{},...options.map(([v,t])=>el('option',{value:v,textContent:t,selected:v===value})));
+const when=t=>{if(!t)return'Never';const d=new Date(typeof t==='number'?t*1000:t.replace(' ','T')+'Z');try{return new Intl.DateTimeFormat('en-GB',{dateStyle:PREF.dateFormat||'medium',timeStyle:'short',timeZone:PREF.timezone}).format(d)}catch{return d.toISOString()}};
+function theme(t){const dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=dark?'dark':'light'}
+const savedTheme=()=>{try{return localStorage.getItem('theme')}catch{return null}};
+
+/* Sign-in screens */
+const authBox=(title,...k)=>app.replaceChildren(el('div',{className:'auth'},el('div',{className:'card'},el('h1',{textContent:title}),...k)));
+const submit=(label,f)=>el('button',{className:'go',textContent:label,type:'submit'});
+const form=(label,f,...k)=>el('form',{onsubmit:e=>{e.preventDefault();run(f)()}},...k,submit(label));
+async function begin(){const s=await api('status');theme(savedTheme()||s.theme);if(s.setup)return setup();try{ME=await api('me')}catch{return signIn()}await route()}
+async function route(){ME=await api('me');const st=ME.stage;if(st==='mfa')return mfa();if(st==='enroll')return enroll();if(st==='password')return newPassword();if(st==='ack'){await api('logout','POST',{});ME=null;return signIn()}
+PREF=await api('preferences');theme(savedTheme()||PREF.theme);S=await api('state');draw()}
+function setup(){const[a,t]=field('Setup key (from your server secrets)','','password'),[b,n]=field('Username',''),[c,m]=field('Email','','email'),[d,p]=field('Password (12+ characters)','','password');
+authBox('Create the first Super Admin',para('This screen works only once.'),form('Create account',async()=>{await api('bootstrap','POST',{token:t.value,name:n.value,email:m.value,password:p.value});await route()},a,b,c,d))}
+function signIn(){const[a,u]=field('Username or email',''),[b,p]=field('Password','','password');u.autocomplete='username';p.autocomplete='current-password';
+authBox('Admin sign in',form('Continue',async()=>{await api('login','POST',{login:u.value,password:p.value});await route()},a,b))}
+const startOver=()=>el('button',{type:'button',textContent:'Start over',onclick:run(async()=>{await api('logout','POST',{});ME=null;signIn()})});
+function mfa(){const[a,c]=field('Authenticator code or recovery code','');c.autocomplete='one-time-code';
+authBox('Two-step verification',para('Open your authenticator app and type the code.'),form('Verify',async()=>{await api('mfa','POST',{code:c.value});await route()},a),el('p',{},startOver()))}
+async function enroll(){const r=await api('mfa/start','POST',{}),[a,c]=field('6-digit code from the app','');c.inputMode='numeric';
+authBox('Set up your authenticator',para('1. Open Google or Microsoft Authenticator. 2. Scan this code. 3. Type the 6-digit number.'),el('img',{src:r.qr,alt:'Authenticator QR code'}),el('details',{},el('summary',{textContent:'Cannot scan? Show setup key'}),el('pre',{textContent:r.key})),
+form('Turn on two-step verification',async()=>{const v=await api('mfa/verify','POST',{code:c.value});codesScreen(v.codes,async()=>{await api('mfa/ack','POST',{});await route()})},a))}
+function codesScreen(codes,done){const[a,k]=field('I have saved these codes somewhere safe',false,'checkbox');
+authBox('Recovery codes',para('Shown only once. Each code works one time if you lose your phone.'),el('pre',{textContent:codes.join('\n')}),a,el('button',{className:'go',textContent:'Continue',onclick:run(async()=>{if(!k.checked)throw Error('Please tick the box first');await done()})}))}
+function newPassword(){const[a,o]=field('Temporary password','','password'),[b,n]=field('New password (12+ characters)','','password');
+authBox('Choose your own password',form('Save password',async()=>{await api('password','POST',{current:o.value,password:n.value});await route()},a,b))}
+
+/* Dashboard */
+const has=p=>!p||ME.perms.includes(p);
+const load=async()=>{S=await api('state');await draw()};
+const put=async(key,value)=>{await api('settings','PUT',{key,value});await load();msg('Saved. Visitors see it within about a minute.')};
+function download(name,text){el('a',{href:URL.createObjectURL(new Blob([text])),download:name}).click()}
+const csv=rows=>rows.map(r=>r.map(v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replaceAll('"','""')+'"'}).join(',')).join('\n');
+let editing={path:'/'};
+const soon=(what,items,...extra)=>[card('Coming soon',para(what),el('ul',{},...items.map(t=>el('li',{textContent:t})))),...extra];
+const table=(head,rows)=>rows.length?el('div',{className:'scroll'},el('table',{},el('tr',{},...head.map(h=>el('th',{textContent:h}))),...rows.map(r=>el('tr',{},...r.map(c=>el('td',{},c)))))):para('Nothing here yet.');
+const eventRows=list=>table(['When','Who','Event','Target','Result'],list.map(e=>[when(e.ts),e.actor,e.type,e.target||'-',el('span',{className:e.result==='ok'?'ok':'bad',textContent:e.result})]));
+const go=(h,t)=>el('a',{href:'#'+h,textContent:t});
+const pages={
+overview:['MAIN','Overview',null,async()=>{const s=await api('security'),actions=[];if(s.recoveryLeft<4)actions.push('Only '+s.recoveryLeft+' recovery codes left. Make new ones.');if(s.sessions.filter(x=>x.name===ME.name).length>2)actions.push('You have several active sessions. Review them.');
+const stat=(t,v,h)=>card(t,el('span',{className:'big',textContent:v}),h?go(h,'Open'):null);
+return[card('Welcome, '+ME.name,para(ME.email+' · '+ME.role.replaceAll('_',' '))),el('div',{className:'grid'},stat('Two-step verification',s.mfa?'On':'Off','security'),stat('Recovery codes left',s.recoveryLeft,'security'),stat('Active sessions',s.sessions.filter(x=>x.name===ME.name).length,'security'),stat('System status','API responding')),
+card('Pending security actions',actions.length?el('ul',{},...actions.map(t=>el('li',{textContent:t}))):para('Nothing pending.')),card('Recent activity',eventRows(s.events.slice(0,6))),
+el('div',{className:'grid'},card('Website statistics',para('Not connected yet. No numbers are shown until real analytics is built.')),card('Phase 1',para('Sign-in, two-step verification, roles, sessions and audit log are active. Passkeys are not yet available.')))]}],
+website:['WEBSITE','Website Management','website.view',()=>soon('A visual builder for your website.',['Homepage, header and footer editing','Preview and rollback'],card('Already available',el('p',{},go('content','Pages and SEO text'))))],
+content:['WEBSITE','Pages and SEO text','website.view',()=>content.Content()],
+announcement:['WEBSITE','Announcement','website.publish',()=>content.Announcement()],
+ads:['WEBSITE','Ads','ads.configure',()=>content.Ads()],
+inbox:['WEBSITE','Inbox','inbox.view',()=>content.Inbox()],
+tools:['WEBSITE','PDF Tools','tools.view',()=>soon('Full control of each PDF tool.',['Names, icons, order and limits','Usage and error monitoring'],has('tools.configure')?card('Already available',el('p',{},go('switches','Turn tools on or off'))):null)],
+switches:['WEBSITE','Tool switches','tools.configure',()=>content.Tools()],
+ai:['AI','AI Control Center','ai.view',()=>soon('Connect AI services safely.',['Providers, API keys and models','Prompts, limits and costs'])],
+users:['MANAGEMENT','Users & Permissions','users.view',usersPage],
+security:['MANAGEMENT','Security Center',null,securityPage],
+analytics:['MANAGEMENT','Analytics','analytics.view',()=>soon('Traffic and tool reports from real sources.',['Visitors and countries','Tool usage and errors'])],
+infrastructure:['SYSTEM','Infrastructure','settings.configure',()=>soon('Health of your Cloudflare and hosting services.',['Service status and deployments','Alerts and maintenance mode'])],
+backup:['SYSTEM','Backup & Recovery','backup.view',()=>soon('Scheduled, verified backups.',['Automatic database backups','Restore testing'],card('Available now: manual content backup'),...content.Backup())],
+activity:['SYSTEM','Activity Logs','audit.view',activityPage],
+settings:['SYSTEM','Settings','settings.view',settingsPage]};
+const soonIds=['website','tools','ai','analytics','infrastructure','backup'];
+
+async function securityPage(){const s=await api('security'),out=el('div'),[a,o]=field('Current password','','password'),[b,n]=field('New password (12+ characters)','','password');
+return[el('div',{className:'grid'},card('Password','Set'),card('Two-step verification',el('span',{className:s.mfa?'ok':'bad',textContent:s.mfa?'On':'Off'}),el('br'),el('button',{textContent:'Move to a new phone',onclick:run(async()=>{const r=await api('mfa/start','POST',{}),[x,c]=field('Code from the new phone','');out.replaceChildren(card('Scan with your new phone',el('img',{src:r.qr,alt:'Authenticator QR code',width:200}),x,el('button',{className:'go',textContent:'Verify',onclick:run(async()=>{const v=await api('mfa/verify','POST',{code:c.value});codesScreen(v.codes,async()=>{await api('mfa/ack','POST',{});await route()})})})))})})),
+card('Recovery codes',el('span',{className:'big',textContent:s.recoveryLeft+' left'}),el('button',{textContent:'Make new codes',onclick:run(async()=>{const r=await api('recovery','POST',{});out.replaceChildren(card('New codes (shown once, old ones no longer work)',el('pre',{textContent:r.codes.join('\n')})))})})),
+card('Passkeys',para('Not available yet.'))),out,
+card('Active sessions',para('Sessions end after '+s.idleMinutes+' idle minutes or '+s.lifetimeHours+' hours.'),table(['Who','Device','Country','Last seen',''],s.sessions.map(x=>[x.name,el('small',{textContent:x.device}),x.country,when(x.seen),x.current?el('span',{className:'badge',textContent:'This device'}):el('button',{className:'danger',textContent:'Revoke',onclick:run(async()=>{await api('session','DELETE',{id:x.id});await draw()})})])),
+el('button',{className:'danger',textContent:'Sign out all my devices',onclick:run(async()=>{if(!confirm('Sign out everywhere, including here?'))return;await api('logout-all','POST',{});ME=null;signIn()})})),
+card('Change password',a,b,el('button',{textContent:'Change password',onclick:run(async()=>{await api('password','POST',{current:o.value,password:n.value});await draw();msg('Password changed. Other sessions were signed out.')})})),
+card(s.failed24h===null?'My security events':'Security events · '+s.failed24h+' failed attempts in 24 hours',eventRows(s.events),has('audit.view')?go('activity','See all with filters'):null)]}
+async function usersPage(){const d=await api('users'),roleList=Object.entries(d.roles).map(([k,v])=>[k,v[0]]),out=el('div'),manage=has('users.manage');
+const once=r=>out.replaceChildren(card('Temporary password for '+r.name+' (shown once)',el('pre',{textContent:r.password}),para('They set up their authenticator and choose a new password at first sign-in.')));
+const act=(u,body,question)=>run(async()=>{if(question&&!confirm(question))return;const r=await api('user','PATCH',{id:u.id,...body});await draw();if(r.password)document.getElementById('out').replaceChildren(card('Temporary password for '+r.name,el('pre',{textContent:r.password})))});
+out.id='out';const rows=d.users.map(u=>{const sel=select(roleList,u.role);sel.disabled=!manage||u.name===ME.name;sel.onchange=act(u,{action:'role',get role(){return sel.value}},'Change the role of '+u.name+'?');
+return[el('div',{},el('b',{textContent:u.name}),el('br'),el('small',{textContent:u.email})),sel,el('span',{className:u.active?'ok':'bad',textContent:u.active?'Active':'Disabled'}),u.mfa?'On':'Not set up',when(u.last_login),
+manage&&u.name!==ME.name?el('div',{className:'row'},el('button',{textContent:u.active?'Deactivate':'Activate',onclick:act(u,{action:'active',active:!u.active},(u.active?'Deactivate ':'Activate ')+u.name+'?')}),el('button',{textContent:'Reset password',onclick:act(u,{action:'password'},'Reset the password of '+u.name+'?')}),el('button',{textContent:'Reset 2-step',onclick:act(u,{action:'mfa'},'Reset two-step verification for '+u.name+'?')}),el('button',{textContent:'Sign out',onclick:act(u,{action:'sessions'},'Sign out '+u.name+'?')}),has('audit.view')?go('activity?actor='+u.name,'Activity'):null):'-']});
+const list=[out,card('Administrators',table(['Account','Role','Status','2-step','Last login','Actions'],rows))];
+if(manage){const[a,n]=field('Username',''),[b,m]=field('Email','','email'),r=select(roleList,'content_manager');
+list.push(card('Add administrator',a,b,el('label',{},'Role',r),el('button',{className:'go',textContent:'Create account',onclick:run(async()=>{const v=await api('users','POST',{name:n.value,email:m.value,role:r.value});await draw();document.getElementById('out').replaceChildren(card('Temporary password for '+v.name+' (shown once)',el('pre',{textContent:v.password})))})})));
+const[c,l]=field('Role name',''),boxes=d.permissions.filter(p=>ME.perms.includes(p)).map(p=>{const[x,i]=field(p,false,'checkbox');return{p,i,x}});
+list.push(card('Create a custom role',c,el('div',{className:'grid'},...boxes.map(x=>x.x)),el('button',{textContent:'Create role',onclick:run(async()=>{await api('roles','POST',{label:l.value,permissions:boxes.filter(x=>x.i.checked).map(x=>x.p)});await draw();msg('Role created.')})})))}
+return list}
+async function activityPage(query){const q=new URLSearchParams(query),search=el('input',{placeholder:'Search event, person or target',value:q.get('q')||'',ariaLabel:'Search'}),cat=select([['','All types'],['security','Security'],['activity','Content']],q.get('category')||''),res=select([['','Any result'],['ok','Success'],['fail','Failed']],q.get('result')||'');
+const d=await api('audit?'+q),jump=p=>{const n=new URLSearchParams({q:search.value,category:cat.value,result:res.value,actor:q.get('actor')||'',page:p});location.hash='activity?'+n};
+return[card(null,el('div',{className:'row'},search,cat,res,el('button',{className:'go',textContent:'Filter',onclick:()=>jump(1)}))),card(d.total+' events'+(q.get('actor')?' by '+q.get('actor'):''),eventRows(d.rows),el('div',{className:'row'},el('button',{textContent:'Previous',disabled:d.page<=1,onclick:()=>jump(d.page-1)}),'Page '+d.page+' of '+d.pages,el('button',{textContent:'Next',disabled:d.page>=d.pages,onclick:()=>jump(d.page+1)})))]}
+function settingsPage(){const f={brand:field('Dashboard name',PREF.brand),timezone:field('Timezone',PREF.timezone),idleMinutes:field('Sign out after idle minutes (5-120)',PREF.idleMinutes,'number'),lifetimeHours:field('Longest session in hours (1-24)',PREF.lifetimeHours,'number'),notify:field('Show security alerts in the bell',PREF.notify,'checkbox')};
+const th=select([['system','Follow device'],['light','Light'],['dark','Dark']],PREF.theme),df=select([['short','Short'],['medium','Medium'],['long','Long']],PREF.dateFormat),lang=select([['en','English']],'en'),can=has('settings.configure');
+const box=card('Dashboard settings',f.brand[0],el('label',{},'Theme',th),el('label',{},'Language',lang),f.timezone[0],el('label',{},'Date format',df),f.notify[0],f.idleMinutes[0],f.lifetimeHours[0],can?el('button',{className:'go',textContent:'Save settings',onclick:run(async()=>{PREF=await api('preferences','PUT',{brand:f.brand[1].value,theme:th.value,language:lang.value,timezone:f.timezone[1].value,dateFormat:df.value,notify:f.notify[1].checked,idleMinutes:+f.idleMinutes[1].value,lifetimeHours:+f.lifetimeHours[1].value});try{localStorage.removeItem('theme')}catch{}theme(PREF.theme);await draw();msg('Settings saved.')})}):para('Your role can view but not change settings.'));return[box]}
+
+async function bell(){const s=await api('security'),list=s.events.filter(e=>e.result==='fail'||/recovery|password|mfa|role|created|deactivated/.test(e.type)).slice(0,6);
+const d=el('dialog',{},el('h2',{textContent:'Security alerts'}),...(PREF.notify&&list.length?list.map(e=>el('p',{},el('b',{textContent:e.type}),el('br'),el('small',{textContent:e.actor+' · '+when(e.ts)}))):[para('No alerts.')]),el('button',{textContent:'Close',onclick:()=>d.remove()}));document.body.append(d);d.showModal()}
+let drawing=0;
+async function draw(){if(!ME||ME.stage!=='full')return;const turn=++drawing,[id,query]=(location.hash.slice(1)||'overview').split('?'),p=pages[id]&&has(pages[id][2])?pages[id]:pages.overview,key=p===pages[id]?id:'overview';
+const side=el('nav',{className:'side'+(menuOpen?' open':''),ariaLabel:'Main'},el('strong',{textContent:PREF.brand}));let group='';
+for(const[k,v]of Object.entries(pages)){if(!has(v[2]))continue;if(v[0]!==group){group=v[0];side.append(el('h3',{textContent:group}))}const a=go(k,v[1]);if(k===key)a.ariaCurrent='page';if(soonIds.includes(k))a.append(el('span',{className:'badge',textContent:'Soon'}));a.onclick=()=>{menuOpen=false;if(k===key)draw()};side.append(a)}
+const search=el('input',{type:'search',placeholder:'Find a page…',ariaLabel:'Find a page',onkeydown:e=>{if(e.key!=='Enter')return;const t=search.value.toLowerCase(),hit=Object.entries(pages).find(([,v])=>has(v[2])&&v[1].toLowerCase().includes(t));if(hit)location.hash=hit[0];else msg('No page found.')}});
+const top=el('header',{className:'top'},el('button',{className:'menu',textContent:'☰',ariaLabel:'Menu',onclick:()=>{menuOpen=!menuOpen;side.classList.toggle('open')}}),search,
+el('button',{textContent:'🔔',ariaLabel:'Security alerts',onclick:run(bell)}),el('button',{textContent:'◐',ariaLabel:'Light or dark mode',onclick:()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('theme',t)}catch{}theme(t)}}),
+el('button',{className:'who',textContent:'👤 '+ME.name,onclick:()=>{location.hash='security'}}),el('button',{textContent:'Sign out',onclick:run(async()=>{await api('logout','POST',{});ME=null;signIn()})}));
+const body=el('div',{},para('Loading…'));app.replaceChildren(el('div',{className:'layout'},side,el('div',{},top,el('main',{className:'main'},el('div',{className:'crumbs',textContent:p[0]+' / '+p[1]}),el('h1',{textContent:p[1]}),body))));
+try{const nodes=await p[3](query);if(turn===drawing)body.replaceChildren(...nodes.filter(Boolean))}catch(e){if(turn===drawing)body.replaceChildren(card('Could not load this page',para(e.message),el('button',{textContent:'Try again',onclick:draw})))}}
+addEventListener('hashchange',()=>{menuOpen=false;draw()});
+begin().catch(e=>authBox('Cannot reach the dashboard',para(e.message),el('button',{textContent:'Retry',onclick:()=>location.reload()})));
+`;

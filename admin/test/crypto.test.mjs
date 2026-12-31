@@ -1,0 +1,11 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { randomBytes } from 'node:crypto';
+import { hashPassword, verifyPassword, seal, open, rewrap } from '../src/lib/crypto.js';
+import { mask } from '../src/lib/secrets.js';
+const env = { KEK_1: randomBytes(32).toString('base64url') };
+test('password hash', async () => { const h = await hashPassword('correct horse battery'); assert.ok(h.startsWith('scrypt$32768$8$3$')); assert.ok(await verifyPassword('correct horse battery', h)); assert.ok(!await verifyPassword('wrong', h)); });
+test('encrypt and decrypt', async () => { const s = await seal(env, 'sk-secret-value', 'a'); assert.ok(!s.includes('sk-secret')); assert.equal(await open(env, s, 'a'), 'sk-secret-value'); });
+test('tampered data rejected', async () => { const p = (await seal(env, 'value', 'a')).split('.'); p[4] = (p[4][0] === 'A' ? 'B' : 'A') + p[4].slice(1); await assert.rejects(open(env, p.join('.'), 'a')); });
+test('wrong context rejected', async () => assert.rejects(open(env, await seal(env, 'value', 'a'), 'b')));
+test('wrong or missing key rejected', async () => { const s = await seal(env, 'value', 'a'); await assert.rejects(open({ KEK_1: randomBytes(32).toString('base64url') }, s, 'a')); await assert.rejects(seal({}, 'value', 'a'), /not configured/); });
+test('key rotation', async () => { const old = await seal(env, 'value', 'a'), two = { ...env, KEK_2: randomBytes(32).toString('base64url'), KEK_VERSION: '2' }; const moved = await rewrap(two, old, 'a'); assert.ok(moved.startsWith('2.')); assert.equal(await open({ KEK_2: two.KEK_2 }, moved, 'a'), 'value'); });
+test('masking', () => assert.equal(mask('1234'), '••••••••1234'));

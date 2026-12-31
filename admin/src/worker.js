@@ -1,6 +1,11 @@
 import page from './page.js';
+import { hashPassword } from './lib/crypto.js';
 import tools from './tools.js';
 import * as auth from './auth.js';
+import * as admins from './admins.js';
+import { event, search } from './audit.js';
+import { can, covers, roles, PERMISSIONS } from './rbac.js';
+import { getSettings, cleanSettings } from './settings.js';
 import { cleanPage, cleanAds, count, overview, purge, rewrite } from './more.js';
 
 const enc = new TextEncoder();
@@ -30,11 +35,19 @@ function clean(key, v) {
   if (key === 'ads') return cleanAds(v);
   throw Error('Unknown setting');
 }
-const log = (env, action, before, after, actor) => env.DB.prepare('INSERT INTO audit(actor,action,before,after) VALUES(?,?,?,?)').bind(actor, action, JSON.stringify(before), JSON.stringify(after));
-const save = async (env, key, value, actor) => {
+// Content changes go to the same audit log as security events.
+const log = (env, me, type, before, after) => event(env, me, type, { category: 'activity', meta: { before, after } });
+const save = async (env, key, value, me) => {
   const before = (await config(env))[key], after = clean(key, value);
-  await env.DB.batch([env.DB.prepare('INSERT INTO settings VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2').bind(key, JSON.stringify(after)), log(env, key, before, after, actor)]);
+  await env.DB.batch([env.DB.prepare('INSERT INTO settings VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2').bind(key, JSON.stringify(after)), log(env, me, 'content.' + key, before, after)]);
 };
+// Permission needed for each content route. Anything not listed is refused.
+function need(path, method, body) {
+  if (path === '/api/admin/page') return method === 'PUT' ? (body.publish ? 'website.publish' : 'website.edit') : method === 'DELETE' ? 'website.delete' : null;
+  if (path === '/api/admin/import' && method === 'POST') return 'backup.configure';
+  if (path === '/api/admin/settings' && method === 'PUT') return { announcement: 'website.publish', flags: 'tools.configure', ads: 'ads.configure' }[body.key];
+  if (path === '/api/admin/feedback' && method === 'PATCH') return 'inbox.edit';
+}
 
 async function api(req, env, url) {
   const path = url.pathname, method = req.method, ip = req.headers.get('cf-connecting-ip') || 'local';
@@ -42,7 +55,7 @@ async function api(req, env, url) {
   // Every write must come from our own pages.
   if (method !== 'GET' && req.headers.get('origin') !== url.origin) return json({ error: 'Bad origin' }, 403);
   const body = method === 'GET' ? {} : await req.text().then(t => t.length > (path === '/api/admin/import' ? 500000 : 20000) ? null : JSON.parse(t || '{}')).catch(() => null);
-  if (!body) return json({ error: 'Bad request' }, 400);
+  if (!body || typeof body !== 'object') return json({ error: 'Bad request' }, 400);
   if (path === '/api/public/event' && method === 'POST') {
     if (!['view', 'ok', 'error'].includes(body.event) || !(body.tool === 'home' || tools.some(t => t[0] === body.tool))) return json({ error: 'Bad event' }, 400);
     if (await limited(env, 'ev:' + b64(await hmac(env.SESSION_SECRET, ip)), 200, 3600)) return json({ error: 'Slow down' }, 429);
@@ -55,53 +68,121 @@ async function api(req, env, url) {
     await env.DB.prepare('INSERT INTO feedback(kind,tool,message,contact) VALUES(?,?,?,?)').bind(body.kind === 'contact' ? 'contact' : 'bug', text(body.tool, 60), text(body.message, 2000), text(body.contact, 200)).run();
     return json({ ok: true });
   }
-  if (path === '/api/admin/login' && method === 'POST') {
-    if (!env.ADMIN_PASSWORD || !env.TOTP_SECRET || !env.SESSION_SECRET) return json({ error: 'Secrets are not set' }, 500);
-    // Per address, so a stranger cannot lock the owner out.
-    if (await limited(env, 'login:' + b64(await hmac(env.SESSION_SECRET, ip)), 10, 900)) return json({ error: 'Too many attempts. Wait 15 minutes.' }, 429);
-    const who = await auth.login(env, limited, req, body);
-    if (!who) { await log(env, 'login failed', null, req.cf?.country || '?', '-').run(); return json({ error: 'Wrong name, password or code' }, 401); }
-    await log(env, who.recovery ? 'login with recovery code' : 'login', null, null, who.name).run();
-    return json({ ok: true }, 200, { 'set-cookie': who.cookie });
+  const reply = r => { const { cookie, ...d } = r; return json(d, 200, cookie ? { 'set-cookie': cookie } : {}); };
+  const tooMany = async (key, max, seconds) => await limited(env, key + ':' + b64(await hmac(env.SESSION_SECRET, key === 'ip' || key === 'boot' ? ip : String(me?.id))), max, seconds);
+  const slow = () => json({ error: 'Too many attempts. Wait a few minutes.' }, 429);
+  let me = null;
+  if (path === '/api/admin/status' && method === 'GET') {
+    const s = await getSettings(env);
+    return json({ setup: !await env.DB.prepare('SELECT 1 FROM admin_users LIMIT 1').first(), brand: s.brand, theme: s.theme });
   }
-  const me = await auth.session(env, req);
+  if (!env.SESSION_SECRET || !env.KEK_1) return json({ error: 'Server secrets are not set' }, 500);
+  // One-time setup of the first Super Admin. It closes as soon as any account exists.
+  if (path === '/api/admin/bootstrap' && method === 'POST') {
+    if (await tooMany('boot', 5, 900)) return slow();
+    const given = await hmac(env.SESSION_SECRET, text(body.token, 200));
+    if (!env.BOOTSTRAP_TOKEN || env.BOOTSTRAP_TOKEN.length < 24 || !same(b64(given), b64(await hmac(env.SESSION_SECRET, env.BOOTSTRAP_TOKEN)))) return json({ error: 'Setup is not available or the setup key is wrong' }, 403);
+    let name, email, hash;
+    try { name = auth.cleanName(body.name); email = auth.cleanEmail(body.email); hash = await hashPassword(auth.checkPassword(body.password, name)); } catch (e) { return json({ error: e.message }, 400); }
+    const id = crypto.randomUUID();
+    const made = await env.DB.prepare("INSERT INTO admin_users(id,name,email,password,role) SELECT ?,?,?,?,'super_admin' WHERE NOT EXISTS (SELECT 1 FROM admin_users) RETURNING id").bind(id, name, email, hash).first();
+    if (!made) return json({ error: 'Setup is already complete' }, 403);
+    await event(env, { id, name }, 'admin.bootstrap', { target: name }).run();
+    return reply(await auth.passwordLogin(env, req, name, body.password));
+  }
+  if (path === '/api/admin/login' && method === 'POST') {
+    if (await tooMany('ip', 10, 900)) return slow();
+    const r = await auth.passwordLogin(env, req, text(body.login, 120).trim().toLowerCase(), text(body.password, 128));
+    return r ? reply(r) : json({ error: 'Sign-in failed. Check your details.' }, 401);
+  }
+  me = await auth.session(env, req);
   if (!me) return json({ error: 'Sign in' }, 401);
-  if (!auth.allowed(me.role, method, path, body)) return json({ error: 'Your role cannot do this' }, 403);
-  // Every audit entry below carries the signed-in name.
-  const note = (e, action, before, after) => log(e, action, before, after, me.name);
-  const drop = (sql, ...a) => env.DB.prepare(sql).bind(...a);
+  const code = text(body.code, 20).replace(/\s/g, '');
+  if (path === '/api/admin/me' && method === 'GET') return json({ stage: me.stage, name: me.name, email: me.email, role: me.role, perms: me.stage === 'full' ? me.perms : [] });
   if (path === '/api/admin/logout' && method === 'POST') {
-    await drop('DELETE FROM sessions WHERE id=?', me.id).run();
-    return json({ ok: true }, 200, { 'set-cookie': '__Host-admin=; Path=/; Secure; Max-Age=0' });
+    await env.DB.batch([env.DB.prepare('DELETE FROM admin_sessions WHERE id=?').bind(me.sid), event(env, me, 'logout')]);
+    return json({ ok: true }, 200, { 'set-cookie': auth.COOKIE_CLEAR });
+  }
+  if (method === 'POST' && me.stage === 'mfa' && path === '/api/admin/mfa') {
+    if (await tooMany('otp', 10, 300)) return slow();
+    const r = await auth.mfaLogin(env, req, me, code);
+    return r ? reply(r) : json({ error: 'Wrong code' }, 401);
+  }
+  const enrolling = me.stage === 'enroll' || (me.stage === 'full' && me.elevated);
+  if (method === 'POST' && path === '/api/admin/mfa/start') return enrolling ? json(await auth.enrollStart(env, me)) : json({ error: 'Confirm your identity first', stepup: me.stage === 'full' }, 403);
+  if (method === 'POST' && path === '/api/admin/mfa/verify' && ['enroll', 'full'].includes(me.stage)) {
+    if (await tooMany('otp', 10, 300)) return slow();
+    const r = await auth.enrollVerify(env, req, me, code);
+    return r ? reply(r) : json({ error: 'That code did not match' }, 400);
+  }
+  if (method === 'POST' && path === '/api/admin/mfa/ack' && me.stage === 'ack') return reply(await auth.acknowledge(env, req, me));
+  if (method === 'POST' && path === '/api/admin/password' && ['password', 'full'].includes(me.stage)) {
+    if (await tooMany('pw', 5, 900)) return slow();
+    try { return reply(await auth.changePassword(env, req, me, body.current, body.password)); } catch (e) { return json({ error: e.message }, 400); }
+  }
+  // Nothing below is reachable until sign-in is fully complete.
+  if (me.stage !== 'full') return json({ error: 'Finish signing in' }, 401);
+  const deny = () => json({ error: 'Your role cannot do this' }, 403);
+  const reverify = () => json({ error: 'Confirm your identity first', stepup: true }, 403);
+  const stmt = (sql, ...a) => env.DB.prepare(sql).bind(...a);
+  const all = (sql, ...a) => stmt(sql, ...a).all().then(r => r.results);
+  if (path === '/api/admin/stepup' && method === 'POST') {
+    if (await tooMany('otp', 10, 300)) return slow();
+    return await auth.stepUp(env, me, text(body.password, 128), code) ? json({ ok: true }) : json({ error: 'Wrong password or code' }, 403);
+  }
+  if (path === '/api/admin/recovery' && method === 'POST') return me.elevated ? json({ codes: await auth.recoveryCodes(env, me) }) : reverify();
+  if (path === '/api/admin/security' && method === 'GET') {
+    const wide = can(me, 'security.manage'), cfg = await getSettings(env), t = Math.floor(Date.now() / 1000);
+    const sessions = await all("SELECT s.id,u.name,s.created,s.seen,s.device,s.country FROM admin_sessions s JOIN admin_users u ON u.id=s.admin_id WHERE s.stage='full' AND (u.id=?1 OR ?2=1) AND s.seen>?3 AND s.created>?4 ORDER BY s.seen DESC", me.id, wide ? 1 : 0, t - cfg.idleMinutes * 60, t - cfg.lifetimeHours * 3600);
+    const mine = "(actor_id=?1 OR target=?2)", seeAll = can(me, 'security.view');
+    const events = (await stmt(`SELECT ts,actor,type,target,result FROM admin_audit_logs WHERE category='security' AND (${seeAll ? '1=1 OR ' : ''}${mine}) ORDER BY ts DESC, rowid DESC LIMIT 12`, me.id, me.name).all()).results;
+    return json({ sessions: sessions.map(s => ({ ...s, current: s.id === me.sid })), events,
+      mfa: !!await stmt('SELECT 1 FROM admin_mfa WHERE admin_id=? AND secret IS NOT NULL', me.id).first(),
+      recoveryLeft: (await stmt('SELECT COUNT(*) n FROM admin_recovery_codes WHERE admin_id=?', me.id).first()).n,
+      failed24h: seeAll ? (await stmt("SELECT COUNT(*) n FROM admin_audit_logs WHERE result='fail' AND ts>datetime('now','-1 day')").first()).n : null,
+      idleMinutes: cfg.idleMinutes, lifetimeHours: cfg.lifetimeHours, passkeys: 'not implemented' });
+  }
+  if (path === '/api/admin/session' && method === 'DELETE') {
+    const s = await stmt('SELECT s.id,u.name,u.role,u.id AS uid FROM admin_sessions s JOIN admin_users u ON u.id=s.admin_id WHERE s.id=?', text(body.id, 60)).first();
+    if (!s || (s.uid !== me.id && !(can(me, 'security.manage') && covers(me, s.role, await roles(env))))) return deny();
+    await env.DB.batch([stmt('DELETE FROM admin_sessions WHERE id=?', s.id), event(env, me, 'session.revoked', { target: s.name })]);
+    return json({ ok: true });
   }
   if (path === '/api/admin/logout-all' && method === 'POST') {
-    await env.DB.batch([me.role === 'super' ? drop('DELETE FROM sessions') : drop('DELETE FROM sessions WHERE user=?', me.name), note(env, 'sign out everywhere', null, null)]);
-    return json({ ok: true });
+    await env.DB.batch([stmt('DELETE FROM admin_sessions WHERE admin_id=?', me.id), event(env, me, 'session.logout_all', { target: me.name })]);
+    return json({ ok: true }, 200, { 'set-cookie': auth.COOKIE_CLEAR });
   }
-  if (path === '/api/admin/security') return json(await auth.security(env, me));
-  if (path === '/api/admin/session' && method === 'DELETE') {
-    await env.DB.batch([drop('DELETE FROM sessions WHERE id=?1 AND (user=?2 OR ?3=1)', String(body.id), me.name, me.role === 'super' ? 1 : 0), note(env, 'session revoked', null, null)]);
-    return json({ ok: true });
+  if (path === '/api/admin/users' && method === 'GET') return can(me, 'users.view') ? json({ users: await admins.list(env), roles: await roles(env), permissions: PERMISSIONS }) : deny();
+  if (['/api/admin/users', '/api/admin/user', '/api/admin/roles'].includes(path)) {
+    if (!can(me, 'users.manage') || (method !== 'POST' && method !== 'PATCH')) return deny();
+    if (!me.elevated) return reverify();
+    try {
+      const fn = path === '/api/admin/roles' ? admins.createRole : method === 'PATCH' ? admins.change : admins.create;
+      return json(await fn(env, me, body));
+    } catch (e) { console.error(e.message); return json({ error: e.message }, 400); }
   }
-  // Sensitive actions need a fresh authenticator code.
-  if (path === '/api/admin/recovery' && method === 'POST') {
-    if (!await auth.useCode(env, limited, me.name, String(body.code))) return json({ error: 'Enter a new authenticator code' }, 403);
-    const codes = await auth.newRecovery(env, me.name);
-    await note(env, 'recovery codes regenerated', null, null).run();
-    return json({ codes });
+  if (path === '/api/admin/audit' && method === 'GET') return can(me, 'audit.view') ? json(await search(env, url.searchParams)) : deny();
+  if (path === '/api/admin/preferences') {
+    if (method === 'GET') return json(await getSettings(env));
+    if (method !== 'PUT' || !can(me, 'settings.configure')) return deny();
+    const before = await getSettings(env); let value;
+    try { value = cleanSettings(body); } catch (e) { return json({ error: e.message }, 400); }
+    // Session policy is a security setting.
+    if (value.idleMinutes !== before.idleMinutes || value.lifetimeHours !== before.lifetimeHours) { if (!can(me, 'security.manage')) return deny(); if (!me.elevated) return reverify(); }
+    await env.DB.batch([...Object.entries(value).map(([k, v]) => stmt('INSERT INTO admin_settings VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2', k, JSON.stringify(v))), event(env, me, 'settings.changed', { meta: { before, after: value } })]);
+    return json(value);
   }
-  if (path === '/api/admin/user' && (method === 'POST' || method === 'DELETE')) {
-    if (!await auth.useCode(env, limited, me.name, String(body.code))) return json({ error: 'Enter a new authenticator code' }, 403);
-    if (method === 'DELETE') {
-      if (body.name === me.name) return json({ error: 'You cannot remove yourself' }, 400);
-      await auth.removeAdmin(env, String(body.name));
-      await note(env, 'admin removed ' + text(body.name, 32), null, null).run();
-      return json({ ok: true });
-    }
-    let made; try { made = await auth.addAdmin(env, body); } catch (e) { return json({ error: e.message }, 400); }
-    await note(env, 'admin added ' + made.name, null, made.role).run();
-    return json(made);
+  if (path === '/api/admin/state' && method === 'GET') {
+    const c = await config(env), show = (p, v, empty) => can(me, p) ? v() : empty;
+    return json({ announcement: c.announcement, flags: c.flags, ads: c.ads, tools,
+      stats: await show('analytics.view', () => overview(env), null),
+      pages: await show('website.view', () => all('SELECT * FROM pages ORDER BY path'), []),
+      feedback: await show('inbox.view', () => all('SELECT * FROM feedback ORDER BY id DESC LIMIT 500'), []) });
   }
+  const permission = need(path, method, body);
+  if (!permission) return json({ error: 'Not found' }, 404);
+  if (!can(me, permission)) return deny();
+  const note = (e, type, before, after) => log(e, me, type, before, after);
   if (path === '/api/admin/page' && method === 'PUT') {
     let p; try { p = cleanPage(body.path, body.value); } catch (e) { return json({ error: e.message }, 400); }
     const old = await env.DB.prepare('SELECT live FROM pages WHERE path=?').bind(body.path).first(), live = body.publish === true ? JSON.stringify(p) : old?.live ?? null;
@@ -130,7 +211,7 @@ async function api(req, env, url) {
       feedback: me.role === 'viewer' ? [] : await all('SELECT * FROM feedback ORDER BY id DESC LIMIT 500'), audit: me.role === 'super' ? await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100') : [] });
   }
   if (path === '/api/admin/settings' && method === 'PUT') {
-    try { await save(env, body.key, body.value || {}, me.name); } catch (e) { return json({ error: e.message }, 400); }
+    try { await save(env, body.key, body.value || {}, me); } catch (e) { return json({ error: e.message }, 400); }
     return json({ ok: true });
   }
   if (path === '/api/admin/feedback' && method === 'PATCH') {
@@ -144,13 +225,13 @@ async function api(req, env, url) {
 }
 
 export default {
-  async scheduled(event, env) { await auth.purgeSessions(env); await env.DB.prepare('DELETE FROM hits WHERE reset<?').bind(Math.floor(Date.now() / 1000)).run(); },
+  async scheduled(controller, env) { await auth.purgeSessions(env); await env.DB.prepare('DELETE FROM hits WHERE reset<?').bind(Math.floor(Date.now() / 1000)).run(); },
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/api/')) return api(req, env, url).catch(e => { console.error(e); return json({ error: 'Server error' }, 500); });
     if (url.pathname !== '/admin' && !url.pathname.startsWith('/admin/')) return env.SEO_REWRITE === '1' ? rewrite(req, env) : new Response('Not found', { status: 404 });
     const nonce = crypto.randomUUID();
     return new Response(page.replaceAll('NONCE', nonce), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'strict-transport-security': 'max-age=31536000',
-      'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'` } });
+      'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'` } });
   }
 };
