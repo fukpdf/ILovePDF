@@ -5,7 +5,6 @@ import rateLimit from 'express-rate-limit';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { assembleHomepageIndex } from './scripts/assemble-homepage-index.js';
 
 // Utility imports
 import { generateNonce, injectNonce } from './utils/csp-nonce.js';
@@ -13,7 +12,6 @@ import { originGuard } from './utils/origin-guard.js';
 import { requestTimingMiddleware, getHealthSnapshot } from './utils/server-health-monitor.js';
 import { packetValidatorSoft } from './utils/runtime-packet-validator.js';
 import { checkUsage, enforcePerFile } from './utils/usage.js';
-import { buildHtml, SLUG_MAP } from './utils/seo.js';
 import './utils/db.js'; // Ensure SQLite database and tables are initialized
 
 // Route imports
@@ -43,23 +41,8 @@ const __dirname = path.dirname(__filename);
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 
-// The source index is a compact chunk loader. Assemble the full homepage before
-// Express can serve static files, so Node-hosted environments never show a staged
-// loading page or require a second client-side document replacement.
-if (!assembleHomepageIndex()) {
-  throw new Error('[server] Homepage assembly failed; refusing to serve the runtime loader.');
-}
-
 const app = express();
 app.set('trust proxy', 1);
-
-// Pre-load tool HTML shell
-let TOOL_HTML = '';
-try {
-  TOOL_HTML = fs.readFileSync(path.join(PUBLIC_DIR, 'tool.html'), 'utf8');
-} catch (e) {
-  console.warn('[server] Could not pre-load public/tool.html:', e.message);
-}
 
 // 1. Compression
 app.use(compression());
@@ -205,23 +188,11 @@ app.get('/blog/:slug', (req, res, next) => {
   next();
 });
 
-// Tool clean-URL routes (upload, preview, download)
+// Tool pages are static files (clean URLs)
 app.get('/:slug', (req, res, next) => {
-  const slug = req.params.slug;
-  if (SLUG_MAP[slug]) {
-    const html = buildHtml(slug, TOOL_HTML, 'upload');
-    return res.type('html').send(injectNonce(html, res.locals.nonce));
-  }
-  next();
-});
-
-app.get('/:slug/:step', (req, res, next) => {
-  const { slug, step } = req.params;
-  if (SLUG_MAP[slug] && (step === 'preview' || step === 'download')) {
-    const html = buildHtml(slug, TOOL_HTML, step);
-    return res.type('html').send(injectNonce(html, res.locals.nonce));
-  }
-  next();
+  const filePath = path.join(PUBLIC_DIR, `${req.params.slug}.html`);
+  if (!/^[\w-]+$/.test(req.params.slug) || !fs.existsSync(filePath)) return next();
+  res.type('html').send(injectNonce(fs.readFileSync(filePath, 'utf8'), res.locals.nonce));
 });
 
 // 13. Static file serving from public
@@ -242,8 +213,10 @@ app.get('/', (_req, res) => {
     content = injectNonce(content, res.locals.nonce);
     return res.type('html').send(content);
   }
-  res.sendFile(path.join(PUBLIC_DIR, 'tool.html'));
+  res.status(404).sendFile(path.join(PUBLIC_DIR, '404.html'));
 });
+
+app.use((_req, res) => res.status(404).sendFile(path.join(PUBLIC_DIR, '404.html')));
 
 // 15. Global Error Handler
 app.use((err, req, res, _next) => {
