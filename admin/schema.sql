@@ -31,3 +31,4 @@ CREATE TABLE IF NOT EXISTS admin_session_devices (session_id TEXT PRIMARY KEY RE
 CREATE TABLE IF NOT EXISTS admin_webauthn_challenges (session_id TEXT NOT NULL REFERENCES admin_sessions(id) ON DELETE CASCADE, purpose TEXT NOT NULL, challenge TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(session_id, purpose));
 CREATE TABLE IF NOT EXISTS admin_approvals (id TEXT PRIMARY KEY, requester_id TEXT NOT NULL, requester TEXT NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL, summary TEXT NOT NULL,
   snapshot TEXT, status TEXT NOT NULL DEFAULT 'pending', created INTEGER NOT NULL, expires INTEGER NOT NULL, decider TEXT, reason TEXT, decided INTEGER);
+CREATE TABLE IF NOT EXISTS admin_audit_integrity (seq INTEGER PRIMARY KEY, hash TEXT NOT NULL);

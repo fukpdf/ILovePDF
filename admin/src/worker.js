@@ -5,6 +5,7 @@ import * as auth from './auth.js';
 import * as admins from './admins.js';
 import * as passkeys from './passkeys.js';
 import * as approvals from './approvals.js';
+import { sealLog, verifyLog } from './integrity.js';
 import * as devices from './devices.js';
 import { send, mailReady } from './mail.js';
 import { event, search } from './audit.js';
@@ -215,6 +216,15 @@ async function api(req, env, url) {
     try { return json(method === 'PUT' ? await approvals.policy(env, me, body.on === true) : await approvals.decide(env, me, body)); }
     catch (e) { console.error(e.message); return json({ error: e.message }, 400); }
   }
+  if (path === '/admin/api/audit/verify' && method === 'GET') return can(me, 'audit.view') ? json(await verifyLog(env)) : deny();
+  if (path === '/admin/api/overview' && method === 'GET') {
+    const all = can(me, 'audit.view'), one = async sql => (await env.DB.prepare(sql).first()).n;
+    const logins = (await stmt(`SELECT ts,actor,type,target,result FROM admin_audit_logs WHERE type LIKE 'login.%' ${all ? '' : 'AND (actor_id=?1 OR target=?2)'} ORDER BY rowid DESC LIMIT 20`, ...(all ? [] : [me.id, me.name])).all()).results;
+    return json({ logins, totals: all ? {
+      'Active admins without 2-step': await one('SELECT COUNT(*) n FROM admin_users u WHERE active=1 AND NOT EXISTS (SELECT 1 FROM admin_mfa m WHERE m.admin_id=u.id AND m.enabled_at IS NOT NULL)'),
+      'Failed events, last 24 hours': await one("SELECT COUNT(*) n FROM admin_audit_logs WHERE result='fail' AND ts>datetime('now','-1 day')"),
+      'Approvals waiting': await one("SELECT COUNT(*) n FROM admin_approvals WHERE status='pending' AND expires>unixepoch()") } : null });
+  }
   if (path === '/admin/api/audit' && method === 'GET') return can(me, 'audit.view') ? json(await search(env, url.searchParams)) : deny();
   if (path === '/admin/api/preferences') {
     if (method === 'GET') return json(await getSettings(env));
@@ -279,11 +289,13 @@ async function api(req, env, url) {
 }
 
 export default {
-  async scheduled(controller, env) { await auth.purgeSessions(env); await env.DB.prepare('DELETE FROM admin_webauthn_challenges WHERE expires<?').bind(Math.floor(Date.now() / 1000)).run(); await env.DB.prepare('DELETE FROM hits WHERE reset<?').bind(Math.floor(Date.now() / 1000)).run(); },
+  async scheduled(controller, env) { await auth.purgeSessions(env); await sealLog(env); await env.DB.prepare('DELETE FROM admin_webauthn_challenges WHERE expires<?').bind(Math.floor(Date.now() / 1000)).run(); await env.DB.prepare('DELETE FROM hits WHERE reset<?').bind(Math.floor(Date.now() / 1000)).run(); },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     // Emails are sent after the response, so they never slow or fail a request.
     const scoped = { ...env, alert: (to, what) => ctx.waitUntil(send(env, to, what)) };
+    // Seal new audit entries shortly after they are written.
+    if (url.pathname.startsWith('/admin/api/')) ctx.waitUntil(new Promise(r => setTimeout(r, 1000)).then(() => sealLog(env)).catch(e => console.error(e.message)));
     if (url.pathname.startsWith('/admin/api/') || url.pathname.startsWith('/api/public/')) return api(req, scoped, url).catch(e => { console.error(e); return json({ error: 'Server error' }, 500); });
     if (url.pathname !== '/admin' && !url.pathname.startsWith('/admin/')) return env.SEO_REWRITE === '1' ? rewrite(req, env) : new Response('Not found', { status: 404 });
     const nonce = crypto.randomUUID();

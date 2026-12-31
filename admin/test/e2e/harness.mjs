@@ -23,7 +23,8 @@ export async function startServer(port) {
     if (i > 100) throw Error('server did not start');
     await new Promise(r => setTimeout(r, 300));
   }
-  return { url, mails, stop: () => { process.kill(-child.pid); mail.close(); rmSync(dir, { recursive: true, force: true }); } };
+  const sql = command => execFileSync('npx', ['wrangler', 'd1', 'execute', 'ilovepdf-admin', '--local', '--env=', '--persist-to', dir, '--command', command], { env, stdio: 'ignore' });
+  return { url, mails, sql, stop: () => { process.kill(-child.pid); mail.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 // Each TOTP step works once, so hand out the next unused one (waiting if necessary).
 const used = new Map();

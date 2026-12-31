@@ -102,6 +102,10 @@ try {
     await btn('Security alerts').click(); await page.getByRole('dialog').getByText('role.deleted').waitFor(); await btn('Close').click();
     await open('activity', 'Activity Logs'); await page.getByRole('cell', { name: 'login.passkey' }).first().waitFor(); await shot('09-activity');
   });
+  await step('log integrity and login history', async () => {
+    await open('activity', 'Activity Logs'); await btn('Verify log').click(); await page.getByText('No tampering found').waitFor(); await shot('14-log-integrity');
+    await open('security', 'Security Center'); await card('Login history').waitFor(); await shot('15-overview-history');
+  });
   await step('mobile layout has no sideways scroll', async () => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const [id, title, file] of [['security', 'Security Center', '10-mobile-security'], ['users', 'Users & Permissions', '11-mobile-users']]) {

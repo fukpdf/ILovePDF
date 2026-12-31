@@ -1,4 +1,4 @@
-# Phase 2 report (part 1)
+# Phase 2 report (parts 1 and 2)
 Approved by the owner. Verified locally only; not deployed.
 
 ## Added
@@ -12,13 +12,16 @@ If the rule is on and the other Super Admins are unavailable, only the Cloudflar
 | Approval workflow and Approval Center | COMPLETED & VERIFIED locally (scope above) |
 | Fresh password + code for sensitive changes, passkeys, sessions, trusted devices, recovery codes, audit log, email alerts | From Phase 1; VERIFIED locally as described there |
 | Approval for other operations (secrets, backups, security settings), configurable verification levels | NOT IMPLEMENTED |
-| Security overview page, login history, in-app notification history and preferences | PARTIALLY |
+| Security overview and login history | COMPLETED & VERIFIED locally |
+| In-app notification history and preferences | PARTIALLY |
 | Configurable security policies with revisions and rollback | NOT IMPLEMENTED |
 | Progressive delays and lockout policy | PARTIALLY (request rate limits only) |
-| Tamper-evident audit records | NOT IMPLEMENTED (append-only only) |
+| Tamper-evident audit records (chained HMAC, Verify button) | COMPLETED & VERIFIED locally |
 | Emergency recovery workflow | PARTIALLY |
 | Cloudflare Access | Optional steps in admin/README.md; not configured |
 | Staging / production | BLOCKED: owner setup |
 
 ## Tests
 `npm test`, `npm run test:e2e` (includes approvals), `npm run test:ui`.
+
+Part 2 adds table `admin_audit_integrity` (re-run the schema command). The log check uses `AUDIT_KEY` if set, otherwise `SESSION_SECRET`; set `AUDIT_KEY` before first use, because changing the key makes older entries fail the check.
