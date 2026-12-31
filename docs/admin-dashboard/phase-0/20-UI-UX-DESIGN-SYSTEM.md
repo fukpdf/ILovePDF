@@ -1,0 +1,2 @@
+# UI/UX
+Start from the existing admin look (dark sidebar, orange accent; see screenshots). Tokens for colour, space, radius, type. Components: sidebar, header, search, widgets, tables, charts, dialogs, forms, editor, toasts. Every screen has empty, loading, error and success states. Responsive, keyboard usable, WCAG AA contrast, 44 px targets, tooltips and guided setup in Simple mode. Public branding is unchanged.
