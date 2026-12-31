@@ -1,1 +1,22 @@
-{ "private": true, "type": "module", "scripts": { "dev": "wrangler dev", "db": "wrangler d1 execute ilovepdf-admin --remote --file=schema.sql", "deploy": "wrangler deploy" }, "devDependencies": { "wrangler": "^4" } }
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test --experimental-sqlite test/*.test.mjs",
+    "db": "wrangler d1 execute ilovepdf-admin --remote --file=schema.sql",
+    "deploy": "wrangler deploy",
+    "db:staging": "wrangler d1 execute ilovepdf-admin-staging --env staging --remote --file=schema.sql",
+    "test:e2e": "node --test test/e2e/api.test.mjs",
+    "test:ui": "node test/e2e/ui.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "wrangler": "^4"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "^13.3.3",
+    "otpauth": "^9.6.0",
+    "qrcode-generator": "^1.5.2"
+  }
+}

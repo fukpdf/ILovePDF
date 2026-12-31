@@ -1,0 +1,24 @@
+// Existing content screens, carried over unchanged from the previous dashboard.
+export default String.raw`
+const content={
+Content(){const names=['path','title','description','canonical','ogTitle','ogDescription','ogImage','heading','body'],f=names.map(n=>field(n==='body'?'Guide / FAQ text':n,editing[n]||'',n==='body'?'area':'text'));f.forEach((x,i)=>x[1].oninput=()=>{editing[names[i]]=x[1].value});
+const fill=p=>{editing={...JSON.parse(p.draft),path:p.path};draw()};
+const send=publish=>run(async()=>{if(publish&&!confirm('Publish to the live site?'))return;const v=Object.fromEntries(names.map((n,i)=>[n,f[i][1].value]));const r=await api('page','PUT',{path:v.path,value:v,publish});await load();msg(publish?'Published. Cache: '+r.cache:'Draft saved.')});
+return[...S.pages.map(p=>el('div',{className:'card'},el('b',{textContent:p.path+(p.live?' (published)':' (draft)')}),' ',el('button',{textContent:'Edit',onclick:()=>fill(p)}),' ',el('button',{textContent:'Delete',onclick:run(async()=>{if(!confirm('Delete '+p.path+'? This cannot be undone.'))return;await api('page','DELETE',{path:p.path});editing={path:'/'};await load()})}))),
+el('div',{className:'card'},...f.map(x=>x[0]),el('button',{textContent:'Save draft',onclick:send(false)}),' ',el('button',{className:'go',textContent:'Publish page',onclick:send(true)}))]},
+Ads(){const a=S.ads,[pl,client]=field('AdSense publisher ID',a.client),[hl,home]=field('Homepage only',a.homeOnly,'checkbox');
+const rows=['header','sidebar','tool','footer'].map(k=>{const s=a.slots[k]||{},[x,on]=field(k+' on',s.on,'checkbox'),[y,slot]=field(k+' slot ID',s.slot||'');return{k,on,slot,box:el('div',{},x,y)}});
+return[el('div',{className:'card'},pl,hl,...rows.map(r=>r.box),el('button',{className:'go',textContent:'Save ads',onclick:run(async()=>{if(!confirm('Change live ads?'))return;await put('ads',{client:client.value,homeOnly:home.checked,slots:Object.fromEntries(rows.map(r=>[r.k,{on:r.on.checked,slot:r.slot.value}]))})})}))]},
+Backup(){const file=el('input',{type:'file',accept:'.json'});
+return[el('div',{className:'card'},el('button',{textContent:'Download backup',onclick:()=>download('admin-backup.json',JSON.stringify({settings:{announcement:S.announcement,flags:S.flags,ads:S.ads},pages:S.pages},null,1))})),
+el('div',{className:'card'},file,el('button',{textContent:'Restore backup',onclick:run(async()=>{if(!file.files[0])throw Error('Choose a file');const data=JSON.parse(await file.files[0].text());if(!confirm('Overwrite settings and pages with this backup?'))return;await api('import','POST',data);await load();msg('Restored.')})}))]},
+Announcement(){const a=S.announcement,f=[field('Show on homepage',a.show,'checkbox'),field('Title',a.title),field('Message',a.text,'area'),field('Link',a.link),field('Button name',a.action)];
+return[el('div',{className:'card'},...f.map(x=>x[0]),el('button',{className:'go',textContent:'Publish',onclick:run(async()=>{const[show,title,text,link,action]=f.map(x=>x[1]);if(!confirm('Publish this change to the live site?'))return;await put('announcement',{show:show.checked,title:title.value,text:text.value,link:link.value,action:action.value})})}))]},
+Tools(){const rows=S.tools.map(([id,name])=>{const f=S.flags[id]||{},[a,off]=field('Turn off',f.off,'checkbox'),[b,note]=field('Banner note',f.note||'');return{id,off,note,box:el('div',{className:'card'},el('b',{textContent:name}),a,b)}});
+return[...rows.map(r=>r.box),el('button',{className:'go',textContent:'Save tool switches',onclick:run(async()=>{const n=rows.filter(r=>r.off.checked).length;if(!confirm(n+' tool(s) will be OFF. Save?'))return;await put('flags',Object.fromEntries(rows.map(r=>[r.id,{off:r.off.checked,note:r.note.value}])))})})]},
+Inbox(){const pick=el('select',{},...['all','open','investigating','resolved'].map(v=>el('option',{textContent:v}))),list=el('div');
+const shown=()=>S.feedback.filter(f=>pick.value==='all'||f.status===pick.value);
+const fill=()=>list.replaceChildren(...shown().map(f=>{const s=el('select',{},...['open','investigating','resolved'].map(v=>el('option',{textContent:v,selected:v===f.status})));s.onchange=run(async()=>{await api('feedback','PATCH',{id:f.id,status:s.value});await load()});return el('div',{className:'card'},el('small',{textContent:'#'+f.id+' · '+f.kind+' · '+(f.tool||'-')+' · '+f.created}),el('p',{textContent:f.message}),el('small',{textContent:f.contact||''}),s)}),...(shown().length?[]:[el('p',{textContent:'No reports.'})]));
+pick.onchange=fill;fill();const K=['id','created','kind','tool','status','message','contact'];
+return[el('nav',{},pick,el('button',{textContent:'Export CSV',onclick:()=>download('reports.csv',csv([K,...shown().map(f=>K.map(k=>f[k]))]))}),el('button',{textContent:'Export JSON',onclick:()=>download('reports.json',JSON.stringify(shown(),null,1))})),list]}};
+`;

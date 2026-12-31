@@ -9,20 +9,18 @@ Re-run `npm run db` after upgrading (adds the stats and pages tables).
     npx wrangler d1 create ilovepdf-admin        # copy database_id into wrangler.toml
     npm run db
     node -e "const a='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';console.log([...require('crypto').randomBytes(32)].map(b=>a[b%32]).join(''))"
-    npx wrangler secret put ADMIN_PASSWORD        # long and unique
-    npx wrangler secret put TOTP_SECRET           # the line printed above; also add it to an authenticator app
     npx wrangler secret put SESSION_SECRET        # 40+ random characters
     npm run deploy
 
-Then uncomment `routes` in wrangler.toml and deploy again. Check first that the
-existing site does not already use /api/admin/* or /api/public/*.
+Then uncomment `routes` in wrangler.toml and deploy again. The dashboard API is under /admin/api/*.
+Check first that the existing site does not already use /api/public/*.
 
 ## Public site (already connected)
 announce.js, controls.js and /report are in public/; they do nothing until /api/public/* exists.
 Then publish the announcement again from the panel (it starts off).
 
 ## Optional: Cloudflare Access in front of /admin
-Zero Trust > Access > Applications > Self-hosted, path `admin` and `api/admin`,
+Zero Trust > Access > Applications > Self-hosted, path `admin`,
 policy: allow your email, login method One-time PIN. The free plan may ask for a card.
 The password + authenticator login stays on either way.
 
@@ -31,12 +29,10 @@ The password + authenticator login stays on either way.
 - Changes reach visitors in about a minute.
 - No public report form yet: POST /api/public/feedback {kind, tool, message, contact}.
 - The audit log cannot be edited from the app; the Cloudflare account owner still can.
-- Sign-out ends this session. Sign out everywhere ends all of them.
 - Backup: npx wrangler d1 export ilovepdf-admin --remote --output=backup.sql
 - Restore into an empty database: npx wrangler d1 execute ilovepdf-admin --remote --file=backup.sql
 
 ## Local test
-Put ADMIN_PASSWORD, TOTP_SECRET, SESSION_SECRET in .dev.vars (never commit it), then
 `npx wrangler d1 execute ilovepdf-admin --local --file=schema.sql` and `npm run dev`.
 
 ## Public report page (optional, not linked from the site)
@@ -63,10 +59,27 @@ consent banner where the law requires one.
 Other ad networks (arbitrary ad scripts would be an injection risk), per-page ad rules
 beyond "homepage only", editing tool-specific FAQs inside the generator.
 
-## Phase 1: accounts, sessions, recovery, roles
-- Run `npm run db` again (adds admins, sessions, recovery).
-- `npx wrangler secret put ENC_KEY` (40+ random characters) before adding admins. Keep an offline copy.
-- Owner signs in with the name left empty. Roles: super, editor, viewer.
-- Security tab: make recovery codes, revoke sessions, add or remove admins (each needs a fresh authenticator code).
-- Sessions end after 30 minutes idle or 8 hours. Changing SESSION_SECRET no longer signs people out; use Sign out everywhere.
-- Not yet: passkeys, QR image, password change for added admins (remove and add again).
+## Phase 1 setup (not yet deployed): staging first
+Run inside `admin/`. Staging uses its own database and a workers.dev address.
+
+1. `npm install`, `npx wrangler login`
+2. `npx wrangler d1 create ilovepdf-admin-staging`, put the id under `[env.staging]` in `wrangler.toml`, then `npm run db:staging`
+3. `npx wrangler secret put NAME --env staging` for:
+   - `SESSION_SECRET`: 48+ random characters.
+   - `KEK_1`: `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`. Keep an offline copy.
+   - `BOOTSTRAP_TOKEN`: 24+ random characters. Delete it after creating the first Super Admin.
+4. `npx wrangler deploy --env staging`. Password hashing needs Workers Paid; confirm sign-in works there.
+5. Open `/admin`, create the Super Admin, save the recovery codes, then add a passkey.
+
+Production uses the same steps without `--env staging`, and needs the owner's approval. Passkeys belong to one
+hostname, so ones added on staging do not work on production.
+
+### Email alerts (optional)
+Verify a sending domain at Resend, then set the secret `RESEND_API_KEY` and `MAIL_FROM` (for example
+`security@your-domain`). Without both, alerts are off and the Security Center says so.
+
+### Tests
+`npm test` (unit), `npm run test:e2e` (API on a local Worker), `npm run test:ui` (real browser; set
+`CHROMIUM_PATH` or run `npx playwright-core install chromium`). Ports 8890-8895 must be free.
+
+Lost access: recovery code, or another Super Admin uses "Reset 2-step" / "Reset password". Last resort: the Cloudflare account owner.
