@@ -1,5 +1,5 @@
 // Every page of the result is a flat image, so covered content cannot be recovered from the file.
-import { showResult, clearResult } from './result.js';
+import { showResult, clearResult, releaseResult, restoreResult } from './result.js';
 import { progress } from './progress.js';
 const PDFJS = '/vendor/pdfjs-dist@4.10.38/build/';
 export function mount(main) {
@@ -78,5 +78,6 @@ export function mount(main) {
     else if (a === 'undo') { boxes[page - 1].pop(); paint(); } else if (a === 'clear') { boxes[page - 1] = []; paint(); }
     else if (a === 'go') run(); else if (a === 'reset') reset(); else if (a === 'cancel') { job++; step('preview'); msg('Cancelled.'); }
   });
-  return reset;
+  restoreResult(main);
+  return () => { job++; drawing++; doc?.destroy(); releaseResult(); };
 }

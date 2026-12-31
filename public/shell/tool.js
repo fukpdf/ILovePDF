@@ -1,4 +1,4 @@
-import {showResult,clearResult} from './result.js';
+import {showResult,clearResult,releaseResult,restoreResult} from './result.js';
 import {problem} from './validate.js';
 import {progress} from './progress.js';
 // One upload -> preview -> download screen. A tool differs only by its entry here.
@@ -123,7 +123,7 @@ export function mount(main){
     const my=++job,good=[];
     for(const f of ok){const bad=await problem(f);bad?notes.push(bad):good.push(f)}
     if(good.reduce((t,f)=>t+f.size,0)>BIG)notes.push('Large files: this can be slow, and your device may run out of memory.');
-    if(my!==job)return;ok=good;const note=[...new Set(notes)].join(' ');msg(note);if(!ok.length)return;if(cfg.pages||!input.multiple){ok.length=1;files=[]}
+    if(my!==job)return;ok=good;const note=[...new Set(notes)].join(' ');msg(note);if(!ok.length)return;clearResult();if(cfg.pages||!input.multiple){ok.length=1;files=[]}
     if(!cfg.base)engine();if(ok.some(f=>/\.pdf$/i.test(f.name)))lib();const total=ok.reduce((s,f)=>s+f.size,0)||1;let done=0;
     const ready=warm();let k=0;
     try{for(const file of ok){const text=ok.length>1?`Opening file ${++k} of ${ok.length}`:'Opening file',at=n=>my===job&&bar((done+n)/total*90,text,file.name);at(0);await read(file,at);if(my!==job)return;done+=file.size;at(0);if(cfg.pages){bar(95,'Preparing pages',file.name);await ready;return pages(file,await file.arrayBuffer())}const item={file};files.push(item);thumb(item)}
@@ -147,7 +147,7 @@ export function mount(main){
       if(opts.level==='custom')opts.target=target();if(id_==='jpg-to-pdf')opts.rotations=files.map(f=>f.rot||0).join(',');
       const input_=main.dataset.tool==='scan-to-pdf'?await Promise.all(files.map(turned)):files.map(f=>f.file);if(my!==job)return;
       const was=files[0].file.size,id=main.dataset.tool,work=OWN.has(id)?new Promise((res,rej)=>{worker=new Worker(/^(un)?(protect|lock)$/.test(id)?'/shell/qpdf-worker.js':id==='compress'?'/shell/compress-worker.js':'/shell/engine-worker.js');worker.onmessage=({data})=>data.pct!==undefined?my===job&&bar(data.pct,'Compressing'):data.error?rej(Error(data.error)):res(data);worker.onerror=()=>rej(Error('The tool could not start.'));worker.postMessage({id,files:input_,opts})}):FILES.has(id)?import('/shell/files.js').then(m=>m.run(id,input_,opts,()=>my!==job,pct=>my===job&&bar(pct,'Processing'))):id==='ocr'?import('/shell/ocr.js').then(m=>m.convert(input_[0],opts,()=>my!==job,pct=>my===job&&bar(pct,'Reading'))):id==='pdf-to-excel'?import('/shell/pdf2excel.js').then(m=>m.convert(input_[0],()=>my!==job,pct=>my===job&&bar(pct,'Converting'))):id==='pdf-to-word'?import('/shell/pdf2word.js').then(m=>m.convert(input_[0],()=>my!==job,pct=>my===job&&bar(pct,'Converting'))):load().then(()=>window.BrowserTools.process(id,input_,opts));
-      const r=await guard(work);await hold(began);if(my!==job)return;worker?.terminate();worker=null;if(!r?.blob?.size)throw Error();
+      const r=await guard(work);await hold(began);if(my!==job)return;worker?.terminate();worker=null;window.WorkerPool?.terminateAll?.();if(!r?.blob?.size)throw Error();
       const notes=[];if(id==='compress'){const gain=Math.round((1-r.blob.size/was)*100);notes.push(gain>0?`${gain}% smaller than ${human(was)}`:'already well compressed, left unchanged');if(asked&&r.reached===false)notes.push(`${human(asked)} is not possible without blurring`)}if(r.scanned)notes.push(`${r.scanned} scanned page(s) kept as pictures; use OCR PDF for their text`);showResult(main,{blob:r.blob,name:r.filename,detail:notes.join(' · ')});files=[];step('done')}
     catch(e){if(my!==job)return;draw();msg(!/unlock|protect/.test(main.dataset.tool)&&/password|encrypt/i.test(e?.message)?'This file is password protected. Unlock it first.':'Could not finish: '+(e?.message||'check the file and options.'))}}
   async function run(){const my=++job;msg('');const sel=files[0].tiles?.filter(t=>t.on).map(t=>t.n-1),rot=cfg.grid?files[0].tiles.map(t=>t.rot):null,each=!!$('[value=each]')?.checked,split_=!!$('[value=ranges]')?.checked,groups=split_?$('.range').value.trim()&&ranges():null;if(split_&&!groups)return msg('Enter page ranges first, like 1-3, 5.');const zip=each||split_;bar(0,cfg.busy);const began=Date.now();
@@ -164,5 +164,6 @@ export function mount(main){
     if(a==='pick')$('input').click();else if(a==='go')(cfg.base?runEngine:run)();else if(a==='reset')reset();else if(a==='cancel'){const id=main.dataset.tool;if(cfg.base&&!OWN.has(id)&&!POOL.has(id)&&$('progress').position<0)return location.reload();cancel();draw();msg('Cancelled.')}
     else if(files[0]?.tiles&&cfg.grid&&/^(g|rotall|reverse)/.test(a)){const t=files[0].tiles;if(a==='grot')t[i].rot=(t[i].rot+90)%360;else if(a==='rotall')t.forEach(p=>p.rot=(p.rot+90)%360);else if(a==='reverse')t.reverse();else if(a==='gdel')t.splice(i,1);else{const j=a==='gup'?i-1:i+1;[t[i],t[j]]=[t[j],t[i]]}drawGrid()}
     else{if((a==='toggle'||a==='all'||a==='none')&&$('.range')){$('.range').value='';msg('')}if(a==='toggle'){files[0].tiles[i].on^=true}else if(a==='all'||a==='none')files[0].tiles.forEach(t=>t.on=a==='all');else if(a==='az'){const dir=b.dataset.dir==='1'?-1:1;files.sort((x,y)=>dir*x.file.name.localeCompare(y.file.name,undefined,{numeric:true}));b.dataset.dir=dir;b.textContent=dir>0?'Sort Z–A':'Sort A–Z'}else if(a==='rot')files[i].rot=((files[i].rot||0)+90)%360;else if(a==='del')files.splice(i,1);else if(a){const j=a==='up'?i-1:i+1;[files[i],files[j]]=[files[j],files[i]]}draw()}});
-  return reset;
+  restoreResult(main);
+  return ()=>{cancel();releaseResult()};
 }

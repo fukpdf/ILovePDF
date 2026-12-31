@@ -126,3 +126,10 @@ Blog and legal pages are hand-edited HTML. Future apps: docs/PLATFORMS.md.
 - Background remover: self-hosted ISNet (two parts, 25 MB host limit) and U2Net-lite. RMBG removed.
 - Open: haze on blurred backgrounds, 40 s on some photos, DIS5K data terms to read,
   Safari/Firefox/real phones untested, owner has not passed PDF to Word. No tokens or secrets in the repo.
+
+## Progress and saved results (31 Dec 2026)
+- `public/shell/progress.js` is the only upload/processing progress display (tool.js, redact.js).
+- `public/shell/result.js` saves the finished file in IndexedDB (`results`, one per tool page, 1 hour) and
+  restores it after a reload; "Start again" or new files delete it. Privacy page says so: keep them in step.
+- `public/js/tools-config.js` is a build input (build-shell-pages, e2e), not loaded by pages: do not delete.
+- `admin/security-dashboard.html` still loads `public/js/runtime-*.js`: do not delete those without it.
