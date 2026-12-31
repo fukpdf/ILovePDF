@@ -1,5 +1,6 @@
 import {showResult,clearResult} from './result.js';
 import {problem} from './validate.js';
+import {progress} from './progress.js';
 // One upload -> preview -> download screen. A tool differs only by its entry here.
 const TOOLS={merge:{min:2,go:'Merge PDF',out:'merged.pdf',busy:'Merging'},split:{min:1,pages:true,out:'pages.pdf',busy:'Splitting'},organize:{min:1,pages:true,grid:true,worker:'split',out:'organized.pdf',busy:'Organizing'},rotate:{min:1,pages:true,grid:true,worker:'split',out:'rotated.pdf',busy:'Rotating'}};
 const CDN='/vendor/';
@@ -113,7 +114,10 @@ export function mount(main){
   const stop=document.createElement('button');stop.className='link';stop.dataset.a='cancel';stop.textContent='Cancel';$('[data-step=busy]')?.append(stop);
   // Keeps the animation on screen long enough to be seen on very small files.
   const hold=began=>new Promise(res=>setTimeout(res,Math.max(0,900-(Date.now()-began))));
-  const bar=(pct,label)=>{step('busy');$('progress').value=pct;$('.label').textContent=label+' '+Math.round(pct)+'%'};
+  const show=progress(main),named=()=>files.length>1?files.length+' files':files[0]?.file.name||'';
+  const bar=(pct,label,detail=named())=>show(pct,label,detail);
+  // Fetch the engine while the files open. A failure here stays quiet: processing loads it again and reports it.
+  const warm=()=>{const id=main.dataset.tool;if(!cfg.base)return;return(OWN.has(id)?fetch(/^(un)?(protect|lock)$/.test(id)?'/shell/qpdf-worker.js':id==='compress'?'/shell/compress-worker.js':'/shell/engine-worker.js'):FILES.has(id)?import('/shell/files.js'):id==='ocr'?import('/shell/ocr.js'):load()).catch(()=>{})};
   const read=async(file,on)=>{const r=file.stream().getReader();let n=0;for(;;){const {done,value}=await r.read();if(done)return;n+=value.length;on(n)}};
   async function add(list){let ok=[...list].filter(ok_);const notes=ok.length<list.length?[`Only ${exts.join(', ')} files can be added.`]:[];
     const my=++job,good=[];
@@ -121,10 +125,12 @@ export function mount(main){
     if(good.reduce((t,f)=>t+f.size,0)>BIG)notes.push('Large files: this can be slow, and your device may run out of memory.');
     if(my!==job)return;ok=good;const note=[...new Set(notes)].join(' ');msg(note);if(!ok.length)return;if(cfg.pages||!input.multiple){ok.length=1;files=[]}
     if(!cfg.base)engine();if(ok.some(f=>/\.pdf$/i.test(f.name)))lib();const total=ok.reduce((s,f)=>s+f.size,0)||1;let done=0;
-    try{for(const file of ok){await read(file,n=>my===job&&bar((done+n)/total*100,'Loading files'));if(my!==job)return;done+=file.size;bar(done/total*100,'Loading files');if(cfg.pages)return pages(file,await file.arrayBuffer());const item={file};files.push(item);thumb(item)}}
+    const ready=warm();let k=0;
+    try{for(const file of ok){const text=ok.length>1?`Opening file ${++k} of ${ok.length}`:'Opening file',at=n=>my===job&&bar((done+n)/total*90,text,file.name);at(0);await read(file,at);if(my!==job)return;done+=file.size;at(0);if(cfg.pages){bar(95,'Preparing pages',file.name);await ready;return pages(file,await file.arrayBuffer())}const item={file};files.push(item);thumb(item)}
+      if(my!==job)return;bar(95,'Preparing the tool');await ready;}
     catch{msg('A file could not be read.')}if(my===job)draw();}
   function reset(){cancel();clearResult();files=[];$('input').value='';msg('');draw();}
-  const script=src=>new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{s.remove();rej(Error('A tool file could not load.'))};document.head.append(s)});
+  const scripts=new Map(),script=src=>scripts.get(src)||scripts.set(src,new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{s.remove();scripts.delete(src);rej(Error('A tool file could not load.'))};document.head.append(s)})).get(src);
   // The worker pool refuses to run without runtime-security.js, so it loads first.
   const load=async()=>{await script('/js/runtime-security.js');await script('/js/browser-tools.js')};
   // Tools that reuse the existing browser engine. Progress is indeterminate: the engine reports none.
@@ -136,7 +142,7 @@ export function mount(main){
   function sizeUi(){const box=$('.custom');if(!box)return;box.hidden=$('[name=level]').value!=='custom';$('.current').textContent=files[0]?`Current size: ${human(files[0].file.size)}`:'';
     msg(box.hidden||$('.amount').value===''?'':sizeProblem())}
   main.addEventListener('input',sizeUi);
-  async function runEngine(){const bad=sizeProblem();if(bad)return msg(bad);const asked=$('[name=level]')?.value==='custom'?target():0,my=++job;msg('');step('busy');$('progress').removeAttribute('value');$('.label').textContent='Processing…';const began=Date.now(),clock=setInterval(()=>{if(my!==job||$('[data-step=busy]').hidden)return clearInterval(clock);if(!$('progress').hasAttribute('value'))$('.label').textContent=`Processing… ${Math.round((Date.now()-began)/1000)}s`},1000);
+  async function runEngine(){const bad=sizeProblem();if(bad)return msg(bad);const asked=$('[name=level]')?.value==='custom'?target():0,my=++job;msg('');show(null,'Processing…',named());const began=Date.now(),clock=setInterval(()=>{if(my!==job||$('[data-step=busy]').hidden)return clearInterval(clock);if(!$('progress').hasAttribute('value'))$('.label').textContent=`Processing… ${Math.round((Date.now()-began)/1000)}s`},1000);
     try{const id_=main.dataset.tool,opts={};if(id_==='translate'&&!$('.consent').checked){step('preview');return msg('Tick the box to allow translation first.')}if(id_==='background-remover')await script('/js/bg-ai-engine.js').catch(()=>{});main.querySelectorAll('[name]').forEach(e=>{if(e.value!=='')opts[e.name]=e.value});
       if(opts.level==='custom')opts.target=target();if(id_==='jpg-to-pdf')opts.rotations=files.map(f=>f.rot||0).join(',');
       const input_=main.dataset.tool==='scan-to-pdf'?await Promise.all(files.map(turned)):files.map(f=>f.file);if(my!==job)return;
