@@ -49,3 +49,9 @@ phone-sized screenshots (suggested, not yet approved).
 Home, about, blog list, privacy, terms, disclaimer, report and download/* carry the same plate, with no
 screenshots: `scripts/page-design.cjs` + `public/shell/plate.css`. It runs at the end of
 `scripts/assemble-homepage-index.js`; add a new page to `PAGES` in the script. Tool pages never get it.
+Short pages (privacy, terms, disclaimer, report) use the low `plate-compact`; the homepage search sits inside its plate.
+
+## Next: legacy cleanup (not done yet)
+`public/tool.html` (old tool template) loads 386 old js/css files, about 5.7 MB. No tool page uses it, but
+server.js, firebase.json, deploy workflows and CI scripts still name it. Remove them together, on their own
+branch step, and run npm test, the e2e tests and a 404 crawl of every page afterwards.
