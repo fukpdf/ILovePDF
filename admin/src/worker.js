@@ -7,6 +7,8 @@ import * as passkeys from './passkeys.js';
 import * as approvals from './approvals.js';
 import { sealLog, verifyLog } from './integrity.js';
 import * as policies from './policies.js';
+import * as delay from './delay.js';
+import * as notices from './notices.js';
 import * as devices from './devices.js';
 import { send, mailReady } from './mail.js';
 import { event, search } from './audit.js';
@@ -100,7 +102,15 @@ async function api(req, env, url) {
   }
   if (path === '/admin/api/login' && method === 'POST') {
     if (await tooMany('ip', (await getSettings(env)).loginAttempts, 900)) return slow();
-    const r = await auth.passwordLogin(env, req, text(body.login, 120).trim().toLowerCase(), text(body.password, 128));
+    const login = text(body.login, 120).trim().toLowerCase(), key = b64(await hmac(env.SESSION_SECRET, ip + '|' + login));
+    const wait = await delay.waiting(env, key);
+    if (wait) return json({ error: `Too many wrong attempts. Wait ${wait} seconds.` }, 429);
+    const r = await auth.passwordLogin(env, req, login, text(body.password, 128));
+    if (r) await delay.clear(env, key);
+    else if (await delay.failed(env, key) === 5) {
+      const u = await env.DB.prepare('SELECT email FROM admin_users WHERE lower(name)=?1 OR lower(email)=?1').bind(login).first();
+      if (u) env.alert(u.email, 'Repeated wrong passwords on your account');
+    }
     return r ? reply(r) : json({ error: 'Sign-in failed. Check your details.' }, 401);
   }
   me = await auth.session(env, req);
@@ -168,6 +178,10 @@ async function api(req, env, url) {
       env.alert(me.email, 'A passkey was added');
       return json({ ok: true });
     }
+  }
+  if (path === '/admin/api/notifications') {
+    if (method === 'GET') return json({ items: await notices.list(env, me.id) });
+    if (method === 'POST') { await notices.markRead(env, me.id); return json({ ok: true }); }
   }
   if (path === '/admin/api/devices') {
     const here = await devices.current(req, me.id);
@@ -301,7 +315,7 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     // Emails are sent after the response, so they never slow or fail a request.
-    const scoped = { ...env, alert: (to, what) => ctx.waitUntil(send(env, to, what)) };
+    const scoped = { ...env, alert: (to, what) => ctx.waitUntil(Promise.all([send(env, to, what), notices.add(env, to, what)]).catch(e => console.error(e.message))) };
     // Seal new audit entries shortly after they are written.
     if (url.pathname.startsWith('/admin/api/')) ctx.waitUntil(new Promise(r => setTimeout(r, 1000)).then(() => sealLog(env)).catch(e => console.error(e.message)));
     if (url.pathname.startsWith('/admin/api/') || url.pathname.startsWith('/api/public/')) return api(req, scoped, url).catch(e => { console.error(e); return json({ error: 'Server error' }, 500); });
