@@ -22,19 +22,6 @@
         ]
       },
       {
-        "source": "/tool.html",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-store, no-cache, must-revalidate, max-age=0"
-          },
-          {
-            "key": "Pragma",
-            "value": "no-cache"
-          }
-        ]
-      },
-      {
         "source": "/sw.js",
         "headers": [
           {
@@ -122,20 +109,7 @@
         "type": 301
       }
     ],
-    "rewrites": [
-      {
-        "source": "/*/preview",
-        "destination": "/tool.html"
-      },
-      {
-        "source": "/*/download",
-        "destination": "/tool.html"
-      },
-      {
-        "source": "**",
-        "destination": "/tool.html"
-      }
-    ],
+    "rewrites": [],
     "predeploy": "npm run build"
   }
 }
