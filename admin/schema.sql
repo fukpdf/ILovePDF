@@ -29,3 +29,5 @@ CREATE TABLE IF NOT EXISTS admin_devices (id TEXT PRIMARY KEY, admin_id TEXT NOT
   created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS admin_session_devices (session_id TEXT PRIMARY KEY REFERENCES admin_sessions(id) ON DELETE CASCADE, device_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS admin_webauthn_challenges (session_id TEXT NOT NULL REFERENCES admin_sessions(id) ON DELETE CASCADE, purpose TEXT NOT NULL, challenge TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(session_id, purpose));
+CREATE TABLE IF NOT EXISTS admin_approvals (id TEXT PRIMARY KEY, requester_id TEXT NOT NULL, requester TEXT NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL, summary TEXT NOT NULL,
+  snapshot TEXT, status TEXT NOT NULL DEFAULT 'pending', created INTEGER NOT NULL, expires INTEGER NOT NULL, decider TEXT, reason TEXT, decided INTEGER);
