@@ -30,3 +30,16 @@ main .plate-deco svg{width:58px!important;height:46px!important;max-width:none!i
 main .plate+.download-hero{margin-top:0}
 main>.plate{max-width:none!important;margin-inline:calc(50% - 50vw)!important}
 @media(max-width:600px){main .plate .download-breadcrumb{padding-inline:78px}}
+/* little text: low plate, two logo cards a side */
+main>.plate.plate-compact{min-height:0;padding-top:16px;padding-bottom:64px;border-radius:0 0 50% 50%/0 0 56px 56px}
+main>.plate-compact h1{margin:10px auto 0}main>.plate-compact p{margin:6px auto 0}
+.plate-compact .plate-logo{padding:6px 10px;border-radius:18px}.plate-compact .plate-logo img{width:60px;height:60px}
+.plate-compact .plate-deco i:nth-child(4n+3),.plate-compact .plate-deco i:nth-child(4n){display:none}
+.plate-compact .plate-deco i:nth-child(4n+1){top:18px}.plate-compact .plate-deco i:nth-child(4n+2){top:92px}
+@media(max-width:600px){main>.plate.plate-compact{padding-bottom:44px;border-radius:0 0 50% 50%/0 0 36px 36px}.plate-compact .plate-deco i:nth-child(4n+2){top:74px}}
+main .plate .plate-deco i svg{max-height:none!important;margin:0!important;width:58px!important;height:46px!important}
+@media(max-width:1023px){main .plate .plate-deco i svg{width:40px!important;height:32px!important}}
+@media(max-width:380px){main .plate .plate-deco i svg{width:32px!important;height:28px!important}}
+@media(max-width:600px){.plate-compact .plate-deco i:nth-child(4n+2){display:none}.plate-compact .plate-deco i:nth-child(4n+1){top:28px}}
+/* homepage search inside the plate */
+main .plate input#q{display:block;box-sizing:border-box;width:100%;max-width:620px;margin:14px auto 0;padding:15px 18px;font:inherit;background:#fff;color:#111827;border:2px solid #111827;border-radius:14px;box-shadow:0 10px 24px #0f172a33}
