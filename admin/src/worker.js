@@ -4,6 +4,7 @@ import tools from './tools.js';
 import * as auth from './auth.js';
 import * as admins from './admins.js';
 import * as passkeys from './passkeys.js';
+import * as approvals from './approvals.js';
 import * as devices from './devices.js';
 import { send, mailReady } from './mail.js';
 import { event, search } from './audit.js';
@@ -202,8 +203,17 @@ async function api(req, env, url) {
     if (!can(me, 'users.manage') || !fn) return deny();
     if (!me.elevated) return reverify();
     try {
-      return json(await fn(env, me, body));
+      const kind = { users: 'create', user: 'change' }[path.split('/').pop()];
+      return json((kind && await approvals.gate(env, me, kind, body)) || await fn(env, me, body));
     } catch (e) { console.error(e.message); return json({ error: e.message }, 400); }
+  }
+  if (path === '/admin/api/approvals') {
+    if (!can(me, 'approvals.approve')) return deny();
+    if (method === 'GET') return json(await approvals.list(env, me));
+    if (method !== 'POST' && method !== 'PUT') return deny();
+    if (!me.elevated) return reverify();
+    try { return json(method === 'PUT' ? await approvals.policy(env, me, body.on === true) : await approvals.decide(env, me, body)); }
+    catch (e) { console.error(e.message); return json({ error: e.message }, 400); }
   }
   if (path === '/admin/api/audit' && method === 'GET') return can(me, 'audit.view') ? json(await search(env, url.searchParams)) : deny();
   if (path === '/admin/api/preferences') {
