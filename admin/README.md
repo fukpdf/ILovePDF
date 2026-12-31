@@ -31,7 +31,7 @@ The password + authenticator login stays on either way.
 - Changes reach visitors in about a minute.
 - No public report form yet: POST /api/public/feedback {kind, tool, message, contact}.
 - The audit log cannot be edited from the app; the Cloudflare account owner still can.
-- Sign-out clears this browser only. To end every session, change SESSION_SECRET.
+- Sign-out ends this session. Sign out everywhere ends all of them.
 - Backup: npx wrangler d1 export ilovepdf-admin --remote --output=backup.sql
 - Restore into an empty database: npx wrangler d1 execute ilovepdf-admin --remote --file=backup.sql
 
@@ -62,3 +62,11 @@ consent banner where the law requires one.
 ## Not built
 Other ad networks (arbitrary ad scripts would be an injection risk), per-page ad rules
 beyond "homepage only", editing tool-specific FAQs inside the generator.
+
+## Phase 1: accounts, sessions, recovery, roles
+- Run `npm run db` again (adds admins, sessions, recovery).
+- `npx wrangler secret put ENC_KEY` (40+ random characters) before adding admins. Keep an offline copy.
+- Owner signs in with the name left empty. Roles: super, editor, viewer.
+- Security tab: make recovery codes, revoke sessions, add or remove admins (each needs a fresh authenticator code).
+- Sessions end after 30 minutes idle or 8 hours. Changing SESSION_SECRET no longer signs people out; use Sign out everywhere.
+- Not yet: passkeys, QR image, password change for added admins (remove and add again).

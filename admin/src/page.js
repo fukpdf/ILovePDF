@@ -17,10 +17,10 @@ const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(t
 async function api(path,method='GET',body){const r=await fetch('/api/admin/'+path,{method,body:body&&JSON.stringify(body),headers:{'content-type':'application/json'}}),d=await r.json();if(r.status===401&&path!=='login'){login();throw Error('')}if(!r.ok)throw Error(d.error);return d}
 const run=f=>async()=>{msg('');try{await f()}catch(e){msg(e.message)}};
 function field(label,value,type='text'){const i=el(type==='area'?'textarea':'input');if(type!=='area')i.type=type;if(type==='checkbox')i.checked=value;else i.value=value;return[el('label',{},label+' ',i),i]}
-function login(){app.className='';const[a,p]=field('Password','','password'),[b,c]=field('6-digit authenticator code','');c.inputMode='numeric';
-app.replaceChildren(el('div',{className:'card'},a,b,el('button',{className:'go',textContent:'Sign in',onclick:run(async()=>{await api('login','POST',{password:p.value,code:c.value});await load()})})))}
-let S,view='Overview',editing={path:'/'};
-async function load(){S=await api('state');draw()}
+function login(){app.className='';const[u,n]=field('Name (leave empty for owner)',''),[a,p]=field('Password','','password'),[b,c]=field('Authenticator code or recovery code','');
+app.replaceChildren(el('div',{className:'card'},u,a,b,el('button',{className:'go',textContent:'Sign in',onclick:run(async()=>{await api('login','POST',{name:n.value.trim(),password:p.value,code:c.value});await load()})})))}
+let S,X,view='Overview',editing={path:'/'};
+async function load(){[S,X]=await Promise.all([api('state'),api('security')]);draw()}
 const put=async(key,value)=>{await api('settings','PUT',{key,value});await load();msg('Saved. Visitors see it within about a minute.')};
 function download(name,content){const a=el('a',{href:URL.createObjectURL(new Blob([content])),download:name});a.click()}
 const csv=rows=>rows.map(r=>r.map(v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replaceAll('"','""')+'"'}).join(',')).join('\n');
@@ -30,6 +30,14 @@ svg.setAttribute('viewBox','0 0 300 100');svg.setAttribute('preserveAspectRatio'
 for(let i=0;i<30;i++){const day=new Date(Date.now()-(29-i)*864e5).toISOString().slice(0,10),n=by[day]||0,r=document.createElementNS(NS,'rect'),h=n?Math.max(2,n/max*96):1,tip=document.createElementNS(NS,'title');tip.textContent=day+': '+n;
 for(const[k,v]of Object.entries({x:i*10+1,y:100-h,width:8,height:h}))r.setAttribute(k,v);r.append(tip);svg.append(r)}return svg}
 const views={
+Security(){const [a,code]=field('Fresh authenticator code (needed for changes below)',''),out=el('div'),when=t=>new Date(t*1000).toLocaleString();
+const sessions=X.sessions.map(s=>el('div',{className:'card'},el('b',{textContent:s.user+(s.current?' (this device)':'')}),el('div',{textContent:s.country+' · last seen '+when(s.seen)}),el('small',{textContent:s.device||''}),el('br'),...(s.current?[]:[el('button',{textContent:'Revoke',onclick:run(async()=>{await api('session','DELETE',{id:s.id});await load()})})])));
+const rec=el('div',{className:'card'},el('b',{textContent:'Recovery codes left: '+X.recoveryLeft}),el('br'),el('button',{textContent:'Make new recovery codes',onclick:run(async()=>{const r=await api('recovery','POST',{code:code.value});out.replaceChildren(el('div',{className:'card'},el('b',{textContent:'Save these now. They are shown only once.'}),el('pre',{textContent:r.codes.join('\n')})))})}));
+const list=[el('div',{className:'card'},a),out,rec,el('b',{textContent:'Active sessions'}),...sessions];
+if(X.me.role==='super'){const[b,name]=field('New admin name',''),[c,pw]=field('Temporary password (12+ characters)','','password'),role=el('select',{},...['editor','viewer','super'].map(v=>el('option',{textContent:v})));
+list.push(el('b',{textContent:'Admins'}),...X.admins.map(u=>el('div',{className:'card'},u.name+' · '+u.role+' ',el('button',{textContent:'Remove',onclick:run(async()=>{if(!confirm('Remove '+u.name+'?'))return;await api('user','DELETE',{name:u.name,code:code.value});await load()})}))),
+el('div',{className:'card'},b,c,el('label',{},'Role ',role),el('button',{className:'go',textContent:'Add admin',onclick:run(async()=>{const r=await api('user','POST',{name:name.value,password:pw.value,role:role.value,code:code.value});X=await api('security');out.replaceChildren(el('div',{className:'card'},el('b',{textContent:'Authenticator key for '+r.name+' (shown once)'}),el('pre',{textContent:r.secret})));name.value=pw.value=''})})))}
+return list},
 Overview(){const t=S.stats.totals,done=(t.ok||0)+(t.error||0),kpi=(k,v)=>el('div',{className:'card'},el('small',{textContent:k}),el('b',{textContent:v}));
 return[el('div',{className:'kpis'},kpi('Page views (30 days)',t.view||0),kpi('Finished jobs',t.ok||0),kpi('Error rate',done?((t.error||0)*100/done).toFixed(1)+'%':'-'),kpi('Announcement',S.announcement.show?'On':'Off'),kpi('Ad slots on',Object.values(S.ads.slots).filter(s=>s.on).length+' / 4')),
 el('div',{className:'card'},el('b',{textContent:'Traffic, last 30 days'}),chart(S.stats.days)),
@@ -57,7 +65,7 @@ const fill=()=>list.replaceChildren(...shown().map(f=>{const s=el('select',{},..
 pick.onchange=fill;fill();const K=['id','created','kind','tool','status','message','contact'];
 return[el('nav',{},pick,el('button',{textContent:'Export CSV',onclick:()=>download('reports.csv',csv([K,...shown().map(f=>K.map(k=>f[k]))]))}),el('button',{textContent:'Export JSON',onclick:()=>download('reports.json',JSON.stringify(shown(),null,1))})),list]},
 Audit(){return S.audit.map(a=>el('div',{className:'card'},el('b',{textContent:a.action}),el('small',{textContent:' · '+a.actor+' · '+a.at+' UTC'}),el('div',{textContent:a.before==='null'?'':'Before: '+a.before}),el('div',{textContent:a.after==='null'?'':'After: '+a.after})))}};
-function draw(){app.className='shell';const nav=el('nav',{className:'side'},...Object.keys(views).map(v=>{const b=el('button',{textContent:v,onclick:()=>{view=v;msg('');draw()}});b.setAttribute('aria-current',v===view);return b}),el('button',{textContent:'Sign out',onclick:run(async()=>{await api('logout','POST',{});login()})}));
+function draw(){app.className='shell';const nav=el('nav',{className:'side'},...Object.keys(views).filter(v=>X.me.role==='super'||!['Ads','Backup','Audit'].includes(v)).map(v=>{const b=el('button',{textContent:v,onclick:()=>{view=v;msg('');draw()}});b.setAttribute('aria-current',v===view);return b}),el('button',{textContent:'Sign out',onclick:run(async()=>{await api('logout','POST',{});login()})}));
 app.replaceChildren(nav,el('div',{className:'content'},el('h2',{textContent:view}),...views[view]()));nav.querySelector('[aria-current=true]').scrollIntoView({block:'nearest',inline:'nearest'})}
 load().catch(e=>msg(e.message));
 </script></body></html>`;

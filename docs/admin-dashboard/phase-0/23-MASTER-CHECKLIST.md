@@ -1,0 +1,21 @@
+# Master Checklist
+`[x]` verified · `[~]` partial · `[ ]` not done · `[!]` blocked/decision
+- [x] Phase 0 audit and documents
+- [x] Worker password + TOTP login (local run)
+- [x] Worker Overview and Tools screens render (local run)
+- [~] Content, Ads, Backup, Announcement, Inbox, Audit (code only)
+- [~] Tool switches (screen only; effect on site untested)
+- [~] Analytics counters (code; no data)
+- [~] SEO files and rewrite (code)
+- [!] Admin Worker deployment (D1 id, route)
+- [x] Multiple admins and roles (local tests)
+- [x] Recovery codes (local tests)
+- [ ] Passkeys
+- [x] Sessions list and revoke (local tests)
+- [ ] Approval workflow
+- [ ] Secret vault and key rotation
+- [ ] AI Control Center, prompts, assistant
+- [ ] Visual builder and rollback
+- [ ] Infrastructure dashboard, notifications
+- [ ] Restore test
+- [ ] Monetisation management
