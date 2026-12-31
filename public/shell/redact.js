@@ -1,10 +1,12 @@
 // Every page of the result is a flat image, so covered content cannot be recovered from the file.
 import { showResult, clearResult } from './result.js';
+import { progress } from './progress.js';
 const PDFJS = '/vendor/pdfjs-dist@4.10.38/build/';
 export function mount(main) {
   const $ = s => main.querySelector(s), input = $('input[type=file]'), view = $('.sheet canvas');
   let doc, boxes = [], page = 1, start, live, job = 0, drawing = 0;
   const msg = t => ($('.msg').textContent = t);
+  const bar = progress(main);
   const step = n => main.querySelectorAll('[data-step]').forEach(e => (e.hidden = e.dataset.step !== n));
   const lib = () => import(PDFJS + 'pdf.min.mjs').then(m => ((m.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'), m));
   const pdfLib = () => window.PDFLib ? Promise.resolve() : new Promise((res, rej) => {
@@ -39,13 +41,15 @@ export function mount(main) {
     reset(); const my = job;
     if (!file || !/\.pdf$/i.test(file.name)) return msg('Only PDF files can be added.');
     try {
+      bar(null, 'Opening file', file.name);
+      pdfLib().catch(() => {}); // fetched early; run() waits for it and reports a failure
       const m = await lib(), d = await m.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
       if (my !== job) return d.destroy();
       doc = d; boxes = Array.from({ length: d.numPages }, () => []); step('preview'); await show(1);
-    } catch { if (my === job) msg('Cannot read this file. It may be password protected or damaged.'); }
+    } catch { if (my === job) step('upload'), msg('Cannot read this file. It may be password protected or damaged.'); }
   }
   async function run() {
-    const my = ++job; msg(''); step('busy');
+    const my = ++job; msg(''); bar(0, 'Redacting…', `${doc.numPages} pages`);
     try {
       await pdfLib(); const out = await PDFLib.PDFDocument.create();
       for (let n = 1; n <= doc.numPages; n++) {
@@ -54,7 +58,7 @@ export function mount(main) {
         const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.92));
         const img = await out.embedJpg(await blob.arrayBuffer()); c.width = c.height = 0;
         out.addPage([base.width, base.height]).drawImage(img, { x: 0, y: 0, width: base.width, height: base.height });
-        $('progress').value = (n / (doc.numPages + 1)) * 100; $('.label').textContent = `Redacting page ${n} of ${doc.numPages}`;
+        bar((n / (doc.numPages + 1)) * 100, `Redacting page ${n} of ${doc.numPages}`, `${doc.numPages} pages`);
       }
       const bytes = await out.save(); if (my !== job) return;
       showResult(main, { blob: new Blob([bytes], { type: 'application/pdf' }), name: 'redacted.pdf', detail: 'check every page before sharing' }); step('done');
