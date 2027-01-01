@@ -19,6 +19,21 @@
     document.body.prepend(bar);
   }
   if (safe(site.favicon)) { const links = document.querySelectorAll('link[rel~="icon"]'); links.forEach(l => l.setAttribute('href', site.favicon)); }
+  // Header and footer stay in place while shell pages change, so they are set once.
+  const link = (parent, href, label) => { const a = document.createElement('a'); a.href = href; a.textContent = label; a.style.marginRight = '12px'; parent.append(a); };
+  const nav = document.querySelector('header.top nav'), foot = document.querySelector('footer .foot');
+  if (nav && site.headerLabel && safe(site.headerLink)) link(nav, site.headerLink, site.headerLabel);
+  if (foot) {
+    const line = foot.querySelector('span:last-of-type');
+    if (line && site.copyright) line.textContent = site.copyright;
+    [['facebook', 'Facebook'], ['youtube', 'YouTube'], ['twitter', 'X']].forEach(([k, label]) => { if (safe(site[k])) link(foot, site[k], label); });
+  }
+  const hero = main => {
+    if (location.pathname !== '/') return;
+    const title = main.querySelector('h1'), sub = main.querySelector('h1 + p.sub');
+    if (title && site.heroTitle) title.textContent = site.heroTitle;
+    if (sub && site.heroText) sub.textContent = site.heroText;
+  };
   const send = (event, tool) => fetch('/api/public/event', { method: 'POST', body: JSON.stringify({ event, tool }), keepalive: true }).catch(() => {});
   const box = 'margin:16px auto;max-width:560px;padding:16px;border:1px solid #f38020;border-radius:10px;background:#fff7ee;color:#0f172a;text-align:center';
   let seen, last;
@@ -37,6 +52,7 @@
     const tool = main.dataset.tool || (location.pathname === '/' ? 'home' : '');
     if (main !== seen) {
       seen = main; last = '';
+      hero(main);
       if (tool) send('view', tool);
       const f = c.flags?.[main.dataset.tool];
       if (f) { const p = document.createElement('p'); p.style.cssText = box; p.textContent = f.note || 'This tool is temporarily unavailable.'; main.prepend(p); if (f.off) { p.dataset.note = ''; main.dataset.off = ''; } }
