@@ -87,6 +87,8 @@ test('admin API end to end', { timeout: 600000 }, async t => {
     await is(401, fresh('passkeys'), 'signed out');
     await signIn(fresh, 'boss', key);
     await is(403, fresh('passkeys', 'POST', {}), 'needs step-up');
+    await is(403, fresh('import', 'POST', { settings: {}, pages: [] }), 'restore needs step-up');
+    await is(403, fresh('settings', 'PUT', { key: 'ads', value: {} }), 'ads need step-up');
     await is(404, fresh('passkeys', 'PATCH', { id: 'nope', label: 'x' }), 'unknown key');
   });
 
@@ -109,6 +111,11 @@ test('admin API end to end', { timeout: 600000 }, async t => {
     const bad = client(server.url); let last;
     for (let i = 0; i < 12; i++) last = await bad('login', 'POST', { login: 'boss', password: 'wrong' });
     assert.equal(last.status, 429);
+    const inbox = ok(await boss('notifications'), 'alerts').items;
+    assert.ok(inbox.some(n => /new device/.test(n.title) && !n.seen));
+    ok(await boss('notifications', 'POST', {}), 'read');
+    assert.ok(ok(await boss('notifications'), 'alerts').items.every(n => n.seen));
+    assert.match(last.error, /seconds|minutes/);
     ok(await boss('logout-all', 'POST', {}), 'logout all');
     await is(401, boss('me'), 'signed out');
   });

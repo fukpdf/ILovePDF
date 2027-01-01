@@ -4,6 +4,11 @@ import tools from './tools.js';
 import * as auth from './auth.js';
 import * as admins from './admins.js';
 import * as passkeys from './passkeys.js';
+import * as approvals from './approvals.js';
+import { sealLog, verifyLog } from './integrity.js';
+import * as policies from './policies.js';
+import * as delay from './delay.js';
+import * as notices from './notices.js';
 import * as devices from './devices.js';
 import { send, mailReady } from './mail.js';
 import { event, search } from './audit.js';
@@ -96,8 +101,16 @@ async function api(req, env, url) {
     return reply(await auth.passwordLogin(env, req, name, body.password));
   }
   if (path === '/admin/api/login' && method === 'POST') {
-    if (await tooMany('ip', 10, 900)) return slow();
-    const r = await auth.passwordLogin(env, req, text(body.login, 120).trim().toLowerCase(), text(body.password, 128));
+    if (await tooMany('ip', (await getSettings(env)).loginAttempts, 900)) return slow();
+    const login = text(body.login, 120).trim().toLowerCase(), key = b64(await hmac(env.SESSION_SECRET, ip + '|' + login));
+    const wait = await delay.waiting(env, key);
+    if (wait) return json({ error: `Too many wrong attempts. Wait ${wait} seconds.` }, 429);
+    const r = await auth.passwordLogin(env, req, login, text(body.password, 128));
+    if (r) await delay.clear(env, key);
+    else if (await delay.failed(env, key) === 5) {
+      const u = await env.DB.prepare('SELECT email FROM admin_users WHERE lower(name)=?1 OR lower(email)=?1').bind(login).first();
+      if (u) env.alert(u.email, 'Repeated wrong passwords on your account');
+    }
     return r ? reply(r) : json({ error: 'Sign-in failed. Check your details.' }, 401);
   }
   me = await auth.session(env, req);
@@ -166,6 +179,10 @@ async function api(req, env, url) {
       return json({ ok: true });
     }
   }
+  if (path === '/admin/api/notifications') {
+    if (method === 'GET') return json({ items: await notices.list(env, me.id) });
+    if (method === 'POST') { await notices.markRead(env, me.id); return json({ ok: true }); }
+  }
   if (path === '/admin/api/devices') {
     const here = await devices.current(req, me.id);
     if (method === 'GET') return json({ devices: await devices.list(env, me.id, here) });
@@ -202,20 +219,47 @@ async function api(req, env, url) {
     if (!can(me, 'users.manage') || !fn) return deny();
     if (!me.elevated) return reverify();
     try {
-      return json(await fn(env, me, body));
+      const kind = { users: 'create', user: 'change' }[path.split('/').pop()];
+      return json((kind && await approvals.gate(env, me, kind, body)) || await fn(env, me, body));
     } catch (e) { console.error(e.message); return json({ error: e.message }, 400); }
+  }
+  if (path === '/admin/api/policies') {
+    if (!can(me, 'approvals.approve')) return deny();
+    if (method === 'GET') return json({ values: await policies.active(env), rules: policies.RULES, history: await policies.history(env) });
+    if (method !== 'PUT') return deny();
+    if (!me.elevated) return reverify();
+    try { return json(await approvals.savePolicies(env, me, body)); } catch (e) { console.error(e.message); return json({ error: e.message }, 400); }
+  }
+  if (path === '/admin/api/approvals') {
+    if (!can(me, 'approvals.approve')) return deny();
+    if (method === 'GET') return json(await approvals.list(env, me));
+    if (method !== 'POST' && method !== 'PUT') return deny();
+    if (!me.elevated) return reverify();
+    try { return json(method === 'PUT' ? await approvals.policy(env, me, body.on === true) : await approvals.decide(env, me, body)); }
+    catch (e) { console.error(e.message); return json({ error: e.message }, 400); }
+  }
+  if (path === '/admin/api/audit/verify' && method === 'GET') return can(me, 'audit.view') ? json(await verifyLog(env)) : deny();
+  if (path === '/admin/api/overview' && method === 'GET') {
+    const all = can(me, 'audit.view'), one = async sql => (await env.DB.prepare(sql).first()).n;
+    const logins = (await stmt(`SELECT ts,actor,type,target,result FROM admin_audit_logs WHERE type LIKE 'login.%' ${all ? '' : 'AND (actor_id=?1 OR target=?2)'} ORDER BY rowid DESC LIMIT 20`, ...(all ? [] : [me.id, me.name])).all()).results;
+    return json({ logins, totals: all ? {
+      'Active admins without 2-step': await one('SELECT COUNT(*) n FROM admin_users u WHERE active=1 AND NOT EXISTS (SELECT 1 FROM admin_mfa m WHERE m.admin_id=u.id AND m.enabled_at IS NOT NULL)'),
+      'Failed events, last 24 hours': await one("SELECT COUNT(*) n FROM admin_audit_logs WHERE result='fail' AND ts>datetime('now','-1 day')"),
+      'Approvals waiting': await one("SELECT COUNT(*) n FROM admin_approvals WHERE status='pending' AND expires>unixepoch()") } : null });
   }
   if (path === '/admin/api/audit' && method === 'GET') return can(me, 'audit.view') ? json(await search(env, url.searchParams)) : deny();
   if (path === '/admin/api/preferences') {
     if (method === 'GET') return json(await getSettings(env));
     if (method !== 'PUT' || !can(me, 'settings.configure')) return deny();
     const before = await getSettings(env); let value;
-    try { value = cleanSettings(body); } catch (e) { return json({ error: e.message }, 400); }
+    try { value = cleanSettings({ ...body, idleMinutes: before.idleMinutes, lifetimeHours: before.lifetimeHours }); } catch (e) { return json({ error: e.message }, 400); }
     // Session policy is a security setting.
     if (value.idleMinutes !== before.idleMinutes || value.lifetimeHours !== before.lifetimeHours) { if (!can(me, 'security.manage')) return deny(); if (!me.elevated) return reverify(); }
     await env.DB.batch([...Object.entries(value).map(([k, v]) => stmt('INSERT INTO admin_settings VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2', k, JSON.stringify(v))), event(env, me, 'settings.changed', { meta: { before, after: value } })]);
     return json(value);
   }
+  // Restoring a backup, ads and tool switches need a fresh password and code.
+  if (((path === '/admin/api/import' && method === 'POST') || (path === '/admin/api/settings' && method === 'PUT' && ['ads', 'flags'].includes(body.key))) && !me.elevated) return reverify();
   if (path === '/admin/api/state' && method === 'GET') {
     const c = await config(env), show = (p, v, empty) => can(me, p) ? v() : empty;
     return json({ announcement: c.announcement, flags: c.flags, ads: c.ads, tools,
@@ -269,11 +313,13 @@ async function api(req, env, url) {
 }
 
 export default {
-  async scheduled(controller, env) { await auth.purgeSessions(env); await env.DB.prepare('DELETE FROM admin_webauthn_challenges WHERE expires<?').bind(Math.floor(Date.now() / 1000)).run(); await env.DB.prepare('DELETE FROM hits WHERE reset<?').bind(Math.floor(Date.now() / 1000)).run(); },
+  async scheduled(controller, env) { await auth.purgeSessions(env); await sealLog(env); await env.DB.prepare('DELETE FROM admin_webauthn_challenges WHERE expires<?').bind(Math.floor(Date.now() / 1000)).run(); await env.DB.prepare('DELETE FROM hits WHERE reset<?').bind(Math.floor(Date.now() / 1000)).run(); },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     // Emails are sent after the response, so they never slow or fail a request.
-    const scoped = { ...env, alert: (to, what) => ctx.waitUntil(send(env, to, what)) };
+    const scoped = { ...env, alert: (to, what) => ctx.waitUntil(Promise.all([send(env, to, what), notices.add(env, to, what)]).catch(e => console.error(e.message))) };
+    // Seal new audit entries shortly after they are written.
+    if (url.pathname.startsWith('/admin/api/')) ctx.waitUntil(new Promise(r => setTimeout(r, 1000)).then(() => sealLog(env)).catch(e => console.error(e.message)));
     if (url.pathname.startsWith('/admin/api/') || url.pathname.startsWith('/api/public/')) return api(req, scoped, url).catch(e => { console.error(e); return json({ error: 'Server error' }, 500); });
     if (url.pathname !== '/admin' && !url.pathname.startsWith('/admin/')) return env.SEO_REWRITE === '1' ? rewrite(req, env) : new Response('Not found', { status: 404 });
     const nonce = crypto.randomUUID();

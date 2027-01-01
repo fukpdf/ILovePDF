@@ -83,3 +83,10 @@ Verify a sending domain at Resend, then set the secret `RESEND_API_KEY` and `MAI
 `CHROMIUM_PATH` or run `npx playwright-core install chromium`). Ports 8890-8895 must be free.
 
 Lost access: recovery code, or another Super Admin uses "Reset 2-step" / "Reset password". Last resort: the Cloudflare account owner.
+
+## Lost access and emergencies
+1. Lost phone: sign in with a recovery code or a passkey, then use "Move to a new phone".
+2. No codes or passkey: another Super Admin uses "Reset 2-step" (needs a second approval if two-person approval is on).
+3. No Super Admin can sign in: the Cloudflare account owner repairs the D1 database. There is no master password or bypass account.
+
+After any recovery, review Trusted devices, Active sessions and Activity Logs.
