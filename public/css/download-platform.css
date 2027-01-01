@@ -1,4 +1,4 @@
-:root{--dl-ink:#172033;--dl-muted:#64748b;--dl-line:#e7eaf2;--dl-brand:#4f46e5;--dl-soft:#f5f6ff;--dl-green:#087f5b}
+:root{--dl-ink:#172033;--dl-muted:#64748b;--dl-line:#e7eaf2;--dl-brand:#c2540a;--dl-soft:#f5f6ff;--dl-green:#087f5b}
 .download-page{color:var(--dl-ink);background:#f8faff;min-height:100vh;padding:clamp(26px,5vw,64px) 18px 70px;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
 .download-wrap{max-width:1080px;margin:0 auto}
 .download-breadcrumb{font-size:13px;color:var(--dl-muted);margin-bottom:26px}
@@ -9,7 +9,7 @@
 .download-hero>p{max-width:710px;color:#526078;font-size:clamp(16px,2vw,19px);line-height:1.75;margin:0}
 .download-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:28px}
 .download-primary,.download-secondary{display:inline-flex;justify-content:center;align-items:center;gap:9px;min-height:48px;padding:13px 19px;border-radius:12px;font-weight:750;text-decoration:none;transition:transform .18s,box-shadow .18s}
-.download-primary{background:var(--dl-brand);color:#fff;box-shadow:0 8px 18px rgba(79,70,229,.2)}
+.download-primary{background:var(--dl-brand);color:#fff;box-shadow:0 8px 18px rgba(243,128,32,.2)}
 .download-secondary{background:#fff;color:var(--dl-ink);border:1px solid #dfe3ef}
 .download-primary:hover,.download-secondary:hover{transform:translateY(-2px)}
 .download-notice{display:flex;gap:14px;align-items:flex-start;margin-top:25px;padding:18px 19px;border:1px solid #f1d7a8;border-radius:14px;background:#fffaf0;color:#754b13}

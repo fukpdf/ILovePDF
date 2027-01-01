@@ -167,12 +167,16 @@ button:active,.btn:active{transform:scale(.98)}
 }
 /* Liquid category buttons above the tool cards */
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
-.chips button{--k:#c2540a;position:relative;overflow:hidden;isolation:isolate;min-height:42px;padding:9px 18px;border-radius:99px;border:1.5px solid var(--k);background:#fff;color:#0f172a;font-weight:600;box-shadow:inset 0 2px 6px rgb(255 255 255/.8),0 4px 12px rgb(15 23 42/.08)}
+.chips button{--k:#f38020;position:relative;overflow:hidden;isolation:isolate;min-height:42px;padding:9px 18px;border-radius:99px;border:1.5px solid var(--k);background:#fff;color:#0f172a;font-weight:600;box-shadow:inset 0 2px 6px rgb(255 255 255/.8),0 4px 12px rgb(15 23 42/.08)}
 .chips button::before{content:"";position:absolute;z-index:-1;left:50%;top:78%;width:220px;height:220px;margin-left:-110px;border-radius:43%;background:var(--k);opacity:.22;transition:top .55s cubic-bezier(.3,.7,.2,1),opacity .3s}
 .chips button:hover::before{top:55%;opacity:.28}
-.chips button[aria-pressed=true]{color:#fff;background:#fff}
+.chips button[aria-pressed=true]{color:#0f172a;background:#fff}
 .chips button[aria-pressed=true]::before{top:-70px;opacity:1}
-.chips button:nth-child(2){--k:#8a6100}.chips button:nth-child(3){--k:#1d5fbf}.chips button:nth-child(4){--k:#15704a}.chips button:nth-child(5){--k:#a35708}.chips button:nth-child(6){--k:#6a3fb0}.chips button:nth-child(7){--k:#b4235a}.chips button:nth-child(8){--k:#0f766e}
 @media(prefers-reduced-motion:no-preference){.chips button::before{animation:liquid 6s linear infinite}@keyframes liquid{to{transform:rotate(360deg)}}}
 @media(prefers-reduced-motion:reduce){.chips button::before{transition:none}}
 main .chips{height:auto;max-height:none;overflow:visible;background:none;border:0;padding:6px 0 14px}
+.chips button[aria-pressed=true]{background:var(--k)}
+/* Liquid main buttons in the theme orange */
+.big:not(.alt),.btn.primary{position:relative;overflow:hidden;isolation:isolate}
+.big:not(.alt)::after,.btn.primary::after{content:"";position:absolute;z-index:-1;left:50%;top:55%;width:640px;height:640px;margin-left:-320px;border-radius:45%;background:#faad3f;opacity:.75;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){.big:not(.alt)::after,.btn.primary::after{animation:liquid 9s linear infinite}}

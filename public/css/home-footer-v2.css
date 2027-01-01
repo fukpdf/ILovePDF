@@ -4,7 +4,7 @@
   z-index: 20;
   margin-top: 56px;
   background:
-    radial-gradient(circle at 8% 0%, rgba(99,102,241,.18), transparent 28%),
+    radial-gradient(circle at 8% 0%, rgba(243,128,32,.18), transparent 28%),
     radial-gradient(circle at 92% 20%, rgba(236,72,153,.12), transparent 26%),
     linear-gradient(135deg, #11152b 0%, #171b35 48%, #101426 100%);
   color: #eef2ff;
@@ -16,7 +16,7 @@
   position: absolute;
   inset: 0 0 auto;
   height: 3px;
-  background: linear-gradient(90deg, var(--primary,#4f46e5), #8b5cf6, #ec4899);
+  background: linear-gradient(90deg, var(--primary,#c2540a), #8b5cf6, #f9ad3f);
 }
 .footer-inner {
   position: relative;
@@ -39,7 +39,7 @@
   color: #fff;
 }
 .footer-brand .brand-mark {
-  box-shadow: 0 10px 30px rgba(99,102,241,.32);
+  box-shadow: 0 10px 30px rgba(243,128,32,.32);
 }
 .footer-brand .brand-name {
   color: #fff;
@@ -48,7 +48,7 @@
   letter-spacing: -.035em;
 }
 .footer-brand .brand-name span {
-  color: #a5b4fc;
+  color: #f9ad3f;
 }
 .footer-brand > p {
   max-width: 330px;
@@ -78,7 +78,7 @@
   width: 28px;
   height: 2px;
   border-radius: 999px;
-  background: #818cf8;
+  background: #f9ad3f;
 }
 .footer-col > a:not(.brand) {
   display: block;
@@ -129,7 +129,7 @@
 }
 .footer-lang-panel .footer-lang-link.is-active {
   color: #c7d2fe;
-  background: rgba(99,102,241,.13);
+  background: rgba(243,128,32,.13);
 }
 .footer-bottom {
   position: relative;
@@ -223,7 +223,7 @@
   transform: rotate(8deg) translateY(-7px);
 }
 .footer-sticker-shield {
-  background: linear-gradient(145deg, #818cf8, #4f46e5);
+  background: linear-gradient(145deg, #f9ad3f, #c2540a);
   color: #fff;
   font-size: 19px;
   transform: rotate(6deg);
@@ -263,7 +263,7 @@
 .footer-section-title { display:flex; align-items:center; gap:9px; }
 .footer-section-sticker { flex:0 0 auto; display:inline-grid; place-items:center; width:28px; height:28px; border-radius:9px; color:#fff; border:1px solid rgba(255,255,255,.16); box-shadow:0 6px 14px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.14); }
 .footer-section-sticker svg { width:15px; height:15px; stroke-width:2.4; }
-.footer-sticker-product { background:linear-gradient(145deg,#6366f1,#4338ca); }
+.footer-sticker-product { background:linear-gradient(145deg,#f38020,#4338ca); }
 .footer-sticker-company { background:linear-gradient(145deg,#06b6d4,#0e7490); }
 .footer-sticker-legal { background:linear-gradient(145deg,#64748b,#334155); }
 .footer-sticker-language { background:linear-gradient(145deg,#8b5cf6,#6d28d9); }
@@ -439,9 +439,9 @@
   box-shadow: 0 5px 14px rgba(249,115,22,.30), inset 0 1px 0 rgba(255,255,255,.3);
 }
 .footer-item-link:nth-of-type(4) .footer-item-sticker {
-  background: linear-gradient(145deg, #a78bfa, #7c3aed);
+  background: linear-gradient(145deg, #a78bfa, #e8740c);
   border-color: rgba(196,181,253,.55);
-  box-shadow: 0 5px 14px rgba(124,58,237,.30), inset 0 1px 0 rgba(255,255,255,.3);
+  box-shadow: 0 5px 14px rgba(232,116,12,.30), inset 0 1px 0 rgba(255,255,255,.3);
 }
 .footer-item-link:nth-of-type(5) .footer-item-sticker {
   background: linear-gradient(145deg, #fb7185, #e11d48);
@@ -518,7 +518,7 @@
   padding: 7px 12px;
   border: 1px solid rgba(165,180,252,.22);
   border-radius: 999px;
-  background: rgba(99,102,241,.08);
+  background: rgba(243,128,32,.08);
   color: #9fa9c5;
   font-size: .72rem;
   font-weight: 800;
@@ -541,7 +541,7 @@
   top: -1px;
   width: 170px;
   height: 2px;
-  background: linear-gradient(90deg, #818cf8, transparent);
+  background: linear-gradient(90deg, #f9ad3f, transparent);
 }
 .footer-lang-btn {
   width: 100%;
@@ -619,10 +619,10 @@
   width: 29px;
   height: 29px;
   border-radius: 8px;
-  background: linear-gradient(145deg, #818cf8, #4f46e5);
+  background: linear-gradient(145deg, #f9ad3f, #c2540a);
   border: 1px solid rgba(199,210,254,.55);
   color: #fff;
-  box-shadow: 0 5px 14px rgba(79,70,229,.32), inset 0 1px 0 rgba(255,255,255,.3);
+  box-shadow: 0 5px 14px rgba(243,128,32,.32), inset 0 1px 0 rgba(255,255,255,.3);
 }
 .footer-product-sticker svg {
   width: 15px;
@@ -639,7 +639,7 @@
   background: linear-gradient(145deg, #fbbf24, #f97316);
 }
 .footer-product-link:nth-of-type(5) .footer-product-sticker {
-  background: linear-gradient(145deg, #a78bfa, #7c3aed);
+  background: linear-gradient(145deg, #a78bfa, #e8740c);
 }
 .footer-product-link:nth-of-type(6) .footer-product-sticker {
   background: linear-gradient(145deg, #fb7185, #e11d48);
