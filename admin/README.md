@@ -68,7 +68,7 @@ Run inside `admin/`. Staging uses its own database and a workers.dev address.
    - `SESSION_SECRET`: 48+ random characters.
    - `KEK_1`: `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`. Keep an offline copy.
    - `BOOTSTRAP_TOKEN`: 24+ random characters. Delete it after creating the first Super Admin.
-4. `npx wrangler deploy --env staging`. Password hashing needs Workers Paid; confirm sign-in works there.
+4. `npx wrangler deploy --env staging`. Runs on the Free plan; confirm sign-in works there.
 5. Open `/admin`, create the Super Admin, save the recovery codes, then add a passkey.
 
 Production uses the same steps without `--env staging`, and needs the owner's approval. Passkeys belong to one

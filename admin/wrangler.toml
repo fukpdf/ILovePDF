@@ -11,6 +11,14 @@ binding = "DB"
 database_name = "ilovepdf-admin"
 database_id = "REPLACE_WITH_ID"
 
+# Free plan: password hashing runs in a SQLite-backed Durable Object.
+[[durable_objects.bindings]]
+name = "HEAVY"
+class_name = "Heavy"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Heavy"]
+
 [triggers]
 crons = ["17 3 * * *"]
 
@@ -22,3 +30,6 @@ workers_dev = true
 binding = "DB"
 database_name = "ilovepdf-admin-staging"
 database_id = "REPLACE_WITH_STAGING_ID"
+[[env.staging.durable_objects.bindings]]
+name = "HEAVY"
+class_name = "Heavy"

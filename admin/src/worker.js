@@ -10,6 +10,8 @@ import * as policies from './policies.js';
 import * as delay from './delay.js';
 import * as notices from './notices.js';
 import { FIELDS, cleanSite } from './site.js';
+import { Heavy, heavy } from './heavy.js';
+import { useRemoteHashing } from './lib/crypto.js';
 import * as devices from './devices.js';
 import { send, mailReady } from './mail.js';
 import { event, search } from './audit.js';
@@ -243,7 +245,7 @@ async function api(req, env, url) {
     try { return json(method === 'PUT' ? await approvals.policy(env, me, body.on === true) : await approvals.decide(env, me, body)); }
     catch (e) { console.error(e.message); return json({ error: e.message }, 400); }
   }
-  if (path === '/admin/api/audit/verify' && method === 'GET') return can(me, 'audit.view') ? json(await verifyLog(env)) : deny();
+  if (path === '/admin/api/audit/verify' && method === 'GET') return can(me, 'audit.view') ? json(env.HEAVY ? await heavy(env.HEAVY, { op: 'audit' }) : await verifyLog(env)) : deny();
   if (path === '/admin/api/overview' && method === 'GET') {
     const all = can(me, 'audit.view'), one = async sql => (await env.DB.prepare(sql).first()).n;
     const logins = (await stmt(`SELECT ts,actor,type,target,result FROM admin_audit_logs WHERE type LIKE 'login.%' ${all ? '' : 'AND (actor_id=?1 OR target=?2)'} ORDER BY rowid DESC LIMIT 20`, ...(all ? [] : [me.id, me.name])).all()).results;
@@ -358,6 +360,7 @@ async function api(req, env, url) {
     let settings, pages;
     try {
       // Validate everything before writing anything.
+      if ((body.pages || []).length > 30) throw Error('Too many pages for one restore (30 at most)');
       settings = ['announcement', 'flags', 'ads', 'cards'].filter(k => body.settings?.[k]).map(k => [k, clean(k, body.settings[k])]);
       pages = (body.pages || []).map(p => [p.path, JSON.stringify(cleanPage(p.path, JSON.parse(p.draft))), p.live ? JSON.stringify(cleanPage(p.path, JSON.parse(p.live))) : null]);
     } catch (e) { return json({ error: 'Backup rejected: ' + e.message }, 400); }
@@ -385,9 +388,11 @@ async function api(req, env, url) {
   return json({ error: 'Not found' }, 404);
 }
 
+export { Heavy };
 export default {
   async scheduled(controller, env) { await auth.purgeSessions(env); await sealLog(env); await env.DB.prepare('DELETE FROM admin_webauthn_challenges WHERE expires<?').bind(Math.floor(Date.now() / 1000)).run(); await env.DB.prepare('DELETE FROM hits WHERE reset<?').bind(Math.floor(Date.now() / 1000)).run(); },
   async fetch(req, env, ctx) {
+    if (env.HEAVY) useRemoteHashing(body => heavy(env.HEAVY, body));
     const url = new URL(req.url);
     // Emails are sent after the response, so they never slow or fail a request.
     const scoped = { ...env, alert: (to, what) => ctx.waitUntil(Promise.all([send(env, to, what), notices.add(env, to, what)]).catch(e => console.error(e.message))) };
