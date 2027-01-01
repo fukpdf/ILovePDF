@@ -26,7 +26,7 @@ Password → authenticator code (or recovery code) → dashboard. New accounts: 
 | Email alerts | IMPLEMENTED; tested against a fake mail service, real delivery NEEDS VERIFICATION |
 | End-to-end and UI tests in the repository | COMPLETED |
 | Route overlap with the queue Worker | RESOLVED: dashboard API moved to /admin/api/* |
-| Cloudflare staging deployment, password hashing on Workers Paid | BLOCKED: needs owner's Cloudflare account |
+| Cloudflare staging deployment, password hashing check on the Free plan (Durable Object) | BLOCKED: needs owner's Cloudflare account |
 
 ## Tests
 `npm test`, `npm run test:e2e`, `npm run test:ui`. PDF tools were not re-tested; no files outside `admin/` and `docs/` changed.
