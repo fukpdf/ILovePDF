@@ -1,6 +1,83 @@
 // Tool switches, anonymous counters and ad slots. If the server cannot be reached, the site works as normal.
 (async () => {
   let c; try { const r = await fetch('/api/public/config'); if (!r.ok) return; c = await r.json(); } catch (e) { return; }
+  // Website settings from the admin panel. Empty settings change nothing.
+  const site = c.site || {}, safe = u => /^(\/(?![\/\\])|https:\/\/)/.test(u || '');
+  // A scheduled window uses the visitor's clock and applies when a page is loaded.
+  const now = Date.now(), scheduled = now >= Date.parse(site.maintenanceFrom) && now < Date.parse(site.maintenanceUntil);
+  if (site.maintenance || scheduled) {
+    const cover = document.createElement('dialog');
+    cover.style.cssText = 'box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:64px 24px;background:#fff;color:#0f172a;text-align:center;font-size:20px';
+    cover.textContent = site.maintenanceMessage || 'We are doing maintenance. Please come back soon.';
+    cover.addEventListener('cancel', e => e.preventDefault());
+    document.body.append(cover); cover.showModal();
+    return;
+  }
+  if (site.notice) {
+    const bar = document.createElement(safe(site.noticeLink) ? 'a' : 'div');
+    if (safe(site.noticeLink)) bar.href = site.noticeLink;
+    bar.dataset.siteNotice = ''; bar.textContent = site.notice;
+    bar.style.cssText = 'display:block;padding:10px 16px;background:#fff7ee;border-bottom:1px solid #f38020;color:#0f172a;text-align:center';
+    document.body.prepend(bar);
+  }
+  if (safe(site.favicon)) { const links = document.querySelectorAll('link[rel~="icon"]'); links.forEach(l => l.setAttribute('href', site.favicon)); }
+  // Header and footer stay in place while shell pages change, so they are set once.
+  const link = (parent, href, label) => { const a = document.createElement('a'); a.href = href; a.textContent = label; a.style.marginRight = '12px'; parent.append(a); };
+  const nav = document.querySelector('header.top nav'), foot = document.querySelector('footer .foot');
+  const anchor = line => { const [label, href] = line.split('|').map(x => x.trim()); if (!safe(href)) return ''; const a = document.createElement('a'); a.href = href; a.textContent = label; return a; };
+  if (nav && site.headerMenu) nav.replaceChildren(...site.headerMenu.split('\n').map(anchor));
+  document.querySelectorAll('footer .cols > div').forEach((column, i) => {
+    const text = site['footer' + (i + 1)]; if (!text) return;
+    const [heading, ...lines] = text.split('\n'), h = document.createElement('h3'); h.textContent = heading;
+    // The translate button is a feature, not a link, so it stays.
+    column.replaceChildren(h, ...lines.map(anchor), ...column.querySelectorAll('a[data-translate]'));
+  });
+  if (nav && site.headerLabel && safe(site.headerLink)) link(nav, site.headerLink, site.headerLabel);
+  if (foot) {
+    const line = foot.querySelector('span:last-of-type');
+    if (line && site.copyright) line.textContent = site.copyright;
+    [['facebook', 'Facebook'], ['youtube', 'YouTube'], ['twitter', 'X']].forEach(([k, label]) => { if (safe(site[k])) link(foot, site[k], label); });
+  }
+  const hero = main => {
+    if (location.pathname !== '/') return;
+    const title = main.querySelector('h1'), sub = main.querySelector('h1 + p.sub');
+    if (title && site.heroTitle) title.textContent = site.heroTitle;
+    if (sub && site.heroText) sub.textContent = site.heroText;
+    const tabs = main.querySelector(':scope > .chips'), article = main.querySelector(':scope > .rich');
+    // style, not the hidden attribute, so the site's own scripts cannot undo it.
+    if (tabs && site.hideCategories) tabs.style.display = 'none';
+    if (article && site.hideArticle) article.style.display = 'none';
+    if (article && tabs && site.articleFirst) main.insertBefore(article, tabs);
+  };
+  const cards = main => main.querySelectorAll('a.tool').forEach(a => {
+    const o = c.cards?.[a.getAttribute('href')]; if (!o) return;
+    const title = a.querySelector('h2'), info = a.querySelector('p');
+    if (title && o.name) title.textContent = o.name;
+    if (info && o.text) info.textContent = o.text;
+    if (o.position) a.style.order = o.position - 1000;
+    // style, not the hidden attribute: the homepage search toggles that one.
+    if (o.hidden) a.style.display = 'none';
+  });
+  // Custom text for the legal pages. Everything is inserted as text, never as HTML.
+  const inline = (tag, line) => {
+    const n = document.createElement(tag), parts = line.split(/\[([^\]]+)\]\(((?:\/(?!\/)|https:\/\/|mailto:)[^)\s]*)\)/);
+    for (let i = 0; i < parts.length; i += 3) { n.append(parts[i]); if (parts[i + 1]) link(n, parts[i + 2], parts[i + 1]); }
+    return n;
+  };
+  const doc = main => {
+    const d = c.docs?.[location.pathname.replace(/\.html$/, '')], title = main.querySelector('h1');
+    if (!d || !title) return;
+    let top = title; while (top.parentElement !== main) top = top.parentElement;
+    while (top.nextSibling) top.nextSibling.remove();
+    title.textContent = d.title;
+    const stamp = [...top.querySelectorAll('p')].find(p => p.textContent.trim().startsWith('Last updated'));
+    if (stamp && d.updated) stamp.textContent = 'Last updated: ' + new Date(d.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    main.append(...d.body.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).map(b => {
+      if (b.startsWith('## ')) return inline('h2', b.slice(3));
+      if (!b.startsWith('- ')) return inline('p', b);
+      const list = document.createElement('ul'); list.append(...b.split('\n').map(l => inline('li', l.replace(/^- /, '')))); return list;
+    }));
+  };
   const send = (event, tool) => fetch('/api/public/event', { method: 'POST', body: JSON.stringify({ event, tool }), keepalive: true }).catch(() => {});
   const box = 'margin:16px auto;max-width:560px;padding:16px;border:1px solid #f38020;border-radius:10px;background:#fff7ee;color:#0f172a;text-align:center';
   let seen, last;
@@ -19,6 +96,7 @@
     const tool = main.dataset.tool || (location.pathname === '/' ? 'home' : '');
     if (main !== seen) {
       seen = main; last = '';
+      hero(main); cards(main); doc(main);
       if (tool) send('view', tool);
       const f = c.flags?.[main.dataset.tool];
       if (f) { const p = document.createElement('p'); p.style.cssText = box; p.textContent = f.note || 'This tool is temporarily unavailable.'; main.prepend(p); if (f.off) { p.dataset.note = ''; main.dataset.off = ''; } }

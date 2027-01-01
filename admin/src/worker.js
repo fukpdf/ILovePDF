@@ -9,6 +9,7 @@ import { sealLog, verifyLog } from './integrity.js';
 import * as policies from './policies.js';
 import * as delay from './delay.js';
 import * as notices from './notices.js';
+import { FIELDS, cleanSite } from './site.js';
 import * as devices from './devices.js';
 import { send, mailReady } from './mail.js';
 import { event, search } from './audit.js';
@@ -27,7 +28,7 @@ async function limited(env, key, max, seconds) {
   const r = await env.DB.prepare('INSERT INTO hits VALUES(?1,1,?2) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN reset<?3 THEN 1 ELSE n+1 END, reset=CASE WHEN reset<?3 THEN ?2 ELSE reset END RETURNING n').bind(key, now + seconds, now).first();
   return r.n > max;
 }
-const DEFAULTS = { announcement: { show: false, id: '1', title: '', text: '', link: '/', action: 'Open' }, flags: {}, ads: { client: '', slots: {}, homeOnly: false }, epoch: 0 };
+const DEFAULTS = { announcement: { show: false, id: '1', title: '', text: '', link: '/', action: 'Open' }, flags: {}, site: {}, cards: {}, docs: {}, ads: { client: '', slots: {}, homeOnly: false }, epoch: 0 };
 async function config(env) {
   const { results } = await env.DB.prepare('SELECT key,value FROM settings').all();
   return { ...DEFAULTS, ...Object.fromEntries(results.map(r => [r.key, JSON.parse(r.value)])) };
@@ -41,6 +42,10 @@ function clean(key, v) {
   }
   if (key === 'flags') return Object.fromEntries(tools.filter(([id]) => v[id]).map(([id]) => [id, { off: v[id].off === true, note: text(v[id].note, 200) }]).filter(([, f]) => f.off || f.note));
   if (key === 'ads') return cleanAds(v);
+  // Homepage tool cards, keyed by page address. Presentation only: the tool itself keeps working.
+  if (key === 'cards') return Object.fromEntries(tools.map(([, , url]) => { const c = v?.[url] || {}, n = Number(c.position);
+    return [url, { name: text(c.name, 60).trim(), text: text(c.text, 200).trim(), position: Number.isInteger(n) && n > 0 && n < 1000 ? n : 0, hidden: c.hidden === true }];
+  }).filter(([, c]) => c.name || c.text || c.position || c.hidden));
   throw Error('Unknown setting');
 }
 // Content changes go to the same audit log as security events.
@@ -53,7 +58,7 @@ const save = async (env, key, value, me) => {
 function need(path, method, body) {
   if (path === '/admin/api/page') return method === 'PUT' ? (body.publish ? 'website.publish' : 'website.edit') : method === 'DELETE' ? 'website.delete' : null;
   if (path === '/admin/api/import' && method === 'POST') return 'backup.configure';
-  if (path === '/admin/api/settings' && method === 'PUT') return { announcement: 'website.publish', flags: 'tools.configure', ads: 'ads.configure' }[body.key];
+  if (path === '/admin/api/settings' && method === 'PUT') return { announcement: 'website.publish', flags: 'tools.configure', ads: 'ads.configure', cards: 'tools.configure' }[body.key];
   if (path === '/admin/api/feedback' && method === 'PATCH') return 'inbox.edit';
 }
 
@@ -62,7 +67,7 @@ async function api(req, env, url) {
   if (path === '/api/public/config' && method === 'GET') { const { epoch, ...c } = await config(env); return json(c, 200, { 'cache-control': 'public, max-age=60' }); }
   // Every write must come from our own pages.
   if (method !== 'GET' && req.headers.get('origin') !== url.origin) return json({ error: 'Bad origin' }, 403);
-  const body = method === 'GET' ? {} : await req.text().then(t => t.length > (path === '/admin/api/import' ? 500000 : 20000) ? null : JSON.parse(t || '{}')).catch(() => null);
+  const body = method === 'GET' ? {} : await req.text().then(t => t.length > (path === '/admin/api/import' ? 500000 : 40000) ? null : JSON.parse(t || '{}')).catch(() => null);
   if (!body || typeof body !== 'object') return json({ error: 'Bad request' }, 400);
   if (path === '/api/public/event' && method === 'POST') {
     if (!['view', 'ok', 'error'].includes(body.event) || !(body.tool === 'home' || tools.some(t => t[0] === body.tool))) return json({ error: 'Bad event' }, 400);
@@ -260,9 +265,66 @@ async function api(req, env, url) {
   }
   // Restoring a backup, ads and tool switches need a fresh password and code.
   if (((path === '/admin/api/import' && method === 'POST') || (path === '/admin/api/settings' && method === 'PUT' && ['ads', 'flags'].includes(body.key))) && !me.elevated) return reverify();
+  if (path === '/admin/api/docs') {
+    if (!can(me, 'website.edit')) return deny();
+    const published = (await config(env)).docs, all = async sql => (await env.DB.prepare(sql).all()).results;
+    const parsed = async sql => (await all(sql)).map(r => ({ ...r, data: JSON.parse(r.data) }));
+    if (method === 'GET') return json({ pages: ['/about', '/privacy', '/terms', '/disclaimer'], published,
+      drafts: Object.fromEntries((await parsed('SELECT path,data FROM admin_doc_drafts')).map(r => [r.path, r.data])),
+      versions: await parsed('SELECT path,ts,actor,data FROM admin_doc_versions ORDER BY id DESC LIMIT 20') });
+    const page = body.path, action = body.action;
+    if (method !== 'PUT' || !['/about', '/privacy', '/terms', '/disclaimer'].includes(page) || !['draft', 'publish', 'original'].includes(action)) return json({ error: 'Unknown page or action' }, 400);
+    if (action !== 'draft') {
+      if (!can(me, 'website.publish')) return deny();
+      if (!me.elevated) return reverify();
+    }
+    const doc = { title: text(body.title, 100).trim(), body: String(body.body ?? '') };
+    if (action !== 'original' && (!doc.title || !doc.body.trim())) return json({ error: 'Give a title and text' }, 400);
+    if (doc.body.length > 15000) return json({ error: 'Text is too long (15,000 characters at most)' }, 400);
+    if (action === 'draft') await env.DB.batch([stmt('INSERT INTO admin_doc_drafts VALUES(?1,?2) ON CONFLICT(path) DO UPDATE SET data=?2', page, JSON.stringify(doc)), event(env, me, 'content.doc_draft', { category: 'activity', target: page })]);
+    else {
+      const next = { ...published };
+      if (action === 'publish') next[page] = { ...doc, updated: new Date().toISOString().slice(0, 10) }; else delete next[page];
+      await env.DB.batch([stmt('DELETE FROM admin_doc_drafts WHERE path=?', page),
+        stmt("INSERT INTO settings VALUES('docs',?1) ON CONFLICT(key) DO UPDATE SET value=?1", JSON.stringify(next)),
+        ...(action === 'publish' ? [stmt('INSERT INTO admin_doc_versions(path,actor,data) VALUES(?,?,?)', page, me.name, JSON.stringify(doc))] : []),
+        event(env, me, 'content.doc_' + action, { category: 'activity', target: page })]);
+    }
+    return json({ ok: true });
+  }
+  // Each administrator's own dashboard layout.
+  if (path === '/admin/api/dashboard') {
+    const ids = ['welcome', 'security', 'actions', 'activity', 'statistics'];
+    if (method === 'GET') return json({ layout: JSON.parse((await stmt('SELECT data FROM admin_dashboard_prefs WHERE admin_id=?', me.id).first())?.data || 'null') });
+    if (method !== 'PUT') return deny();
+    const list = v => [...new Set(Array.isArray(v) ? v : [])].filter(x => ids.includes(x));
+    await stmt('INSERT INTO admin_dashboard_prefs VALUES(?1,?2) ON CONFLICT(admin_id) DO UPDATE SET data=?2', me.id, JSON.stringify({ order: list(body.order), hidden: list(body.hidden) })).run();
+    return json({ ok: true });
+  }
+  if (path === '/admin/api/site') {
+    if (!can(me, 'website.publish')) return deny();
+    const current = cleanSite((await config(env)).site);
+    const rows = async sql => (await env.DB.prepare(sql).all()).results;
+    if (method === 'GET') return json({ fields: FIELDS, values: current,
+      versions: (await rows('SELECT id,ts,actor,data FROM admin_site_versions ORDER BY id DESC LIMIT 20')).map(r => ({ id: r.id, ts: r.ts, actor: r.actor, values: JSON.parse(r.data) })),
+      summary: { 'PDF tools': tools.length, 'Tools switched off': Object.values((await config(env)).flags).filter(f => f.off).length,
+        'Active administrators': (await rows('SELECT COUNT(*) n FROM admin_users WHERE active=1'))[0].n, 'Maintenance': current.maintenance ? 'ON' : 'Off' } });
+    if (method !== 'PUT') return deny();
+    let next;
+    try { next = cleanSite(body); } catch (e) { return json({ error: e.message }, 400); }
+    if (['maintenance', 'maintenanceFrom', 'maintenanceUntil'].some(k => next[k] !== current[k]) && !me.elevated) return reverify();
+    const changed = FIELDS.map(f => f.key).filter(k => next[k] !== current[k]);
+    if (!changed.length) return json({ ok: true, changed });
+    const version = (actor, v) => stmt('INSERT INTO admin_site_versions(actor,data) VALUES(?,?)', actor, JSON.stringify(v));
+    const empty = !(await rows('SELECT 1 FROM admin_site_versions LIMIT 1')).length;
+    await env.DB.batch([...(empty ? [version('before first change', current)] : []), version(me.name, next),
+      stmt("INSERT INTO settings VALUES('site',?1) ON CONFLICT(key) DO UPDATE SET value=?1", JSON.stringify(next)),
+      log(env, me, 'content.site', Object.fromEntries(changed.map(k => [k, current[k]])), Object.fromEntries(changed.map(k => [k, next[k]])))]);
+    return json({ ok: true, changed });
+  }
   if (path === '/admin/api/state' && method === 'GET') {
     const c = await config(env), show = (p, v, empty) => can(me, p) ? v() : empty;
-    return json({ announcement: c.announcement, flags: c.flags, ads: c.ads, tools,
+    return json({ announcement: c.announcement, flags: c.flags, cards: c.cards, ads: c.ads, tools,
       stats: await show('analytics.view', () => overview(env), null),
       pages: await show('website.view', () => all('SELECT * FROM pages ORDER BY path'), []),
       feedback: await show('inbox.view', () => all('SELECT * FROM feedback ORDER BY id DESC LIMIT 500'), []) });
@@ -285,7 +347,7 @@ async function api(req, env, url) {
     let settings, pages;
     try {
       // Validate everything before writing anything.
-      settings = ['announcement', 'flags', 'ads'].filter(k => body.settings?.[k]).map(k => [k, clean(k, body.settings[k])]);
+      settings = ['announcement', 'flags', 'ads', 'cards'].filter(k => body.settings?.[k]).map(k => [k, clean(k, body.settings[k])]);
       pages = (body.pages || []).map(p => [p.path, JSON.stringify(cleanPage(p.path, JSON.parse(p.draft))), p.live ? JSON.stringify(cleanPage(p.path, JSON.parse(p.live))) : null]);
     } catch (e) { return json({ error: 'Backup rejected: ' + e.message }, 400); }
     await env.DB.batch([...settings.map(([k, v]) => env.DB.prepare('INSERT INTO settings VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2').bind(k, JSON.stringify(v))),
