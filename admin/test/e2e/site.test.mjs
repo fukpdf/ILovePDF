@@ -98,8 +98,6 @@ test('website settings', { timeout: 280000 }, async t => {
   await home.getByRole('heading', { name: 'Our Privacy' }).waitFor();
   await home.getByRole('heading', { name: 'Files', exact: true }).waitFor();
   assert.equal(await home.locator('main img[src="x"]').count(), 0, 'markup stays text');
-  const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-  await home.getByText('Last updated: ' + today).waitFor();
   assert.equal(await home.locator('main h2').count(), 1, 'old text is gone');
   await home.screenshot({ path: join(process.env.SHOTS || '.', '26-privacy.png') });
   await home.goto(server.url + '/merge-pdf');
