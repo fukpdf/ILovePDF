@@ -21,6 +21,16 @@
     document.body.prepend(bar);
   }
   if (safe(site.favicon)) { const links = document.querySelectorAll('link[rel~="icon"]'); links.forEach(l => l.setAttribute('href', site.favicon)); }
+  // Theme and brand. Only values the owner filled in are applied.
+  const root = document.documentElement.style, paint = (name, value) => { if (/^#[0-9a-f]{6}$/i.test(value || '')) root.setProperty(name, value); };
+  paint('--accent', site.primaryColor); paint('--accent-hover', site.primaryColor); paint('--ink', site.textColor); paint('--bg', site.bgColor);
+  if (/^\d{1,2}$/.test(site.radius || '')) root.setProperty('--r', site.radius + 'px');
+  const logo = document.querySelector('header.top .logo');
+  if (logo) {
+    const name = logo.querySelector('span'), image = logo.querySelector('img');
+    if (name && site.siteName) name.textContent = site.siteName;
+    if (image && safe(site.logo)) image.src = site.logo;
+  }
   // Header and footer stay in place while shell pages change, so they are set once.
   const link = (parent, href, label) => { const a = document.createElement('a'); a.href = href; a.textContent = label; a.style.marginRight = '12px'; parent.append(a); };
   const nav = document.querySelector('header.top nav'), foot = document.querySelector('footer .foot');
@@ -36,6 +46,8 @@
   if (foot) {
     const line = foot.querySelector('span:last-of-type');
     if (line && site.copyright) line.textContent = site.copyright;
+    if (site.tagline) { const t = document.createElement('span'); t.textContent = site.tagline; t.style.marginRight = '12px'; foot.append(t); }
+    [['contactEmail', 'Contact'], ['supportEmail', 'Support']].forEach(([k, label]) => { if (/^[^@\s<>]+@[^@\s<>]+$/.test(site[k] || '')) link(foot, 'mailto:' + site[k], label); });
     [['facebook', 'Facebook'], ['youtube', 'YouTube'], ['twitter', 'X']].forEach(([k, label]) => { if (safe(site[k])) link(foot, site[k], label); });
   }
   const hero = main => {
@@ -43,6 +55,13 @@
     const title = main.querySelector('h1'), sub = main.querySelector('h1 + p.sub');
     if (title && site.heroTitle) title.textContent = site.heroTitle;
     if (sub && site.heroText) sub.textContent = site.heroText;
+    if (sub && site.heroButtonLabel && safe(site.heroButtonLink)) {
+      const button = document.createElement('a'); button.className = 'btn'; button.href = site.heroButtonLink; button.textContent = site.heroButtonLabel;
+      const row = document.createElement('div'); row.style.cssText = 'text-align:center;margin:12px 0'; row.append(button); sub.after(row);
+    }
+    if (site.seoTitle) document.title = site.seoTitle;
+    const meta = document.querySelector('meta[name="description"]');
+    if (meta && site.seoDescription) meta.content = site.seoDescription;
     const tabs = main.querySelector(':scope > .chips'), article = main.querySelector(':scope > .rich');
     // style, not the hidden attribute, so the site's own scripts cannot undo it.
     if (tabs && site.hideCategories) tabs.style.display = 'none';
@@ -55,6 +74,7 @@
     if (title && o.name) title.textContent = o.name;
     if (info && o.text) info.textContent = o.text;
     if (o.position) a.style.order = o.position - 1000;
+    if (title && o.featured && !title.dataset.star) { title.dataset.star = '1'; title.append(' ★'); }
     // style, not the hidden attribute: the homepage search toggles that one.
     if (o.hidden) a.style.display = 'none';
   });
