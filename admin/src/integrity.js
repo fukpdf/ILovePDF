@@ -3,14 +3,15 @@ import { keyed } from './lib/crypto.js';
 
 const key = env => (env.AUDIT_KEY || env.SESSION_SECRET) + ':audit';
 const digest = (env, prev, r) => keyed(key(env), JSON.stringify([prev, r.seq, r.id, r.ts, r.actor_id, r.actor, r.category, r.type, r.target, r.result, r.meta]));
-const after = async (env, seq) => (await env.DB.prepare('SELECT rowid AS seq,* FROM admin_audit_logs WHERE rowid>? ORDER BY rowid LIMIT 500').bind(seq).all()).results;
+const after = async (env, seq, limit = 500) => (await env.DB.prepare('SELECT rowid AS seq,* FROM admin_audit_logs WHERE rowid>? ORDER BY rowid LIMIT ?').bind(seq, limit).all()).results;
 
 // Safe to run twice at once: both compute the same values and the second insert is ignored.
 export async function sealLog(env) {
   const last = await env.DB.prepare('SELECT seq,hash FROM admin_audit_integrity ORDER BY seq DESC LIMIT 1').first();
   let prev = last?.hash || '';
   const inserts = [];
-  for (const r of await after(env, last?.seq || 0)) {
+  // Small batches: a Free plan request may run 50 D1 queries in total.
+  for (const r of await after(env, last?.seq || 0, 20)) {
     prev = await digest(env, prev, r);
     inserts.push(env.DB.prepare('INSERT OR IGNORE INTO admin_audit_integrity(seq,hash) VALUES(?,?)').bind(r.seq, prev));
   }

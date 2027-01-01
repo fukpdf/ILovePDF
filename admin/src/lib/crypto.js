@@ -9,11 +9,16 @@ export const keyed = async (secret, data) => b64(await crypto.subtle.sign('HMAC'
 
 // scrypt, OWASP parameter set N=2^15 r=8 p=3. Parameters are stored with each hash so they can be raised later.
 const derive = (pw, salt, N, r, p) => new Promise((ok, no) => scrypt(pw, salt, 32, { N, r, p, maxmem: 64 * 1024 * 1024 }, (e, k) => e ? no(e) : ok(k)));
-export async function hashPassword(pw) {
+// In the Worker these run in a Durable Object (see heavy.js). Node tests run them directly.
+let remote = null;
+export const useRemoteHashing = fn => { remote = fn; };
+export const hashPassword = pw => remote ? remote({ op: 'hash', password: pw }) : hashLocal(pw);
+export const verifyPassword = (pw, stored) => remote ? remote({ op: 'check', password: pw, stored }) : verifyLocal(pw, stored);
+export async function hashLocal(pw) {
   const salt = randomBytes(16);
   return `scrypt$32768$8$3$${b64(salt)}$${b64(await derive(pw, salt, 32768, 8, 3))}`;
 }
-export async function verifyPassword(pw, stored) {
+export async function verifyLocal(pw, stored) {
   const [, N, r, p, salt, hash] = stored.split('$');
   return timingSafeEqual(await derive(pw, unb64(salt), +N, +r, +p), unb64(hash));
 }
