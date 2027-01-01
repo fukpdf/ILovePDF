@@ -1,6 +1,24 @@
 // Tool switches, anonymous counters and ad slots. If the server cannot be reached, the site works as normal.
 (async () => {
   let c; try { const r = await fetch('/api/public/config'); if (!r.ok) return; c = await r.json(); } catch (e) { return; }
+  // Website settings from the admin panel. Empty settings change nothing.
+  const site = c.site || {}, safe = u => /^(\/(?![\/\\])|https:\/\/)/.test(u || '');
+  if (site.maintenance) {
+    const cover = document.createElement('dialog');
+    cover.style.cssText = 'box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:64px 24px;background:#fff;color:#0f172a;text-align:center;font-size:20px';
+    cover.textContent = site.maintenanceMessage || 'We are doing maintenance. Please come back soon.';
+    cover.addEventListener('cancel', e => e.preventDefault());
+    document.body.append(cover); cover.showModal();
+    return;
+  }
+  if (site.notice) {
+    const bar = document.createElement(safe(site.noticeLink) ? 'a' : 'div');
+    if (safe(site.noticeLink)) bar.href = site.noticeLink;
+    bar.dataset.siteNotice = ''; bar.textContent = site.notice;
+    bar.style.cssText = 'display:block;padding:10px 16px;background:#fff7ee;border-bottom:1px solid #f38020;color:#0f172a;text-align:center';
+    document.body.prepend(bar);
+  }
+  if (safe(site.favicon)) { const links = document.querySelectorAll('link[rel~="icon"]'); links.forEach(l => l.setAttribute('href', site.favicon)); }
   const send = (event, tool) => fetch('/api/public/event', { method: 'POST', body: JSON.stringify({ event, tool }), keepalive: true }).catch(() => {});
   const box = 'margin:16px auto;max-width:560px;padding:16px;border:1px solid #f38020;border-radius:10px;background:#fff7ee;color:#0f172a;text-align:center';
   let seen, last;

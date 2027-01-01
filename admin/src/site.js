@@ -1,0 +1,23 @@
+// Central website settings registry. Every value here is PUBLIC. Empty means "keep the website as it is".
+// [key, group, label, type, live (the website applies it today), advanced]
+export const FIELDS = [
+  ['maintenance', 'Maintenance', 'Show maintenance screen on website pages', 'bool', true],
+  ['maintenanceMessage', 'Maintenance', 'Maintenance message', 'text', true],
+  ['notice', 'Notice bar', 'Notice text at the top of pages', 'text', true],
+  ['noticeLink', 'Notice bar', 'Notice link (/page or https://)', 'url', true],
+  ['favicon', 'Branding', 'Favicon address', 'url', true, true],
+  ['siteName', 'General', 'Website name', 'text'], ['tagline', 'General', 'Tagline', 'text'], ['description', 'General', 'Description', 'text'],
+  ['contactEmail', 'General', 'Contact email', 'email'], ['supportEmail', 'General', 'Support email', 'email'],
+  ['primaryColor', 'Branding', 'Primary colour (#rrggbb)', 'color'], ['logo', 'Branding', 'Logo address', 'url', false, true],
+  ['seoTitle', 'SEO', 'Default page title', 'text', false, true], ['seoDescription', 'SEO', 'Default meta description', 'text', false, true]
+].map(([key, group, label, type, live = false, advanced = false]) => ({ key, group, label, type, live, advanced }));
+
+const CHECK = { url: /^(\/(?![\/\\])|https:\/\/)[^\s"'<>\\]*$/, email: /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/, color: /^#[0-9a-f]{6}$/i };
+export function cleanSite(v) {
+  return Object.fromEntries(FIELDS.map(({ key, label, type }) => {
+    if (type === 'bool') return [key, v?.[key] === true];
+    const x = String(v?.[key] ?? '').trim().slice(0, 300);
+    if (x && CHECK[type] && !CHECK[type].test(x)) throw Error(`${label}: not a valid ${type === 'url' ? 'address' : type}`);
+    return [key, x];
+  }));
+}
