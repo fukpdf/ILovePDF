@@ -12,6 +12,8 @@ const CACHE_LOCALE  = `iplv-locale-${CACHE_VERSION}`;
 
 const PRECACHE_URLS = [
   '/offline.html',
+  '/shell/footer.css',
+  '/shell/logo.png',
   '/locales/en.json',
   '/favicon.svg',
 ];

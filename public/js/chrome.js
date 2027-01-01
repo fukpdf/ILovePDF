@@ -872,57 +872,7 @@ const SHARED_HEADER_HTML = `<header class="site-header">
   </header>`;
 
 const SHARED_FOOTER_HTML = `
-<footer class="footer">
-  <div class="footer-inner">
-    <div class="footer-col footer-brand">
-      <div class="footer-stickers" aria-hidden="true">
-        <span class="footer-sticker footer-sticker-pdf">PDF</span>
-        <span class="footer-sticker footer-sticker-spark">✦</span>
-        <span class="footer-sticker footer-sticker-shield">✓</span>
-      </div>
-      <a href="/" class="brand" aria-label="ILovePDF home">
-        <img class="brand-logo" src="/shell/logo.png" alt="" width="36" height="36">
-        <span class="brand-name">ILove<span>PDF</span></span>
-      </a>
-      <p data-i18n="hls.footer_desc">Free PDF &amp; Image tools online. Your files are handled with care.</p>
-    </div>
-    <div class="footer-col">
-      <h4 class="footer-section-title"><span class="footer-section-sticker footer-sticker-product"><i data-lucide="box"></i></span><span data-i18n="footer.product">Product</span></h4>
-      <a class="footer-product-link" href="/tools"><span class="footer-product-sticker"><i data-lucide="grid-2x2"></i></span><span data-i18n="footer.all_tools">All Tools</span></a>
-      <a class="footer-product-link" href="/merge-pdf"><span class="footer-product-sticker"><i data-lucide="layers"></i></span><span data-i18n="tools.merge.title">Merge PDF</span></a>
-      <a class="footer-product-link" href="/compress-pdf"><span class="footer-product-sticker"><i data-lucide="archive"></i></span><span data-i18n="tools.compress.title">Compress</span></a>
-      <a class="footer-product-link" href="/pdf-to-word"><span class="footer-product-sticker"><i data-lucide="file-text"></i></span><span data-i18n="tools.pdf-to-word.title">PDF to Word</span></a>
-      <a class="footer-product-link" href="/numbers-to-words"><span class="footer-product-sticker"><i data-lucide="hash"></i></span><span data-i18n="tools.numbers-to-words.title">Numbers to Words</span></a>
-      <a class="footer-product-link" href="/currency-converter"><span class="footer-product-sticker"><i data-lucide="dollar-sign"></i></span><span data-i18n="tools.currency-converter.title">Currency Converter</span></a>
-    </div>
-    <div class="footer-col">
-      <h4 class="footer-section-title"><span class="footer-section-sticker footer-sticker-company"><i data-lucide="building-2"></i></span><span data-i18n="footer.company">Company</span></h4>
-      <a class="footer-item-link" href="/about"><span class="footer-item-sticker"><i data-lucide="info"></i></span><span data-i18n="footer.about">About</span></a>
-      <a class="footer-item-link" href="/about"><span class="footer-item-sticker"><i data-lucide="mail"></i></span><span data-i18n="footer.contact">Contact</span></a>
-      <a class="footer-item-link" href="/blog"><span class="footer-item-sticker"><i data-lucide="book-open"></i></span><span data-i18n="footer.blog">Blog</span></a>
-    </div>
-    <div class="footer-col">
-      <h4 class="footer-section-title"><span class="footer-section-sticker footer-sticker-legal"><i data-lucide="shield-check"></i></span><span data-i18n="footer.legal">Legal</span></h4>
-      <a class="footer-item-link" href="/privacy"><span class="footer-item-sticker"><i data-lucide="lock"></i></span><span data-i18n="footer.privacy">Privacy</span></a>
-      <a class="footer-item-link" href="/terms"><span class="footer-item-sticker"><i data-lucide="file-check-2"></i></span><span data-i18n="footer.terms">Terms</span></a>
-      <a class="footer-item-link" href="/disclaimer"><span class="footer-item-sticker"><i data-lucide="alert-circle"></i></span><span data-i18n="footer.disclaimer">Disclaimer</span></a>
-    </div>
-    <div class="footer-col footer-languages">
-      <h4 class="footer-section-title"><span class="footer-section-sticker footer-sticker-language"><i data-lucide="languages"></i></span><span data-i18n="footer.languages">Languages</span></h4>
-      <a class="footer-donate-btn" href="/blog/support-the-project.html"><span class="footer-donate-sticker" aria-hidden="true"><i data-lucide="heart"></i></span><span data-i18n="nav.donate">Donate</span></a>
-      <div class="footer-lang-sel" id="footer-lang-sel">
-        <button class="footer-lang-btn" id="footer-lang-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Select language">
-          <span id="footer-lang-label">🇬🇧 English</span>
-          <svg class="footer-lang-chev" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-        </button>
-        <div class="footer-lang-panel" id="footer-lang-panel" hidden>
-          <button type="button" class="footer-lang-link" data-lang="en">🇬🇧 English</button><button type="button" class="footer-lang-link" data-lang="ar">🇸🇦 العربية</button><button type="button" class="footer-lang-link" data-lang="ur">🇵🇰 اردو</button><button type="button" class="footer-lang-link" data-lang="fa">🇮🇷 فارسی</button><button type="button" class="footer-lang-link" data-lang="hi">🇮🇳 हिन्दी</button><button type="button" class="footer-lang-link" data-lang="bn">🇧🇩 বাংলা</button><button type="button" class="footer-lang-link" data-lang="zh">🇨🇳 中文</button><button type="button" class="footer-lang-link" data-lang="ja">🇯🇵 日本語</button><button type="button" class="footer-lang-link" data-lang="ko">🇰🇷 한국어</button><button type="button" class="footer-lang-link" data-lang="tr">🇹🇷 Türkçe</button><button type="button" class="footer-lang-link" data-lang="id">🇮🇩 Indonesia</button><button type="button" class="footer-lang-link" data-lang="ru">🇷🇺 Русский</button><button type="button" class="footer-lang-link" data-lang="fr">🇫🇷 Français</button><button type="button" class="footer-lang-link" data-lang="de">🇩🇪 Deutsch</button><button type="button" class="footer-lang-link" data-lang="es">🇪🇸 Español</button><button type="button" class="footer-lang-link" data-lang="pt">🇧🇷 Português</button><button type="button" class="footer-lang-link" data-lang="it">🇮🇹 Italiano</button><button type="button" class="footer-lang-link" data-lang="nl">🇳🇱 Nederlands</button><button type="button" class="footer-lang-link" data-lang="pl">🇵🇱 Polski</button>
-        </div>
-      </div>
-    </div>
-  </div>
-  <div class="footer-bottom"><span data-i18n="hls.footer_rights">© 2026 ILovePDF — All rights reserved.</span><span data-i18n="hls.footer_deleted">Files are processed in your browser and are not uploaded to our servers.</span></div>
-</footer>`;
+<link rel="stylesheet" href="/shell/footer.css"><footer class="sf"><div class="wrap"><div class="cols"><div><h3>Tools</h3><a href="/merge-pdf">Merge</a><a href="/split-pdf">Split</a><a href="/compress-pdf">Compress</a><a href="/">Every tool</a></div><div><h3>Guides</h3><a href="/blog">All guides</a><a href="/about">About</a></div><div><h3>Security & privacy</h3><a href="/privacy">How your data is handled</a></div><div><h3>Legal</h3><a href="/terms">Terms</a><a href="/privacy">Privacy policy</a></div></div><div class="foot"><span class="status">Private by design</span><span>© 2026 ILovePDF</span></div></div></footer>`;
 
 function ensureSharedAccessibility() {
   if (document.getElementById('ilove-shared-a11y-css')) return;
@@ -991,10 +941,12 @@ function ensureSharedShell() {
   }
 
   /* Replace every page footer with the canonical homepage footer. */
-  const currentFooters = [...document.querySelectorAll('footer.footer, footer.site-footer')];
+  const currentFooters = [...document.querySelectorAll('footer.footer, footer.site-footer, footer.sf')];
   const holder = document.createElement('div');
   holder.innerHTML = SHARED_FOOTER_HTML.trim();
-  const canonicalFooter = holder.firstElementChild;
+  const canonicalFooter = holder.querySelector('footer');
+  const footerCss = holder.querySelector('link');
+  if (footerCss) document.head.appendChild(footerCss);
   currentFooters.forEach(footer => footer.remove());
   document.body.appendChild(canonicalFooter);
 
