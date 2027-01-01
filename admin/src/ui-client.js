@@ -95,7 +95,7 @@ table(['Device','Country','Last used',''],devices.map(d=>[browserName(d.label),d
 async function sitePage(){const d=await api('site');let adv=false;try{adv=localStorage.getItem('adminAdvanced')==='1'}catch(e){}
 const shown=d.fields.filter(f=>adv||!f.advanced),inputs={},groups={};
 const localTime=v=>v?new Date(new Date(v)-new Date(v).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
-for(const f of shown){const[x,i]=field(f.label,f.type==='datetime'?localTime(d.values[f.key]):d.values[f.key],f.type==='bool'?'checkbox':f.type==='datetime'?'datetime-local':'text');inputs[f.key]=i;(groups[f.group]=groups[f.group]||[]).push(el('div',{},x,el('small',{textContent:(f.live?'Shown on the website within about a minute.':'Saved only. Not shown on the website yet.')+(adv?' Key: '+f.key:'')})))}
+for(const f of shown){const[x,i]=field(f.label,f.type==='datetime'?localTime(d.values[f.key]):d.values[f.key],f.type==='bool'?'checkbox':f.type==='datetime'?'datetime-local':f.type==='menu'?'area':'text');if(f.type==='menu'){i.rows=5;i.style.cssText='width:100%;box-sizing:border-box'}inputs[f.key]=i;(groups[f.group]=groups[f.group]||[]).push(el('div',{},x,el('small',{textContent:(f.live?'Shown on the website within about a minute.':'Saved only. Not shown on the website yet.')+(adv?' Key: '+f.key:'')})))}
 let dirty=false;const mark=()=>{dirty=true};window.onbeforeunload=()=>dirty&&location.hash==='#site'?true:undefined;
 const save=values=>run(async()=>{const v=values();if(v.maintenance&&!d.values.maintenance&&!confirm('Visitors will see the maintenance screen. Continue?'))return;await api('site','PUT',v);dirty=false;await draw();msg('Website settings saved.')});
 const[sx,sq]=field('Search settings','');

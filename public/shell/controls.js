@@ -24,6 +24,14 @@
   // Header and footer stay in place while shell pages change, so they are set once.
   const link = (parent, href, label) => { const a = document.createElement('a'); a.href = href; a.textContent = label; a.style.marginRight = '12px'; parent.append(a); };
   const nav = document.querySelector('header.top nav'), foot = document.querySelector('footer .foot');
+  const anchor = line => { const [label, href] = line.split('|').map(x => x.trim()); if (!safe(href)) return ''; const a = document.createElement('a'); a.href = href; a.textContent = label; return a; };
+  if (nav && site.headerMenu) nav.replaceChildren(...site.headerMenu.split('\n').map(anchor));
+  document.querySelectorAll('footer .cols > div').forEach((column, i) => {
+    const text = site['footer' + (i + 1)]; if (!text) return;
+    const [heading, ...lines] = text.split('\n'), h = document.createElement('h3'); h.textContent = heading;
+    // The translate button is a feature, not a link, so it stays.
+    column.replaceChildren(h, ...lines.map(anchor), ...column.querySelectorAll('a[data-translate]'));
+  });
   if (nav && site.headerLabel && safe(site.headerLink)) link(nav, site.headerLink, site.headerLabel);
   if (foot) {
     const line = foot.querySelector('span:last-of-type');
@@ -35,6 +43,11 @@
     const title = main.querySelector('h1'), sub = main.querySelector('h1 + p.sub');
     if (title && site.heroTitle) title.textContent = site.heroTitle;
     if (sub && site.heroText) sub.textContent = site.heroText;
+    const tabs = main.querySelector(':scope > .chips'), article = main.querySelector(':scope > .rich');
+    // style, not the hidden attribute, so the site's own scripts cannot undo it.
+    if (tabs && site.hideCategories) tabs.style.display = 'none';
+    if (article && site.hideArticle) article.style.display = 'none';
+    if (article && tabs && site.articleFirst) main.insertBefore(article, tabs);
   };
   const cards = main => main.querySelectorAll('a.tool').forEach(a => {
     const o = c.cards?.[a.getAttribute('href')]; if (!o) return;
