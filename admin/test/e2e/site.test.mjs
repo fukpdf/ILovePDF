@@ -26,6 +26,10 @@ test('website settings', { timeout: 280000 }, async t => {
   assert.equal((await pub()).maintenance, true);
 
   const custom = { ...values, heroTitle: 'My new heading', heroText: 'My new text', headerLabel: 'Blog', headerLink: '/blog', copyright: '© My Company', youtube: 'https://youtube.com/@example' };
+  const chosen = { '/split-pdf': { name: 'Cut PDF', position: 1 }, '/merge-pdf': { hidden: true }, '/evil': { name: 'x' } };
+  assert.equal((await a('settings', 'PUT', { key: 'cards', value: chosen })).status, 200);
+  const saved = (await (await fetch(server.url + '/api/public/config')).json()).cards;
+  assert.deepEqual(Object.keys(saved).sort(), ['/merge-pdf', '/split-pdf']);
   if (!process.env.CHROMIUM_PATH) return;
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
@@ -59,6 +63,15 @@ test('website settings', { timeout: 280000 }, async t => {
   await home.locator('footer').getByRole('link', { name: 'YouTube' }).waitFor();
   await home.screenshot({ path: join(process.env.SHOTS || '.', '22-homepage.png') });
   await home.locator('footer').screenshot({ path: join(process.env.SHOTS || '.', '23-footer.png') });
+  const split = home.locator('a.tool[href="/split-pdf"]'), rotate = home.locator('a.tool[href="/rotate-pdf"]');
+  await split.getByRole('heading', { name: 'Cut PDF' }).waitFor();
+  assert.equal(await home.locator('a.tool[href="/merge-pdf"]').isVisible(), false);
+  const [s, r] = [await split.boundingBox(), await rotate.boundingBox()];
+  assert.ok(s.y < r.y || (s.y === r.y && s.x < r.x), 'positioned card comes first');
+  await home.locator('input#q').fill('merge');
+  assert.equal(await home.locator('a.tool[href="/merge-pdf"]').isVisible(), false, 'search keeps hidden cards hidden');
+  await home.locator('input#q').fill('');
+  await home.screenshot({ path: join(process.env.SHOTS || '.', '24-tool-cards.png') });
   await home.goto(server.url + '/merge-pdf');
   await home.locator('footer').getByText('© My Company').waitFor();
   assert.equal(await home.getByText('My new heading').count(), 0, 'homepage heading stays on the homepage');
@@ -69,6 +82,14 @@ test('website settings', { timeout: 280000 }, async t => {
   await page.goto(server.url + '/admin#site');
   await page.getByRole('button', { name: 'Switch to Advanced Mode' }).waitFor();
   await shot(page, '18-simple-mode');
+  await page.getByLabel('Search settings').fill('footer');
+  assert.equal(await page.getByLabel('Website name').isVisible(), false);
+  assert.ok(await page.getByLabel('Copyright line').isVisible());
+  await page.getByLabel('Search settings').fill('');
+  await page.goto(server.url + '/admin#cards');
+  await page.getByText('Split (changed)').click();
+  await shot(page, '25-tool-editor');
+  await page.goto(server.url + '/admin#site');
   await page.getByRole('button', { name: 'Switch to Advanced Mode' }).click();
   await page.getByLabel('Favicon address').waitFor();
   await shot(page, '19-advanced-mode');

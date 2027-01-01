@@ -28,7 +28,7 @@ async function limited(env, key, max, seconds) {
   const r = await env.DB.prepare('INSERT INTO hits VALUES(?1,1,?2) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN reset<?3 THEN 1 ELSE n+1 END, reset=CASE WHEN reset<?3 THEN ?2 ELSE reset END RETURNING n').bind(key, now + seconds, now).first();
   return r.n > max;
 }
-const DEFAULTS = { announcement: { show: false, id: '1', title: '', text: '', link: '/', action: 'Open' }, flags: {}, site: {}, ads: { client: '', slots: {}, homeOnly: false }, epoch: 0 };
+const DEFAULTS = { announcement: { show: false, id: '1', title: '', text: '', link: '/', action: 'Open' }, flags: {}, site: {}, cards: {}, ads: { client: '', slots: {}, homeOnly: false }, epoch: 0 };
 async function config(env) {
   const { results } = await env.DB.prepare('SELECT key,value FROM settings').all();
   return { ...DEFAULTS, ...Object.fromEntries(results.map(r => [r.key, JSON.parse(r.value)])) };
@@ -42,6 +42,10 @@ function clean(key, v) {
   }
   if (key === 'flags') return Object.fromEntries(tools.filter(([id]) => v[id]).map(([id]) => [id, { off: v[id].off === true, note: text(v[id].note, 200) }]).filter(([, f]) => f.off || f.note));
   if (key === 'ads') return cleanAds(v);
+  // Homepage tool cards, keyed by page address. Presentation only: the tool itself keeps working.
+  if (key === 'cards') return Object.fromEntries(tools.map(([, , url]) => { const c = v?.[url] || {}, n = Number(c.position);
+    return [url, { name: text(c.name, 60).trim(), text: text(c.text, 200).trim(), position: Number.isInteger(n) && n > 0 && n < 1000 ? n : 0, hidden: c.hidden === true }];
+  }).filter(([, c]) => c.name || c.text || c.position || c.hidden));
   throw Error('Unknown setting');
 }
 // Content changes go to the same audit log as security events.
@@ -54,7 +58,7 @@ const save = async (env, key, value, me) => {
 function need(path, method, body) {
   if (path === '/admin/api/page') return method === 'PUT' ? (body.publish ? 'website.publish' : 'website.edit') : method === 'DELETE' ? 'website.delete' : null;
   if (path === '/admin/api/import' && method === 'POST') return 'backup.configure';
-  if (path === '/admin/api/settings' && method === 'PUT') return { announcement: 'website.publish', flags: 'tools.configure', ads: 'ads.configure' }[body.key];
+  if (path === '/admin/api/settings' && method === 'PUT') return { announcement: 'website.publish', flags: 'tools.configure', ads: 'ads.configure', cards: 'tools.configure' }[body.key];
   if (path === '/admin/api/feedback' && method === 'PATCH') return 'inbox.edit';
 }
 
@@ -284,7 +288,7 @@ async function api(req, env, url) {
   }
   if (path === '/admin/api/state' && method === 'GET') {
     const c = await config(env), show = (p, v, empty) => can(me, p) ? v() : empty;
-    return json({ announcement: c.announcement, flags: c.flags, ads: c.ads, tools,
+    return json({ announcement: c.announcement, flags: c.flags, cards: c.cards, ads: c.ads, tools,
       stats: await show('analytics.view', () => overview(env), null),
       pages: await show('website.view', () => all('SELECT * FROM pages ORDER BY path'), []),
       feedback: await show('inbox.view', () => all('SELECT * FROM feedback ORDER BY id DESC LIMIT 500'), []) });
@@ -307,7 +311,7 @@ async function api(req, env, url) {
     let settings, pages;
     try {
       // Validate everything before writing anything.
-      settings = ['announcement', 'flags', 'ads'].filter(k => body.settings?.[k]).map(k => [k, clean(k, body.settings[k])]);
+      settings = ['announcement', 'flags', 'ads', 'cards'].filter(k => body.settings?.[k]).map(k => [k, clean(k, body.settings[k])]);
       pages = (body.pages || []).map(p => [p.path, JSON.stringify(cleanPage(p.path, JSON.parse(p.draft))), p.live ? JSON.stringify(cleanPage(p.path, JSON.parse(p.live))) : null]);
     } catch (e) { return json({ error: 'Backup rejected: ' + e.message }, 400); }
     await env.DB.batch([...settings.map(([k, v]) => env.DB.prepare('INSERT INTO settings VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2').bind(k, JSON.stringify(v))),
