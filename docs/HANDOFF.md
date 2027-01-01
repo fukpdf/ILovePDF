@@ -36,6 +36,8 @@ Roadmap: `docs/ENGINES.md`; progress: `docs/CHECKLIST.md` (update both after eve
 Engine 1 (30 Dec): PDF to Word Urdu/Arabic fixed (`/ActualText`, bidi order, ligatures, RTL tables); broken or Nastaliq RTL pages stay pictures. tracemonkey now 14 -> 14 pages, Figure 11 kept as a picture. e2e 82 pass. Details and open items: `docs/engines/pdf-to-word.md`. Not PRODUCTION READY. Waiting for the owner's NEXT before engine 2.
 Engine 2 (31 Dec): Word to PDF replaced (html2pdf picture PDF -> own layout + HarfBuzz, real text, Urdu/Arabic/Nastaliq). e2e 84 pass. `docs/engines/word-to-pdf.md`. Not PRODUCTION READY. Waiting for the owner's NEXT before engine 3 (Excel/PowerPoint to PDF per `CHECKLIST.md`).
 
+Engine 3 (1 Jan 2027): Excel to PDF replaced (`shell/excel2pdf*.js`, reuses the Word to PDF writer). e2e and `npm test` pass. `docs/engines/excel-to-pdf.md`. On `ui-home-v2` only, not merged or deployed. Not PRODUCTION READY. Waiting for the owner's NEXT before engine 4 (PowerPoint to PDF).
+
 Done and merged to `main` (not deployed): PDF to Word, PDF to Excel, OCR PDF.
 
 Open, in this order:
