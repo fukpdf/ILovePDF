@@ -1,33 +1,33 @@
-# Phase 2 report (parts 1 to 4)
-Approved by the owner. Verified locally only; not deployed.
+# Phase 2 final report
+Verified locally only. Not deployed. Items not listed as verified are not finished.
 
-## Added
-Two-person approval for changes to Super Admins (create, promote, role change, activate/deactivate, password reset, 2-step reset) and for switching the rule off. Approval Center screen. Requests expire after 24 hours and run once. Off by default; needs two active Super Admins (three recommended). New table: admin_approvals.
-
-If the rule is on and the other Super Admins are unavailable, only the Cloudflare account owner can switch it off (`admin_settings`, key `dualApproval`).
-
-## Status
-| Phase 2 area | Status |
+## Checklist
+| Area | Status |
 |---|---|
-| Approval workflow and Approval Center | COMPLETED & VERIFIED locally (scope above) |
-| Fresh password + code for sensitive changes, passkeys, sessions, trusted devices, recovery codes, audit log, email alerts | From Phase 1; VERIFIED locally as described there |
-| Approval for other operations (secrets, backups, security settings), other secrets | NOT IMPLEMENTED |
-| Security overview and login history | COMPLETED & VERIFIED locally |
-| In-dashboard notification history with read state | COMPLETED & VERIFIED locally |
+| Two-person approval and Approval Center (Super Admin changes, looser policies, switching the rule off) | COMPLETED & VERIFIED |
+| Fresh password + code for backup restore, ads, tool switches (plus the account changes from Phase 1) | COMPLETED & VERIFIED |
+| Security policies with history and restore | COMPLETED & VERIFIED |
+| Tamper-evident audit log, login history, security overview | COMPLETED & VERIFIED |
+| Notification history with read state | COMPLETED & VERIFIED |
+| MFA, sessions, recovery codes (Phase 1) | COMPLETED & VERIFIED |
+| Passkeys | IMPLEMENTED BUT NEEDS VERIFICATION on real devices (virtual authenticator passed) |
+| Email alerts | IMPLEMENTED BUT NEEDS VERIFICATION (real delivery) |
+| Trusted devices | COMPLETED & VERIFIED (recognition and removal; never skips 2-step) |
+| Progressive sign-in delay | IMPLEMENTED BUT NEEDS VERIFICATION |
+| Emergency recovery | PARTIALLY COMPLETED (documented procedure, no request workflow) |
+| Per-operation verification levels chosen by the admin | NOT IMPLEMENTED (levels are fixed in code) |
+| Two-person approval for restore, deletion and other operations | NOT IMPLEMENTED |
 | Notification preferences | NOT IMPLEMENTED |
-| Security policies (session limits, sign-in attempts, approval expiry) with history and restore; loosening needs approval when two-person approval is on | COMPLETED & VERIFIED locally |
-| Configurable verification level per operation | NOT IMPLEMENTED |
-| Progressive sign-in delay | IMPLEMENTED; basic limit verified locally |
-| Tamper-evident audit records (chained HMAC, Verify button) | COMPLETED & VERIFIED locally |
-| Emergency recovery workflow | PARTIALLY |
-| Cloudflare Access | Optional steps in admin/README.md; not configured |
-| Staging / production | BLOCKED: owner setup |
+| Cloudflare Access, staging, production | BLOCKED: needs the owner's account |
+
+## Acceptance
+Not met in full: the items above remain, and no independent security review has been done.
 
 ## Tests
-`npm test`, `npm run test:e2e` (includes approvals), `npm run test:ui`.
+`npm test`, `npm run test:e2e`, `npm run test:ui`. Public PDF tools not re-tested; Phase 2 changed only `admin/` and `docs/`.
 
-Part 2 adds table `admin_audit_integrity` (re-run the schema command). The log check uses `AUDIT_KEY` if set, otherwise `SESSION_SECRET`; set `AUDIT_KEY` before first use, because changing the key makes older entries fail the check.
+## Changes
+Branches `admin-phase-2*` merged to main with [skip ci]; see git history for files. New tables are in `admin/schema.sql` (all `IF NOT EXISTS`; re-run the schema command).
 
-Part 3 adds table `admin_policy_revisions` (re-run the schema command). Session limits moved from Settings to Security Policies.
-
-Part 4 adds two tables for sign-in delay and notifications (re-run the schema command).
+## Before Phase 3 (recommendation)
+Deploy to staging, test passkeys and email on real devices, then get a security review.

@@ -87,6 +87,8 @@ test('admin API end to end', { timeout: 600000 }, async t => {
     await is(401, fresh('passkeys'), 'signed out');
     await signIn(fresh, 'boss', key);
     await is(403, fresh('passkeys', 'POST', {}), 'needs step-up');
+    await is(403, fresh('import', 'POST', { settings: {}, pages: [] }), 'restore needs step-up');
+    await is(403, fresh('settings', 'PUT', { key: 'ads', value: {} }), 'ads need step-up');
     await is(404, fresh('passkeys', 'PATCH', { id: 'nope', label: 'x' }), 'unknown key');
   });
 

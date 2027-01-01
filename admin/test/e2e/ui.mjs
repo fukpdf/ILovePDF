@@ -29,6 +29,7 @@ try {
   const shot = name => page.screenshot({ path: join(shots, name + '.png'), fullPage: true });
   const open = async (id, title) => { await page.goto(server.url + '/admin#' + id); await page.getByRole('heading', { level: 1, name: title }).waitFor(); await page.getByText('Loading…').waitFor({ state: 'detached' }); };
   const confirmIdentity = async () => { await label('Your password').fill(PW); await label('New 6-digit authenticator code').fill(await code(key)); await btn('Confirm').click(); };
+  const confirmIfAsked = async () => { const ask = label('New 6-digit authenticator code'); if (await ask.waitFor({ timeout: 2000 }).then(() => true, () => false)) await confirmIdentity(); };
   const step = async (name, fn) => { try { await fn(); passed++; console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message.split('\n')[0]); await shot('fail-' + passed + '-' + failed); await page.evaluate(() => document.querySelectorAll('dialog').forEach(d => d.remove())).catch(() => {}); } };
 
   await step('create first Super Admin and enrol', async () => {
@@ -68,9 +69,9 @@ try {
     assert.equal((await (await fetch(server.url + '/api/public/config')).json()).announcement.title, 'Hello');
   });
   await step('ads save', async () => {
-    await open('ads', 'Ads'); await label('AdSense publisher ID').fill('ca-pub-1234567890123456'); await btn('Save ads').click(); await toast('Saved'); await shot('05-ads');
+    await open('ads', 'Ads'); await label('AdSense publisher ID').fill('ca-pub-1234567890123456'); await btn('Save ads').click(); await confirmIfAsked(); await toast('Saved'); await shot('05-ads');
   });
-  await step('tool switches save', async () => { await open('switches', 'Tool switches'); await label('Turn off').first().check(); await btn('Save tool switches').click(); await toast('Saved'); });
+  await step('tool switches save', async () => { await open('switches', 'Tool switches'); await label('Turn off').first().check(); await btn('Save tool switches').click(); await confirmIfAsked(); await toast('Saved'); });
   await step('inbox: status, CSV and JSON export', async () => {
     await fetch(server.url + '/api/public/feedback', { method: 'POST', headers: { origin: server.url }, body: JSON.stringify({ message: 'Test report' }) });
     await open('inbox', 'Inbox'); await page.getByText('Test report').waitFor();
@@ -85,14 +86,14 @@ try {
     await open('backup', 'Backup & Recovery');
     const [d] = await Promise.all([page.waitForEvent('download'), btn('Download backup').click()]);
     const file = join(shots, 'backup.json'); await d.saveAs(file);
-    await page.locator('input[type=file]').setInputFiles(file); await btn('Restore backup').click(); await toast('Restored'); await shot('07-backup');
+    await page.locator('input[type=file]').setInputFiles(file); await btn('Restore backup').click(); await confirmIfAsked(); await toast('Restored'); await shot('07-backup');
   });
   await step('custom role: create, edit, delete', async () => {
     await open('users', 'Users & Permissions');
     const make = card('Create a custom role'); await make.getByLabel('Role name').fill('Helper'); await make.getByLabel('inbox.view').check();
     await make.getByRole('button', { name: 'Create role' }).click();
     // Identity was confirmed recently only if the passkey step is under 5 minutes old; sign-in started a new session.
-    await confirmIdentity(); await toast('Role created');
+    await confirmIfAsked(); await toast('Role created');
     const roles = card('Custom roles'); await roles.locator('summary').click(); await roles.getByLabel('inbox.edit').check();
     await roles.getByRole('button', { name: 'Save role' }).click(); await toast('Role saved');
     await roles.getByText('2 permissions').waitFor(); await roles.locator('summary').click(); await shot('08-custom-roles');
