@@ -58,7 +58,7 @@ aside label{display:inline-block;padding:6px 8px;font-size:14px}.count,.current{
 .custom{display:flex}.custom .opt{flex:1}
 .tick{width:56px;height:56px;border-radius:12px;background:var(--accent);font-size:30px;display:grid;place-items:center;margin:32px auto 0}.tick+h1,.tick+h2.h1{padding-top:14px}
 .link{font-size:14px;font-weight:600;background:none;border:0;color:var(--mute);padding:12px;cursor:pointer}
-section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 14px;max-width:640px;margin:20px auto 0}section h2{font-size:18px}section p{color:var(--mute);font-size:13px;margin-bottom:14px}
+section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 14px;max-width:640px;margin:20px auto 0}section h2{font-size:18px}section p{color:var(--mute);font-size:15px;line-height:1.6;margin-bottom:14px}
 section .next{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}section .next a{text-align:left;display:flex;justify-content:space-between}section .next a::after{content:"›";color:var(--accent-hover)}
 .calc .card{max-width:440px;margin:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}output{display:block;font:700 20px var(--mono);min-height:34px;margin:12px 8px;overflow-wrap:anywhere}.note{color:var(--mute);font-size:13px}
 .sheet{padding:0 14px 12px}.sheet canvas{width:100%;max-width:720px;height:auto;border:1px solid var(--line);background:#fff;touch-action:none;cursor:crosshair}.at{align-self:center;font-size:13px}
@@ -155,3 +155,24 @@ section .next a svg{width:36px;height:28px;flex:none;margin-right:8px}section .n
 [data-step=busy] .ppct{font-size:40px;font-weight:800;margin:10px 0;min-height:1.3em}
 @keyframes pslide{to{background-position:-200% 0,0 0}}
 @media(prefers-reduced-motion:reduce){[data-step=busy] progress:indeterminate{animation:none}}
+
+/* Type and motion polish */
+h1,h2,h3{text-wrap:balance}p,li{text-wrap:pretty}
+.status,.files small,.info,.label,.current,.count,.at{font-family:inherit;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:no-preference){
+[data-step=busy]:not([hidden]),.files>*{animation:stepin .24s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes stepin{from{opacity:0;transform:translateY(6px)}}
+progress::-webkit-progress-value{transition:width .25s ease-out}
+button:active,.btn:active{transform:scale(.98)}
+}
+/* Liquid category buttons above the tool cards */
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.chips button{--k:#c2540a;position:relative;overflow:hidden;isolation:isolate;min-height:42px;padding:9px 18px;border-radius:99px;border:1.5px solid var(--k);background:#fff;color:#0f172a;font-weight:600;box-shadow:inset 0 2px 6px rgb(255 255 255/.8),0 4px 12px rgb(15 23 42/.08)}
+.chips button::before{content:"";position:absolute;z-index:-1;left:50%;top:78%;width:220px;height:220px;margin-left:-110px;border-radius:43%;background:var(--k);opacity:.22;transition:top .55s cubic-bezier(.3,.7,.2,1),opacity .3s}
+.chips button:hover::before{top:55%;opacity:.28}
+.chips button[aria-pressed=true]{color:#fff;background:#fff}
+.chips button[aria-pressed=true]::before{top:-70px;opacity:1}
+.chips button:nth-child(2){--k:#8a6100}.chips button:nth-child(3){--k:#1d5fbf}.chips button:nth-child(4){--k:#15704a}.chips button:nth-child(5){--k:#a35708}.chips button:nth-child(6){--k:#6a3fb0}.chips button:nth-child(7){--k:#b4235a}.chips button:nth-child(8){--k:#0f766e}
+@media(prefers-reduced-motion:no-preference){.chips button::before{animation:liquid 6s linear infinite}@keyframes liquid{to{transform:rotate(360deg)}}}
+@media(prefers-reduced-motion:reduce){.chips button::before{transition:none}}
+main .chips{height:auto;max-height:none;overflow:visible;background:none;border:0;padding:6px 0 14px}

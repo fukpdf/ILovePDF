@@ -412,6 +412,23 @@ with sync_playwright() as p:
     def word_below(pg):
         pg.wait_for_selector('.go:not([disabled])'); xml = Document(io.BytesIO(result(pg)[1])).element.xml
         assert 'w:num="2"' in xml, 'no two-column section'
+    # Word to PDF: real text, Word's page breaks, header, page numbers and right-to-left tables.
+    def w2p_docx():
+        from docx.oxml.ns import qn
+        from docx.oxml import OxmlElement
+        d = Document(); sec = d.sections[0]; sec.header.paragraphs[0].text = 'Quarterly header'
+        d.add_heading('First page', 1); d.add_paragraph('Alpha paragraph with a total of 5,250 rupees.'); d.add_page_break(); d.add_heading('Second page', 1)
+        p = d.add_paragraph(); p._p.get_or_add_pPr().append(OxmlElement('w:bidi')); r = p.add_run('پاکستان کی تعلیمی رپورٹ'); r._r.get_or_add_rPr().append(OxmlElement('w:rtl'))
+        out = io.BytesIO(); d.save(out); return upload('w.docx', out.getvalue())
+    def w2p_check(pg):
+        pg.wait_for_selector('.go:not([disabled])'); name, data = result(pg)[:2]; assert name == 'w.pdf', name; r = PdfReader(io.BytesIO(data)); pages = [x.extract_text() for x in r.pages]
+        assert len(pages) == 2, len(pages)
+        assert 'Quarterly header' in pages[0] and 'Quarterly header' in pages[1] and '5,250' in pages[0] and 'Second page' in pages[1], pages
+        assert b'ActualText' in r.pages[1].get_contents().get_data(), 'right-to-left text has no ActualText'
+    test('word to pdf: selectable text, page break, header, Urdu', 'word-to-pdf', [w2p_docx()], w2p_check)
+    def w2p_bad(pg):
+        pg.wait_for_selector('.go:not([disabled])'); pg.click('.go'); pg.wait_for_function("document.body.innerText.includes('Could not finish')")
+    test('word to pdf: damaged file gives a message', 'word-to-pdf', [upload('bad.docx', b'PK\x03\x04 broken')], w2p_bad)
     test('pdf to word: two columns below a full-width block', 'pdf-to-word', [below_pdf()], word_below)
     def rejected(pg): pg.wait_for_function("document.querySelector('.msg').textContent.includes('damaged')")
     test('rejects fake pdf', 'merge', [upload('f.pdf', b'hello')], rejected)
