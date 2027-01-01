@@ -1,0 +1,47 @@
+# Manual only: Actions tab -> "Admin staging deploy" -> Run workflow. Never touches production.
+name: Admin staging deploy
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: admin-staging
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check that the secrets exist
+        env:
+          SESSION_SECRET: ${{ secrets.STAGING_SESSION_SECRET }}
+          KEK_1: ${{ secrets.STAGING_KEK_1 }}
+          BOOTSTRAP_TOKEN: ${{ secrets.STAGING_BOOTSTRAP_TOKEN }}
+        run: |
+          for n in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SESSION_SECRET KEK_1 BOOTSTRAP_TOKEN; do
+            if [ -z "${!n}" ]; then echo "::error::Missing secret: $n (GitHub name has STAGING_ in front, except the CLOUDFLARE ones)"; exit 1; fi
+          done
+      - run: npm install
+      - run: npm test
+      - name: Find or create the staging database
+        run: |
+          find_id() { npx wrangler d1 list --json | node -e 'const l=JSON.parse(require("fs").readFileSync(0));process.stdout.write(l.find(d=>d.name==="ilovepdf-admin-staging")?.uuid||"")'; }
+          id=$(find_id)
+          if [ -z "$id" ]; then npx wrangler d1 create ilovepdf-admin-staging; id=$(find_id); fi
+          test -n "$id"
+          sed -i "s/REPLACE_WITH_STAGING_ID/$id/" wrangler.toml
+      - run: npm run db:staging -- --yes
+      - run: npx wrangler deploy --env staging
+      - name: Set Worker secrets
+        env:
+          SESSION_SECRET: ${{ secrets.STAGING_SESSION_SECRET }}
+          KEK_1: ${{ secrets.STAGING_KEK_1 }}
+          BOOTSTRAP_TOKEN: ${{ secrets.STAGING_BOOTSTRAP_TOKEN }}
+        run: |
+          node -e 'const e=process.env;process.stdout.write(JSON.stringify({SESSION_SECRET:e.SESSION_SECRET,KEK_1:e.KEK_1,BOOTSTRAP_TOKEN:e.BOOTSTRAP_TOKEN}))' | npx wrangler secret bulk --env staging

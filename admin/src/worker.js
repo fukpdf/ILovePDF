@@ -10,6 +10,8 @@ import * as policies from './policies.js';
 import * as delay from './delay.js';
 import * as notices from './notices.js';
 import { FIELDS, cleanSite } from './site.js';
+import { Heavy, heavy } from './heavy.js';
+import { useRemoteHashing } from './lib/crypto.js';
 import * as devices from './devices.js';
 import { send, mailReady } from './mail.js';
 import { event, search } from './audit.js';
@@ -44,8 +46,8 @@ function clean(key, v) {
   if (key === 'ads') return cleanAds(v);
   // Homepage tool cards, keyed by page address. Presentation only: the tool itself keeps working.
   if (key === 'cards') return Object.fromEntries(tools.map(([, , url]) => { const c = v?.[url] || {}, n = Number(c.position);
-    return [url, { name: text(c.name, 60).trim(), text: text(c.text, 200).trim(), position: Number.isInteger(n) && n > 0 && n < 1000 ? n : 0, hidden: c.hidden === true }];
-  }).filter(([, c]) => c.name || c.text || c.position || c.hidden));
+    return [url, { name: text(c.name, 60).trim(), text: text(c.text, 200).trim(), position: Number.isInteger(n) && n > 0 && n < 1000 ? n : 0, hidden: c.hidden === true, featured: c.featured === true, category: text(c.category, 40).trim() }];
+  }).filter(([, c]) => c.name || c.text || c.position || c.hidden || c.featured || c.category));
   throw Error('Unknown setting');
 }
 // Content changes go to the same audit log as security events.
@@ -243,7 +245,7 @@ async function api(req, env, url) {
     try { return json(method === 'PUT' ? await approvals.policy(env, me, body.on === true) : await approvals.decide(env, me, body)); }
     catch (e) { console.error(e.message); return json({ error: e.message }, 400); }
   }
-  if (path === '/admin/api/audit/verify' && method === 'GET') return can(me, 'audit.view') ? json(await verifyLog(env)) : deny();
+  if (path === '/admin/api/audit/verify' && method === 'GET') return can(me, 'audit.view') ? json(env.HEAVY ? await heavy(env.HEAVY, { op: 'audit' }) : await verifyLog(env)) : deny();
   if (path === '/admin/api/overview' && method === 'GET') {
     const all = can(me, 'audit.view'), one = async sql => (await env.DB.prepare(sql).first()).n;
     const logins = (await stmt(`SELECT ts,actor,type,target,result FROM admin_audit_logs WHERE type LIKE 'login.%' ${all ? '' : 'AND (actor_id=?1 OR target=?2)'} ORDER BY rowid DESC LIMIT 20`, ...(all ? [] : [me.id, me.name])).all()).results;
@@ -269,11 +271,11 @@ async function api(req, env, url) {
     if (!can(me, 'website.edit')) return deny();
     const published = (await config(env)).docs, all = async sql => (await env.DB.prepare(sql).all()).results;
     const parsed = async sql => (await all(sql)).map(r => ({ ...r, data: JSON.parse(r.data) }));
-    if (method === 'GET') return json({ pages: ['/about', '/privacy', '/terms', '/disclaimer'], published,
+    if (method === 'GET') return json({ pages: ['/about', '/privacy', '/terms', '/disclaimer', '/contact', '/cookies', '/help'], published,
       drafts: Object.fromEntries((await parsed('SELECT path,data FROM admin_doc_drafts')).map(r => [r.path, r.data])),
       versions: await parsed('SELECT path,ts,actor,data FROM admin_doc_versions ORDER BY id DESC LIMIT 20') });
     const page = body.path, action = body.action;
-    if (method !== 'PUT' || !['/about', '/privacy', '/terms', '/disclaimer'].includes(page) || !['draft', 'publish', 'original'].includes(action)) return json({ error: 'Unknown page or action' }, 400);
+    if (method !== 'PUT' || !(['/about', '/privacy', '/terms', '/disclaimer', '/contact', '/cookies', '/help'].includes(page) || /^\/page\?p=[a-z0-9-]{1,40}$/.test(page)) || !['draft', 'publish', 'original'].includes(action)) return json({ error: 'Unknown page or action' }, 400);
     if (action !== 'draft') {
       if (!can(me, 'website.publish')) return deny();
       if (!me.elevated) return reverify();
@@ -308,17 +310,28 @@ async function api(req, env, url) {
     if (method === 'GET') return json({ fields: FIELDS, values: current,
       versions: (await rows('SELECT id,ts,actor,data FROM admin_site_versions ORDER BY id DESC LIMIT 20')).map(r => ({ id: r.id, ts: r.ts, actor: r.actor, values: JSON.parse(r.data) })),
       summary: { 'PDF tools': tools.length, 'Tools switched off': Object.values((await config(env)).flags).filter(f => f.off).length,
-        'Active administrators': (await rows('SELECT COUNT(*) n FROM admin_users WHERE active=1'))[0].n, 'Maintenance': current.maintenance ? 'ON' : 'Off' } });
+        'Active administrators': (await rows('SELECT COUNT(*) n FROM admin_users WHERE active=1'))[0].n, 'Maintenance': current.maintenance ? 'ON' : 'Off',
+        'Failed events, 24h': (await rows("SELECT COUNT(*) n FROM admin_audit_logs WHERE result='fail' AND ts>datetime('now','-1 day')"))[0].n,
+        'Database size (KB)': Math.round(((await env.DB.prepare('SELECT 1').run()).meta.size_after || 0) / 1024) || 'not reported',
+        'Address': new URL(req.url).hostname },
+      draft: JSON.parse((await stmt("SELECT data FROM admin_doc_drafts WHERE path='#site'").first())?.data || 'null') });
     if (method !== 'PUT') return deny();
     let next;
     try { next = cleanSite(body); } catch (e) { return json({ error: e.message }, 400); }
+    if (body.draftOnly === true) {
+      await stmt("INSERT INTO admin_doc_drafts VALUES('#site',?1) ON CONFLICT(path) DO UPDATE SET data=?1", JSON.stringify(next)).run();
+      return json({ ok: true });
+    }
     if (['maintenance', 'maintenanceFrom', 'maintenanceUntil'].some(k => next[k] !== current[k]) && !me.elevated) return reverify();
     const changed = FIELDS.map(f => f.key).filter(k => next[k] !== current[k]);
     if (!changed.length) return json({ ok: true, changed });
     const version = (actor, v) => stmt('INSERT INTO admin_site_versions(actor,data) VALUES(?,?)', actor, JSON.stringify(v));
     const empty = !(await rows('SELECT 1 FROM admin_site_versions LIMIT 1')).length;
     await env.DB.batch([...(empty ? [version('before first change', current)] : []), version(me.name, next),
+      stmt("DELETE FROM admin_doc_drafts WHERE path='#site'"),
       stmt("INSERT INTO settings VALUES('site',?1) ON CONFLICT(key) DO UPDATE SET value=?1", JSON.stringify(next)),
+      stmt("INSERT INTO admin_notifications(admin_id,title) SELECT id,? FROM admin_users WHERE active=1 AND id<>? AND role='super_admin'",
+        next.maintenance !== current.maintenance ? `Maintenance turned ${next.maintenance ? 'on' : 'off'} by ${me.name}` : `Website settings changed by ${me.name}`, me.id),
       log(env, me, 'content.site', Object.fromEntries(changed.map(k => [k, current[k]])), Object.fromEntries(changed.map(k => [k, next[k]])))]);
     return json({ ok: true, changed });
   }
@@ -347,6 +360,7 @@ async function api(req, env, url) {
     let settings, pages;
     try {
       // Validate everything before writing anything.
+      if ((body.pages || []).length > 30) throw Error('Too many pages for one restore (30 at most)');
       settings = ['announcement', 'flags', 'ads', 'cards'].filter(k => body.settings?.[k]).map(k => [k, clean(k, body.settings[k])]);
       pages = (body.pages || []).map(p => [p.path, JSON.stringify(cleanPage(p.path, JSON.parse(p.draft))), p.live ? JSON.stringify(cleanPage(p.path, JSON.parse(p.live))) : null]);
     } catch (e) { return json({ error: 'Backup rejected: ' + e.message }, 400); }
@@ -374,9 +388,11 @@ async function api(req, env, url) {
   return json({ error: 'Not found' }, 404);
 }
 
+export { Heavy };
 export default {
   async scheduled(controller, env) { await auth.purgeSessions(env); await sealLog(env); await env.DB.prepare('DELETE FROM admin_webauthn_challenges WHERE expires<?').bind(Math.floor(Date.now() / 1000)).run(); await env.DB.prepare('DELETE FROM hits WHERE reset<?').bind(Math.floor(Date.now() / 1000)).run(); },
   async fetch(req, env, ctx) {
+    if (env.HEAVY) useRemoteHashing(body => heavy(env.HEAVY, body));
     const url = new URL(req.url);
     // Emails are sent after the response, so they never slow or fail a request.
     const scoped = { ...env, alert: (to, what) => ctx.waitUntil(Promise.all([send(env, to, what), notices.add(env, to, what)]).catch(e => console.error(e.message))) };

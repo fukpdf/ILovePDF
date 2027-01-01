@@ -113,6 +113,23 @@ with sync_playwright() as p:
         return run
     for t, e in (('word-to-pdf', '.docx'), ('word-to-excel', '.docx'), ('excel-to-pdf', '.xlsx'), ('html-to-pdf', '.html')):
         test('content preview ' + t, t, [INPUT[e]], doc_view(t))
+    def excel_pdf(pg):
+        pg.wait_for_selector('.go:not([disabled])'); got = PdfReader(io.BytesIO(result(pg)[1])).pages
+        text = ' '.join(p.extract_text() for p in got)
+        assert len(got) == 2 and all(w in text for w in ('Merged title', '$1,234.50', '05/01/2026', 'Second sheet')) and 'HIDDEN' not in text, (len(got), text)
+        assert 'formula(s) with no saved result' in pg.inner_text('[data-step=done]')
+    def book():
+        from datetime import date
+        w = Workbook(); s = w.active; s.merge_cells('A1:C1'); s['A1'] = 'Merged title'; s.append([1234.5, date(2026, 1, 5), '=A2*2']); s.append(['HIDDEN'])
+        s['A2'].number_format = '$#,##0.00'; s['B2'].number_format = 'dd/mm/yyyy'; s.column_dimensions['A'].width = s.column_dimensions['B'].width = 16; s.row_dimensions[3].hidden = True
+        w.create_sheet('Two')['A1'] = 'Second sheet'; return upload('book.xlsx', saved(w.save))
+    test('excel to pdf cells, formats, sheets', 'excel-to-pdf', [book()], excel_pdf)
+    def excel_urdu(pg):
+        pg.wait_for_selector('.go:not([disabled])'); page = PdfReader(io.BytesIO(result(pg)[1])).pages[0]
+        assert any('Naskh' in str(f.get_object()['/BaseFont']) for f in page['/Resources']['/Font'].values())
+    def urdu_book():
+        w = Workbook(); w.active.sheet_view.rightToLeft = True; w.active.append(['اردو', 'رقم', 5]); return upload('u.xlsx', saved(w.save))
+    test('excel to pdf urdu', 'excel-to-pdf', [urdu_book()], excel_urdu)
     def jpg_layout(pg):
         pg.wait_for_selector('.go:not([disabled])'); pg.select_option('[name=orientation]', 'portrait'); pg.select_option('[name=margin]', 'small')
         pg.click('[data-a=rot][data-i="0"]'); shot(pg, 'jpg-to-pdf')

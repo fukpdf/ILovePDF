@@ -68,7 +68,7 @@ Run inside `admin/`. Staging uses its own database and a workers.dev address.
    - `SESSION_SECRET`: 48+ random characters.
    - `KEK_1`: `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`. Keep an offline copy.
    - `BOOTSTRAP_TOKEN`: 24+ random characters. Delete it after creating the first Super Admin.
-4. `npx wrangler deploy --env staging`. Password hashing needs Workers Paid; confirm sign-in works there.
+4. `npx wrangler deploy --env staging`. Runs on the Free plan; confirm sign-in works there.
 5. Open `/admin`, create the Super Admin, save the recovery codes, then add a passkey.
 
 Production uses the same steps without `--env staging`, and needs the owner's approval. Passkeys belong to one
@@ -90,3 +90,9 @@ Lost access: recovery code, or another Super Admin uses "Reset 2-step" / "Reset 
 3. No Super Admin can sign in: the Cloudflare account owner repairs the D1 database. There is no master password or bypass account.
 
 After any recovery, review Trusted devices, Active sessions and Activity Logs.
+
+## Staging with one button (no computer needed)
+GitHub repo > Settings > Secrets and variables > Actions, add: `CLOUDFLARE_API_TOKEN` (permissions: Workers Scripts edit, D1 edit),
+`CLOUDFLARE_ACCOUNT_ID`, `STAGING_SESSION_SECRET` (48+ random characters), `STAGING_KEK_1` (exactly 43 characters from A-Z a-z 0-9 - _ , random),
+`STAGING_BOOTSTRAP_TOKEN` (24+ random characters). Then Actions > "Admin staging deploy" > Run workflow. The address is printed in the deploy step;
+open it with `/admin`. Staging serves only the admin panel and its API, not the public website.

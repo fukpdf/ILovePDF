@@ -11,12 +11,14 @@ const FACES = {
 };
 const FONT_DIR = '/vendor/fonts-doc/', HB = '/vendor/harfbuzzjs@0.4.15/';
 const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/;
+// Arabic-Indic and Urdu digits on their own read left to right, so only letters make a word right-to-left.
+const STRONG = /[\u05D0-\u05EA\u0620-\u064A\u066E-\u06D3\u06D5\u06FA-\u06FF\u0750-\u077F\u08A0-\u08C7\uFB1D-\uFDFF\uFE70-\uFEFC]/;
 const PX = 4 / 3;
 const script = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => { s.remove(); rej(Error('A converter file could not be loaded. Check your connection once and try again.')); }; document.head.append(s); });
 const tick = () => new Promise(r => setTimeout(r));
 
 let engine;
-async function setup() {
+export async function setup() {
   if (engine) return engine;
   if (!window.PDFLib) await script('/vendor/pdf-lib@1.17.1/dist/pdf-lib.min.js');
   if (!window.createHarfBuzz) await script(HB + 'hb.js');
@@ -27,7 +29,7 @@ async function setup() {
 }
 
 // A face is fetched once, then used by the page layout and by the PDF alike.
-async function face(key, bold, italic) {
+export async function face(key, bold, italic) {
   const list = FACES[key], i = list.length === 4 ? (bold ? 1 : 0) + (italic ? 2 : 0) : bold ? 1 : 0, name = list[i];
   if (!engine.files.has(name)) engine.files.set(name, (async () => {
     const res = await fetch(FONT_DIR + name + '.ttf'); if (!res.ok) throw Error('A font could not be loaded. Check your connection once and try again.');
@@ -96,7 +98,7 @@ function setTabs(root, tabStop) {
 }
 
 // Read where everything in one block landed. Coordinates are in points from the block's top left.
-function measure(block, origin) {
+export function measure(block, origin) {
   // Left is taken from the column, so a block's own indent or centring is kept.
   const own = block.getBoundingClientRect(), base = origin || { left: (block.parentElement || block).getBoundingClientRect().left, top: own.top }, items = [], cuts = [], range = document.createRange();
   const X = x => (x - base.left) / PX, Y = y => (y - base.top) / PX;
@@ -300,7 +302,7 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
 const hex4 = n => n.toString(16).padStart(4, '0');
 const utf16 = s => { let out = ''; for (let i = 0; i < s.length; i++) out += hex4(s.charCodeAt(i)); return out; };
 
-async function write(pages, check, progress) {
+export async function write(pages, check, progress) {
   const L = window.PDFLib, pdf = await L.PDFDocument.create(), ctx = pdf.context;
   const fonts = new Map(), images = new Map();
   const fontFor = f => fonts.get(f) || fonts.set(f, { f, name: 'F' + fonts.size, ref: ctx.nextRef(), glyphs: new Map([[0, '']]) }).get(f);
@@ -314,8 +316,15 @@ async function write(pages, check, progress) {
   for (const [index, p] of pages.entries()) {
     if (index % 5 === 0) { check(); progress(75 + Math.round(index / pages.length * 20)); await tick(); }
     const H = p.s.height, page = pdf.addPage([p.s.width, H]), ops = [], used = new Set(), xobjects = {}, links = [];
-    for (const i of p.items.filter(i => i.k === 'bg')) ops.push(`${colour(i.c)} rg ${n(i.x)} ${n(H - i.y - i.h)} ${n(i.w)} ${n(i.h)} re f`);
-    for (const i of p.items.filter(i => i.k === 'img')) {
+    // Optional per item: clip rectangle, and rotation (degrees) about a point.
+    const put = (i, op) => {
+      if (i.rot) { const a = i.rot.a * Math.PI / 180, c = Math.cos(a), t = Math.sin(a), x = i.rot.x, y = H - i.rot.y; op = `q ${n(c)} ${n(t)} ${n(-t)} ${n(c)} ${n(x - c * x + t * y)} ${n(y - t * x - c * y)} cm ${op} Q`; }
+      ops.push(i.clip ? `q ${n(i.clip[0])} ${n(H - i.clip[1] - i.clip[3])} ${n(i.clip[2])} ${n(i.clip[3])} re W n ${op} Q` : op);
+    };
+    // Items marked "top" (floating pictures and charts) go over the rest.
+    for (const layer of [p.items.filter(i => !i.top), p.items.filter(i => i.top)]) {
+    for (const i of layer.filter(i => i.k === 'bg')) put(i, `${colour(i.c)} rg ${n(i.x)} ${n(H - i.y - i.h)} ${n(i.w)} ${n(i.h)} re f`);
+    for (const i of layer.filter(i => i.k === 'img')) {
       let ref = images.get(i.el.src);
       if (!ref) {
         const blob = await (await fetch(i.el.src)).blob(); let data = new Uint8Array(await blob.arrayBuffer());
@@ -329,13 +338,18 @@ async function write(pages, check, progress) {
         images.set(i.el.src, ref);
       }
       const name = 'Im' + Object.keys(xobjects).length; xobjects[name] = ref;
-      ops.push(`q ${n(i.w)} 0 0 ${n(i.h)} ${n(i.x)} ${n(H - i.y - i.h)} cm /${name} Do Q`);
+      put(i, `q ${n(i.w)} 0 0 ${n(i.h)} ${n(i.x)} ${n(H - i.y - i.h)} cm /${name} Do Q`);
     }
-    for (const i of p.items.filter(i => i.k === 'line')) ops.push(`q ${colour(i.c)} RG ${n(i.w)} w ${i.dash === 'dashed' ? '[3 2] 0 d' : i.dash === 'dotted' ? '[1 2] 0 d' : ''} ${n(i.x1)} ${n(H - i.y)} m ${n(i.x2)} ${n(H - i.y - (i.h || 0))} l S Q`);
+    for (const i of layer.filter(i => i.k === 'line')) put(i, `q ${colour(i.c)} RG ${n(i.w)} w ${i.dash === 'dashed' ? '[3 2] 0 d' : i.dash === 'dotted' ? '[1 2] 0 d' : ''} ${n(i.x1)} ${n(H - i.y)} m ${n(i.x2)} ${n(H - i.y - (i.h || 0))} l S Q`);
+    // Filled or stroked outlines (chart bars, slices and lines).
+    for (const i of layer.filter(i => i.k === 'path')) {
+      const d = i.d.map(c => c.length === 2 ? `${n(c[0])} ${n(H - c[1])} ${c.first ? 'm' : 'l'}` : c.map((v, k) => n(k % 2 ? H - v : v)).join(' ') + ' c').join(' ');
+      put(i, `q ${i.fill ? colour(i.fill) + ' rg' : ''} ${i.stroke ? `${colour(i.stroke)} RG ${n(i.w || 1)} w` : ''} ${d} ${i.fill && i.stroke ? 'b' : i.fill ? 'f' : 'S'} Q`);
+    }
     // Reading order: top to bottom, then along the line.
-    for (const i of p.items.filter(i => i.k === 'text')) {
+    for (const i of layer.filter(i => i.k === 'text')) {
       const str = i.field === 'PAGE' ? String(index + 1) : i.field === 'NUMPAGES' ? String(pages.length) : i.str;
-      const rtl = RTL.test(str) || (i.el?.dir === 'rtl');
+      const rtl = STRONG.test(str) || (i.el?.dir === 'rtl');
       const F = fontFor(i.f), scale = i.size / i.f.upem, glyphs = shape(i.f.font, i.caps ? str.toUpperCase() : str, rtl);
       const total = glyphs.reduce((a, g) => a + g.ax, 0) * scale;
       // Small differences between the browser's width and ours are spread over the word.
@@ -359,8 +373,9 @@ async function write(pages, check, progress) {
       }
       // Right-to-left words carry their text whole: slanted and joined letters cannot be read back glyph by glyph.
       const body = `BT /${F.name} ${n(i.size)} Tf ${colour(i.color)} rg ${out.join(' ')} ET`;
-      ops.push(rtl ? `/Span <</ActualText <feff${utf16([...str].reverse().join(''))}>>> BDC ${body} EMC` : body);
+      put(i, rtl ? `/Span <</ActualText <feff${utf16([...str].reverse().join(''))}>>> BDC ${body} EMC` : body);
       if (i.link && /^(https?:|mailto:)/i.test(i.link)) links.push(ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [i.x, H - i.y - i.h, i.x + i.w, H - i.y], Border: [0, 0, 0], A: { S: 'URI', URI: L.PDFString.of(i.link) } })));
+    }
     }
     page.node.set(L.PDFName.of('Resources'), ctx.obj({ Font: Object.fromEntries([...used].map(f => [f.name, f.ref])), XObject: xobjects }));
     page.node.set(L.PDFName.of('Contents'), ctx.register(ctx.flateStream(ops.join('\n'))));
