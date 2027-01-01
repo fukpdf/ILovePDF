@@ -65,6 +65,7 @@ card('Pending security actions',actions.length?el('ul',{},...actions.map(t=>el('
 el('div',{className:'grid'},card('Website statistics',para('Not connected yet. No numbers are shown until real analytics is built.')),card('Phase 1',para('Sign-in, two-step verification, passkeys, roles, devices, sessions and audit log are active.')))]}],
 website:['WEBSITE','Website Management','website.view',()=>soon('A visual builder for your website.',['Homepage, header and footer editing','Preview and rollback'],card('Already available',el('p',{},go('content','Pages and SEO text'))))],
 content:['WEBSITE','Pages and SEO text','website.view',()=>content.Content()],
+site:['WEBSITE','Website Settings','website.publish',sitePage],
 announcement:['WEBSITE','Announcement','website.publish',()=>content.Announcement()],
 ads:['WEBSITE','Ads','ads.configure',()=>content.Ads()],
 inbox:['WEBSITE','Inbox','inbox.view',async()=>{S=await api('state');return content.Inbox()}],
@@ -89,6 +90,16 @@ passkeyOk()?el('div',{},a,el('button',{className:'go',textContent:'Add passkey',
 async function deviceCard(){const{devices}=await api('devices');
 return card('Trusted devices',para('Devices that passed two-step verification. They are still asked for it every time.'),
 table(['Device','Country','Last used',''],devices.map(d=>[browserName(d.label),d.country,when(d.last_seen),el('div',{className:'row'},d.current?el('span',{className:'badge',textContent:'This device'}):null,el('button',{className:'danger',textContent:'Remove',onclick:run(async()=>{if(!confirm('Remove this device and sign it out?'))return;const r=await api('devices','DELETE',{id:d.id});if(r.signedOut){ME=null;return signIn()}await draw()})}))])))}
+async function sitePage(){const d=await api('site');let adv=false;try{adv=localStorage.getItem('adminAdvanced')==='1'}catch(e){}
+const shown=d.fields.filter(f=>adv||!f.advanced),inputs={},groups={};
+for(const f of shown){const[x,i]=field(f.label,d.values[f.key],f.type==='bool'?'checkbox':'text');inputs[f.key]=i;(groups[f.group]=groups[f.group]||[]).push(el('div',{},x,el('small',{textContent:(f.live?'Shown on the website within about a minute.':'Saved only. Not shown on the website yet.')+(adv?' Key: '+f.key:'')})))}
+let dirty=false;const mark=()=>{dirty=true};window.onbeforeunload=()=>dirty&&location.hash==='#site'?true:undefined;
+const save=values=>run(async()=>{const v=values();if(v.maintenance&&!d.values.maintenance&&!confirm('Visitors will see the maintenance screen. Continue?'))return;await api('site','PUT',v);dirty=false;await draw();msg('Website settings saved.')});
+return[el('div',{className:'grid'},...Object.entries(d.summary).map(([k,v])=>card(k,el('span',{className:'big',textContent:String(v)})))),
+el('button',{textContent:adv?'Switch to Simple Mode':'Switch to Advanced Mode',onclick:run(async()=>{try{localStorage.setItem('adminAdvanced',adv?'0':'1')}catch(e){}await draw()})}),
+el('div',{oninput:mark,onchange:mark},...Object.entries(groups).map(([g,items])=>card(g,...items))),
+el('button',{className:'go',textContent:'Save website settings',onclick:save(()=>({...d.values,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.type==='checkbox'?i.checked:i.value]))}))}),
+card('Version history',table(['Time','By','Maintenance','Notice',''],d.versions.map(v=>[when(v.ts),v.actor,v.values.maintenance?'On':'Off',v.values.notice||'-',el('button',{textContent:'Restore',onclick:save(()=>v.values)})])))]}
 async function policiesPage(){const d=await api('policies'),boss=ME.role==='super_admin';
 const inputs=Object.entries(d.rules).map(([k,[label,min,max,impact]])=>{const[x,i]=field(label+' ('+min+'-'+max+')',d.values[k],'number');return{k,i,x:el('div',{},x,el('small',{textContent:impact}))}});
 const save=values=>run(async()=>{const v=values();const r=await api('policies','PUT',v);await draw();msg(r.pending?'Looser limits need approval. Request sent.':'Policy saved.')});

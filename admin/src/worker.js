@@ -9,6 +9,7 @@ import { sealLog, verifyLog } from './integrity.js';
 import * as policies from './policies.js';
 import * as delay from './delay.js';
 import * as notices from './notices.js';
+import { FIELDS, cleanSite } from './site.js';
 import * as devices from './devices.js';
 import { send, mailReady } from './mail.js';
 import { event, search } from './audit.js';
@@ -27,7 +28,7 @@ async function limited(env, key, max, seconds) {
   const r = await env.DB.prepare('INSERT INTO hits VALUES(?1,1,?2) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN reset<?3 THEN 1 ELSE n+1 END, reset=CASE WHEN reset<?3 THEN ?2 ELSE reset END RETURNING n').bind(key, now + seconds, now).first();
   return r.n > max;
 }
-const DEFAULTS = { announcement: { show: false, id: '1', title: '', text: '', link: '/', action: 'Open' }, flags: {}, ads: { client: '', slots: {}, homeOnly: false }, epoch: 0 };
+const DEFAULTS = { announcement: { show: false, id: '1', title: '', text: '', link: '/', action: 'Open' }, flags: {}, site: {}, ads: { client: '', slots: {}, homeOnly: false }, epoch: 0 };
 async function config(env) {
   const { results } = await env.DB.prepare('SELECT key,value FROM settings').all();
   return { ...DEFAULTS, ...Object.fromEntries(results.map(r => [r.key, JSON.parse(r.value)])) };
@@ -260,6 +261,27 @@ async function api(req, env, url) {
   }
   // Restoring a backup, ads and tool switches need a fresh password and code.
   if (((path === '/admin/api/import' && method === 'POST') || (path === '/admin/api/settings' && method === 'PUT' && ['ads', 'flags'].includes(body.key))) && !me.elevated) return reverify();
+  if (path === '/admin/api/site') {
+    if (!can(me, 'website.publish')) return deny();
+    const current = cleanSite((await config(env)).site);
+    const rows = async sql => (await env.DB.prepare(sql).all()).results;
+    if (method === 'GET') return json({ fields: FIELDS, values: current,
+      versions: (await rows('SELECT id,ts,actor,data FROM admin_site_versions ORDER BY id DESC LIMIT 20')).map(r => ({ id: r.id, ts: r.ts, actor: r.actor, values: JSON.parse(r.data) })),
+      summary: { 'PDF tools': tools.length, 'Tools switched off': Object.values((await config(env)).flags).filter(f => f.off).length,
+        'Active administrators': (await rows('SELECT COUNT(*) n FROM admin_users WHERE active=1'))[0].n, 'Maintenance': current.maintenance ? 'ON' : 'Off' } });
+    if (method !== 'PUT') return deny();
+    let next;
+    try { next = cleanSite(body); } catch (e) { return json({ error: e.message }, 400); }
+    if ((next.maintenance !== current.maintenance) && !me.elevated) return reverify();
+    const changed = FIELDS.map(f => f.key).filter(k => next[k] !== current[k]);
+    if (!changed.length) return json({ ok: true, changed });
+    const version = (actor, v) => stmt('INSERT INTO admin_site_versions(actor,data) VALUES(?,?)', actor, JSON.stringify(v));
+    const empty = !(await rows('SELECT 1 FROM admin_site_versions LIMIT 1')).length;
+    await env.DB.batch([...(empty ? [version('before first change', current)] : []), version(me.name, next),
+      stmt("INSERT INTO settings VALUES('site',?1) ON CONFLICT(key) DO UPDATE SET value=?1", JSON.stringify(next)),
+      log(env, me, 'content.site', Object.fromEntries(changed.map(k => [k, current[k]])), Object.fromEntries(changed.map(k => [k, next[k]])))]);
+    return json({ ok: true, changed });
+  }
   if (path === '/admin/api/state' && method === 'GET') {
     const c = await config(env), show = (p, v, empty) => can(me, p) ? v() : empty;
     return json({ announcement: c.announcement, flags: c.flags, ads: c.ads, tools,
