@@ -3,6 +3,7 @@
 export const FIELDS = [
   ['maintenance', 'Maintenance', 'Show maintenance screen on website pages', 'bool', true],
   ['maintenanceMessage', 'Maintenance', 'Maintenance message', 'text', true],
+  ['maintenanceFrom', 'Maintenance', 'Schedule: start (your local time)', 'datetime', true], ['maintenanceUntil', 'Maintenance', 'Schedule: end (your local time)', 'datetime', true],
   ['notice', 'Notice bar', 'Notice text at the top of pages', 'text', true],
   ['noticeLink', 'Notice bar', 'Notice link (/page or https://)', 'url', true],
   ['heroTitle', 'Homepage', 'Main heading', 'text', true], ['heroText', 'Homepage', 'Text under the heading', 'text', true],
@@ -18,10 +19,18 @@ export const FIELDS = [
 
 const CHECK = { url: /^(\/(?![\/\\])|https:\/\/)[^\s"'<>\\]*$/, email: /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/, color: /^#[0-9a-f]{6}$/i };
 export function cleanSite(v) {
-  return Object.fromEntries(FIELDS.map(({ key, label, type }) => {
+  const out = Object.fromEntries(FIELDS.map(({ key, label, type }) => {
     if (type === 'bool') return [key, v?.[key] === true];
     const x = String(v?.[key] ?? '').trim().slice(0, 300);
+    if (type === 'datetime') {
+      if (x && Number.isNaN(Date.parse(x))) throw Error(`${label}: not a valid time`);
+      return [key, x && new Date(x).toISOString()];
+    }
     if (x && CHECK[type] && !CHECK[type].test(x)) throw Error(`${label}: not a valid ${type === 'url' ? 'address' : type}`);
     return [key, x];
   }));
+  const { maintenanceFrom: from, maintenanceUntil: until } = out;
+  if (!from !== !until) throw Error('A schedule needs both a start and an end');
+  if (from && until <= from) throw Error('The schedule must end after it starts');
+  return out;
 }
