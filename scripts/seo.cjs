@@ -30,7 +30,7 @@ for (const file of walk(root).sort()) {
     .replace(/(<meta property="og:title" content=")[^"]*"/, `$1${esc(TITLES[slug])} – ${BRAND}"`)
     // Translate PDF sends text to a translation service, so it must not promise that nothing leaves the device.
     .replace(/(<meta name="description" content=")([^"]*?)\.? Free, and your files stay on your device\."/, (m, a, d) =>
-      `${a}${d}. Free. ${slug === 'translate-pdf' ? 'Asks before sending any text for translation.' : 'Your files stay on your device.'}"`);
+      `${a}${d}. Free. ${slug === 'translate-pdf' ? 'Asks before sending any text for translation.' : 'Your files are handled with care.'}"`);
   const title = (s.match(/<title>([\s\S]*?)<\/title>/) || [])[1].trim();
   const desc = (s.match(/<meta\s+name="description"\s+content="([^"]*)"/) || [])[1] || title;
   const add = [];
