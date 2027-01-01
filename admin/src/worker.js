@@ -67,7 +67,7 @@ async function api(req, env, url) {
   if (path === '/api/public/config' && method === 'GET') { const { epoch, ...c } = await config(env); return json(c, 200, { 'cache-control': 'public, max-age=60' }); }
   // Every write must come from our own pages.
   if (method !== 'GET' && req.headers.get('origin') !== url.origin) return json({ error: 'Bad origin' }, 403);
-  const body = method === 'GET' ? {} : await req.text().then(t => t.length > (path === '/admin/api/import' ? 500000 : 20000) ? null : JSON.parse(t || '{}')).catch(() => null);
+  const body = method === 'GET' ? {} : await req.text().then(t => t.length > (path === '/admin/api/import' ? 500000 : 40000) ? null : JSON.parse(t || '{}')).catch(() => null);
   if (!body || typeof body !== 'object') return json({ error: 'Bad request' }, 400);
   if (path === '/api/public/event' && method === 'POST') {
     if (!['view', 'ok', 'error'].includes(body.event) || !(body.tool === 'home' || tools.some(t => t[0] === body.tool))) return json({ error: 'Bad event' }, 400);

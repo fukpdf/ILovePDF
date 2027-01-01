@@ -41,6 +41,8 @@ test('website settings', { timeout: 280000 }, async t => {
   assert.equal((await a('site', 'PUT', { ...now, maintenanceFrom: at(10), maintenanceUntil: at(5) })).status, 400, 'end after start');
   assert.equal((await a('dashboard', 'PUT', { order: ['activity', 'nope'], hidden: ['welcome'] })).status, 200);
   assert.deepEqual((await a('dashboard')).layout, { order: ['activity'], hidden: ['welcome'] });
+  const menus = { ...custom, hideCategories: true, articleFirst: true, headerMenu: 'Merge | /merge-pdf\nHelp | /about', footer2: 'Learn\nGuides | /blog', footer3: 'Safety\nPolicy | /privacy' };
+  assert.equal((await a('site', 'PUT', { ...menus, headerMenu: 'Bad | javascript:alert(1)' })).status, 400);
   if (!process.env.CHROMIUM_PATH) return;
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
@@ -83,6 +85,15 @@ test('website settings', { timeout: 280000 }, async t => {
   assert.equal(await home.locator('a.tool[href="/merge-pdf"]').isVisible(), false, 'search keeps hidden cards hidden');
   await home.locator('input#q').fill('');
   await home.screenshot({ path: join(process.env.SHOTS || '.', '24-tool-cards.png') });
+  assert.equal((await a('site', 'PUT', menus)).status, 200);
+  await home.goto(server.url + '/');
+  await home.locator('header.top nav').getByRole('link', { name: 'Help' }).waitFor();
+  assert.equal(await home.locator('header.top nav').getByRole('link', { name: 'Organize' }).count(), 0);
+  await home.locator('footer h3', { hasText: 'Learn' }).waitFor();
+  assert.equal(await home.locator('footer a[data-translate]').count(), 1, 'translate link kept');
+  assert.equal(await home.locator('main > .chips').isVisible(), false);
+  assert.ok((await home.locator('main > .rich').boundingBox()).y < (await home.locator('main > .grid').boundingBox()).y, 'text section first');
+  await home.screenshot({ path: join(process.env.SHOTS || '.', '29-menus-sections.png') });
   await home.goto(server.url + '/privacy');
   await home.getByRole('heading', { name: 'Our Privacy' }).waitFor();
   await home.getByRole('heading', { name: 'Files', exact: true }).waitFor();
