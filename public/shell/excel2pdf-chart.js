@@ -38,8 +38,10 @@ export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf) 
     return '#' + tint(base, !k && i >= 6 ? 0.4 : 0);
   };
   let n = 0;
+  const rightAxes = new Set(kids(plot, 'valAx').filter(a => val(a, 'axPos') === 'r').map(a => val(a, 'axId')));
+  const titleOf = node => node ? all(kid(node, 'title'), 't').map(t => t.textContent).join('') : '';
   const series = groups.flatMap(g => kids(g, 'ser').map(s => ({
-    type: g.localName.replace(/(3D)?Chart$/, ''), dir: val(g, 'barDir'), grouping: val(g, 'grouping'), hole: val(g, 'holeSize'), s, color: colourOf(s, n++),
+    type: g.localName.replace(/(3D)?Chart$/, ''), dir: val(g, 'barDir'), grouping: val(g, 'grouping'), hole: val(g, 'holeSize'), s, color: colourOf(s, n++), labels: kid(s, 'dLbls') || kid(g, 'dLbls'), second: groups.length > 1 && kids(g, 'axId').some(a => rightAxes.has(a.getAttribute('val'))),
     name: points(kid(s, 'tx'))[0] || `Series ${n}`, cats: points(kid(s, 'cat') || kid(s, 'xVal')), values: points(kid(s, 'val') || kid(s, 'yVal')).map(v => v === '' || v == null || isNaN(+v) ? null : +v)
   })));
   const items = [box(x, y, w, h, '#FFFFFF'), poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], null, '#BFBFBF', 0.75, true)];
@@ -68,6 +70,12 @@ export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf) 
     const s = series[0], sum = s.values.reduce((a, v) => a + Math.abs(v || 0), 0) || 1, cx = x + w / 2, cy = (top + bottom) / 2, r = Math.max(5, Math.min(w - 20, bottom - top - 6) / 2);
     let a = -Math.PI / 2;
     for (const [i, v] of s.values.entries()) { if (!v) continue; const b = a + Math.abs(v) / sum * Math.PI * 2; items.push(slice(cx, cy, r, s.type === 'doughnut' ? r * (+s.hole || 50) / 100 : 0, a, b, colourOf(kids(s.s, 'dPt').find(d => val(d, 'idx') == i), i))); a = b; }
+    // values or percentages on the slices
+    const tags = s.labels;
+    if (tags && (val(tags, 'showVal') === '1' || val(tags, 'showPercent') === '1')) {
+      let from = -Math.PI / 2;
+      for (const v of s.values) { if (!v) continue; const span = Math.abs(v) / sum * Math.PI * 2, mid = from + span / 2; from += span; await label(val(tags, 'showPercent') === '1' ? Math.round(Math.abs(v) / sum * 100) + '%' : +v.toFixed(2), cx + r * 0.72 * Math.cos(mid), cy + r * 0.72 * Math.sin(mid), 40); }
+    }
     return items;
   }
   const flat = series[0].type === 'bar' && series[0].dir === 'bar', scatter = series[0].type === 'scatter';
@@ -75,12 +83,25 @@ export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf) 
   const totals = Array.from({ length: count }, (_, i) => series.reduce((a, s) => a + Math.abs(s.values[i] || 0), 0) || 1);
   const v = (s, i) => s.values[i] === null ? null : percent ? s.values[i] / totals[i] * 100 : s.values[i];
   let low = 0, high = 0;
-  for (let i = 0; i < count; i++) { let up = 0, down = 0; for (const s of series) { const q = v(s, i) || 0; if (stacked) q > 0 ? up += q : down += q; else { up = Math.max(up, q); down = Math.min(down, q); } } high = Math.max(high, up); low = Math.min(low, down); }
+  for (let i = 0; i < count; i++) { let up = 0, down = 0; for (const s of series.filter(q => !q.second)) { const q = v(s, i) || 0; if (stacked) q > 0 ? up += q : down += q; else { up = Math.max(up, q); down = Math.min(down, q); } } high = Math.max(high, up); low = Math.min(low, down); }
   const step = nice((high - low || 1) / 5); high = Math.ceil(high / step - 1e-9) * step || step; low = Math.floor(low / step + 1e-9) * step;
   const ticks = []; for (let t = low; t <= high + step / 2; t += step) ticks.push(+t.toPrecision(12));
+  // A second value axis on the right has its own range.
+  const other = series.filter(s => s.second), top2 = Math.max(0, ...other.flatMap(s => s.values.map(q => q || 0))), low2 = Math.min(0, ...other.flatMap(s => s.values.map(q => q || 0))), step2 = nice((top2 - low2 || 1) / 5);
+  const high2 = Math.ceil(top2 / step2 - 1e-9) * step2 || step2, base2 = Math.floor(low2 / step2 + 1e-9) * step2;
+  const catTitle = titleOf(kid(plot, 'catAx')), valAxes = kids(plot, 'valAx'), valTitle = titleOf(valAxes.find(a => val(a, 'axPos') !== 'r' && (!scatter || val(a, 'axPos') === 'l'))), rightTitle = titleOf(valAxes.find(a => val(a, 'axPos') === 'r'));
+  const xTitle = scatter ? titleOf(valAxes.find(a => val(a, 'axPos') === 'b')) : catTitle, upTitle = flat ? xTitle : valTitle, downTitle = flat ? valTitle : xTitle;
   const names = Array.from({ length: count }, (_, i) => String(cats[i] ?? i + 1));
   const side = flat ? Math.min(w * 0.3, Math.max(...await Promise.all(names.map(t => widthOf(t, 9)))) + 8) : Math.max(...await Promise.all(ticks.map(t => widthOf(String(t), 9)))) + 8;
-  const L = x + 8 + side, R = x + w - 12, T = top + 4, B = bottom - 16;
+  const L = x + 8 + side + (upTitle ? 14 : 0), R = x + w - 12 - (other.length ? 30 + (rightTitle ? 14 : 0) : 0), T = top + 4, B = bottom - 16 - (downTitle ? 14 : 0);
+  const turned = async (str, cx, cy) => { const from = items.length; await label(str, cx, cy, B - T, 'center', 10, true); for (const i of items.slice(from)) i.rot = { a: 90, x: cx, y: cy }; };
+  if (upTitle) await turned(upTitle, x + 12, (T + B) / 2);
+  if (downTitle) await label(downTitle, (L + R) / 2, B + 22, R - L, 'center', 10, true);
+  const pos2 = q => B - (q - base2) / (high2 - base2) * (B - T);
+  if (other.length) {
+    for (let t = base2; t <= high2 + step2 / 2; t += step2) await label(+t.toPrecision(12), R + 4, pos2(t), 28, 'left');
+    if (rightTitle) await turned(rightTitle, x + w - 12, (T + B) / 2);
+  }
   const pos = q => flat ? L + (q - low) / (high - low) * (R - L) : B - (q - low) / (high - low) * (B - T);
   for (const t of ticks) {
     const p = pos(t);
@@ -100,13 +121,15 @@ export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf) 
         const base = stacked ? (q > 0 ? up[i] : down[i]) : 0, end = base + q; if (stacked) q > 0 ? up[i] = end : down[i] = end;
         const a = pos(base), b = pos(end), off = slot * i + slot * 0.15 + (stacked ? 0 : k * thick);
         items.push(flat ? box(Math.min(a, b), T + off, Math.abs(b - a), thick, s.color) : box(L + off, Math.min(a, b), thick, Math.abs(b - a), s.color));
+        if (s.labels && val(s.labels, 'showVal') === '1') await label(+q.toFixed(2), flat ? Math.max(a, b) + 3 : L + off + thick / 2, flat ? T + off + thick / 2 : Math.min(a, b) - 6, 44, flat ? 'left' : 'center', 8);
       }
     } else {
       const pts = [];
-      for (let i = 0; i < count; i++) { const q = v(s, i); if (q === null || q === undefined) continue; const end = stacked ? (lineUp[i] += q) : q; pts.push([scatter ? L + ((+s.cats[i] || 0) - xMin) / (xMax - xMin) * (R - L) : L + slot * (i + 0.5), pos(end)]); }
+      for (let i = 0; i < count; i++) { const q = v(s, i); if (q === null || q === undefined) continue; const end = stacked ? (lineUp[i] += q) : q; pts.push([scatter ? L + ((+s.cats[i] || 0) - xMin) / (xMax - xMin) * (R - L) : L + slot * (i + 0.5), (s.second ? pos2 : pos)(end)]); }
       if (!pts.length) continue;
       if (s.type === 'area') items.push(poly([[pts[0][0], pos(0)], ...pts, [pts[pts.length - 1][0], pos(0)]], s.color, null, 0, true));
       else if (!scatter) items.push(poly(pts, null, s.color, 2));
+      if (s.labels && val(s.labels, 'showVal') === '1') for (let i = 0, k = 0; i < count; i++) { const q = v(s, i); if (q !== null && q !== undefined) { await label(+q.toFixed(2), pts[k][0], pts[k][1] - 7, 44, 'center', 8); k++; } }
       if (scatter) { if (!kid(s.s, 'spPr', 'ln', 'noFill') && kid(s.s, 'spPr', 'ln', 'solidFill')) items.push(poly(pts, null, s.color, 1.5)); for (const p of pts) items.push(box(p[0] - 2, p[1] - 2, 4, 4, s.color)); }
     }
   }

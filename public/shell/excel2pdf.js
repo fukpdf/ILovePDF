@@ -4,6 +4,8 @@ import { setup, face, measure, write } from './word2pdf.js';
 import { fontKey } from './word2pdf-read.js';
 import { readXlsx, range, tint } from './excel2pdf-read.js';
 import { drawChart } from './excel2pdf-chart.js';
+import { calculator } from './excel2pdf-calc.js';
+import { conditional } from './excel2pdf-cf.js';
 
 const script = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => { s.remove(); rej(Error('A converter file could not be loaded. Check your connection once and try again.')); }; document.head.append(s); });
 const tick = () => new Promise(r => setTimeout(r));
@@ -25,8 +27,15 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
   }
   progress(5);
   const book = await readXlsx(buffer); progress(15);
-  const noValue = book.sheets.reduce((a, s) => a + s.noValue, 0);
-  if (noValue) notes.push(`${noValue} formula(s) with no saved result (open and save in Excel first)`);
+  // Work out formulas that were saved without a result.
+  let calc = null;
+  if (book.sheets.concat(book.others).some(q => q.rules.some(r => r.type === 'expression') || [...q.cells.values()].some(c => c.pending))) {
+    if (!window.FormulaParser) await script('/vendor/fast-formula-parser@1.0.19/parser.min.js');
+    calc = calculator(book, book.names);
+    const failed = calc.run();
+    if (failed) notes.push(`${failed} formula(s) that could not be calculated (open and save in Excel first)`);
+  }
+  check();
   let missing = false;
 
   const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-100000px;top:0;visibility:hidden';
@@ -124,10 +133,7 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
 
       // Table styles and conditional formats, laid over the cell's own style.
       const inArea = (a, r, c) => r >= a.r1 && r <= a.r2 && c >= a.c1 && c <= a.c2;
-      const numbers = areas_ => { const out = []; for (const cell of sheet.cells.values()) if (typeof cell.value === 'number' && areas_.some(a => inArea(a, cell.r, cell.c))) out.push(cell.value); return out; };
-      for (const rule of sheet.rules) if (rule.type === 'colorScale') { const v = numbers(rule.areas); rule.min = v.reduce((a, b) => Math.min(a, b), Infinity); rule.max = v.reduce((a, b) => Math.max(a, b), -Infinity); }
-      sheet.rules.sort((a, b) => b.priority - a.priority);
-      const literal = a => /^".*"$/.test(a) ? a.slice(1, -1) : a !== '' && !isNaN(a) ? +a : (g => g ? sheet.cells.get(key(g.r1, g.c1))?.value : undefined)(range(a));
+      const applyRules = conditional(sheet, calc);
       const styleOf = (cell, r, c) => {
         const xf = cell ? xfOf(cell) : book.xfs[sheet.rows.get(r)?.xf || colInfo(c)?.xf || 0];
         let s = xf;
@@ -136,20 +142,7 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
           const line = { w: 0.5, dash: 'solid', c: t.line };
           s = { ...s, border: { bottom: line, ...(r === t.area.r1 && { top: line }), ...s.border }, fill: s.fill || (head ? t.headFill : band ? t.band : null), font: head ? { ...s.font, b: true, color: t.headFill ? '#FFFFFF' : s.font.color } : s.font };
         }
-        const v = cell?.value;
-        if (v !== null && v !== undefined && v !== '') for (const rule of sheet.rules) {
-          if (!rule.areas.some(a => inArea(a, r, c))) continue;
-          if (rule.type === 'colorScale') {
-            if (typeof v !== 'number') continue;
-            const p = (v - rule.min) / (rule.max - rule.min || 1), n = rule.colors.length - 1, k = Math.min(n - 1, Math.floor(p * n)), t = p * n - k;
-            s = { ...s, fill: '#' + [1, 3, 5].map(i => Math.round(parseInt(rule.colors[k].substr(i, 2), 16) * (1 - t) + parseInt(rule.colors[k + 1].substr(i, 2), 16) * t).toString(16).padStart(2, '0')).join('') };
-            continue;
-          }
-          const [a, b] = rule.args.map(literal);
-          const hit = rule.type === 'containsText' ? String(v).toLowerCase().includes((rule.text || '').toLowerCase()) : { greaterThan: v > a, lessThan: v < a, equal: v == a, notEqual: v != a, greaterThanOrEqual: v >= a, lessThanOrEqual: v <= a, between: v >= a && v <= b, notBetween: v < a || v > b }[rule.op];
-          if (hit && rule.style) s = { ...s, fill: rule.style.fill || s.fill, font: { ...s.font, color: rule.style.color || s.font.color, b: rule.style.b || s.font.b, i: rule.style.i || s.font.i } };
-        }
-        return s;
+        return sheet.rules.length ? applyRules(s, cell, r, c) : s;
       };
       const shown = (cell, s) => {
         const v = cell.value;
@@ -209,7 +202,7 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
       }
 
       const lookup = ref => {
-        const i = ref.lastIndexOf('!'), name = ref.slice(0, i).replace(/^'|'$/g, '').replace(/''/g, "'"), s = book.sheets.find(q => q.name === name), g = range(ref.slice(i + 1));
+        const i = ref.lastIndexOf('!'), name = ref.slice(0, i).replace(/^'|'$/g, '').replace(/''/g, "'"), s = book.sheets.concat(book.others).find(q => q.name === name), g = range(ref.slice(i + 1));
         if (!s || !g || (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) > 2000) return null;
         const out = []; for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) out.push(s.cells.get(key(r, c))?.value ?? '');
         return out;
@@ -244,6 +237,10 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
             const cell = sheet.cells.get(key(ar, ac)), s = styleOf(cell, ar, ac);
             const box = { x: X[ac], y: Y[ar], w: X[bc + 1] - X[ac], h: Y[br + 1] - Y[ar] };
             if (s.fill) out.push({ k: 'bg', ...box, c: s.fill });
+            if (s.bar) out.push({ k: 'bg', x: box.x + 1, y: box.y + 1.5, w: Math.max(0.5, (box.w - 2) * s.bar.share), h: Math.max(1, box.h - 3), c: s.bar.color });
+            if (s.icon) out.push(s.icon(box.x + 2, box.y + box.h / 2, Math.min(9, box.h - 3)));
+            const dg = s.border.diagonal;
+            if (dg) for (const [use, y1, y2] of [[dg.down, 0, 1], [dg.up, 1, 0]]) if (use) out.push({ k: 'path', d: [Object.assign([box.x, box.y + box.h * y1], { first: true }), [box.x + box.w, box.y + box.h * y2]], stroke: dg.c, w: dg.w });
             if (P.grid) out.push({ k: 'path', d: [Object.assign([box.x, box.y], { first: true }), [box.x + box.w, box.y], [box.x + box.w, box.y + box.h], [box.x, box.y + box.h], [box.x, box.y]], stroke: '#C0C0C0', w: 0.25 });
             // the edges of a merged block come from the cells on its rim
             const end = m ? styleOf(sheet.cells.get(key(br, bc)), br, bc).border : s.border;
@@ -332,7 +329,7 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
             for (const i of f.items) add({ ...i, x: i.x + shift, x1: i.x1 + shift, x2: i.x2 + shift, ...(i.d && { d: i.d.map(q => Object.assign(q.map((v, j) => j % 2 ? v : v + shift), { first: q.first })) }), ...(i.clip && { clip: [i.clip[0] + shift, ...i.clip.slice(1)] }) }, false, { top: true, clip });
           }
         }
-        pages.push(page);
+        if (page.items.length) pages.push(page); // as Excel, no blank pages
         if (pages.length > 3000) throw Error('This workbook would make more than 3000 pages. Set a print area or "Fit to page" in Excel.');
       }
     }
