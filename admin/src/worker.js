@@ -258,6 +258,8 @@ async function api(req, env, url) {
     await env.DB.batch([...Object.entries(value).map(([k, v]) => stmt('INSERT INTO admin_settings VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2', k, JSON.stringify(v))), event(env, me, 'settings.changed', { meta: { before, after: value } })]);
     return json(value);
   }
+  // Restoring a backup, ads and tool switches need a fresh password and code.
+  if (((path === '/admin/api/import' && method === 'POST') || (path === '/admin/api/settings' && method === 'PUT' && ['ads', 'flags'].includes(body.key))) && !me.elevated) return reverify();
   if (path === '/admin/api/state' && method === 'GET') {
     const c = await config(env), show = (p, v, empty) => can(me, p) ? v() : empty;
     return json({ announcement: c.announcement, flags: c.flags, ads: c.ads, tools,
