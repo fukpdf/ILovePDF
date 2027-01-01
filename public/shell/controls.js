@@ -2,7 +2,10 @@
 (async () => {
   let c; try { const r = await fetch('/api/public/config'); if (!r.ok) return; c = await r.json(); } catch (e) { return; }
   // Website settings from the admin panel. Empty settings change nothing.
-  const site = c.site || {}, safe = u => /^(\/(?![\/\\])|https:\/\/)/.test(u || '');
+  // Preview: unsaved settings kept in this browser only, shown on /?preview=1.
+  let preview = null;
+  try { if (new URLSearchParams(location.search).has('preview')) preview = JSON.parse(localStorage.getItem('sitePreview')); } catch { preview = null; }
+  const site = preview || c.site || {}, safe = u => /^(\/(?![\/\\])|https:\/\/)/.test(u || '');
   // A scheduled window uses the visitor's clock and applies when a page is loaded.
   const now = Date.now(), scheduled = now >= Date.parse(site.maintenanceFrom) && now < Date.parse(site.maintenanceUntil);
   if (site.maintenance || scheduled) {
@@ -73,6 +76,11 @@
     if (tabs && site.hideCategories) tabs.style.display = 'none';
     if (article && site.hideArticle) article.style.display = 'none';
     if (article && tabs && site.articleFirst) main.insertBefore(article, tabs);
+    if (site.bannerText) {
+      const banner = document.createElement(safe(site.bannerLink) ? 'a' : 'div'); if (safe(site.bannerLink)) banner.href = site.bannerLink;
+      banner.textContent = site.bannerText; banner.style.cssText = 'display:block;margin:16px 0;padding:16px;border:2px solid var(--accent);border-radius:var(--r);text-align:center;font-weight:700;color:var(--ink)';
+      main.querySelector(':scope > header')?.after(banner);
+    }
     const parts = { categories: tabs, tools: main.querySelector(':scope > .grid'), text: article };
     if (site.sectionOrder) site.sectionOrder.split(',').forEach(k => { const part = parts[k.trim()]; if (part) main.append(part); });
   };
@@ -94,7 +102,7 @@
     return n;
   };
   const doc = main => {
-    const d = c.docs?.[location.pathname.replace(/\.html$/, '')], title = main.querySelector('h1');
+    const d = c.docs?.[location.pathname.replace(/\.html$/, '') + (/^\/page(\.html)?$/.test(location.pathname) ? '?p=' + new URLSearchParams(location.search).get('p') : '')], title = main.querySelector('h1');
     if (!d || !title) return;
     let top = title; while (top.parentElement !== main) top = top.parentElement;
     while (top.nextSibling) top.nextSibling.remove();

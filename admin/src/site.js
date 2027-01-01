@@ -20,6 +20,7 @@ export const FIELDS = [
   ['contactEmail', 'General', 'Contact email', 'email', true], ['supportEmail', 'General', 'Support email', 'email', true],
   ['primaryColor', 'Branding', 'Primary colour (#rrggbb)', 'color', true], ['textColor', 'Branding', 'Text colour (#rrggbb)', 'color', true],
   ['bgColor', 'Branding', 'Background colour (#rrggbb)', 'color', true], ['secondaryColor', 'Branding', 'Secondary colour (#rrggbb)', 'color', true], ['font', 'Branding', 'Font: system, serif or mono', 'font', true, true],
+  ['bannerText', 'Homepage', 'Promotional banner: text', 'text', true], ['bannerLink', 'Homepage', 'Promotional banner: link', 'url', true],
   ['footerLogo', 'Footer', 'Footer logo address', 'url', true, true], ['sectionOrder', 'Homepage', 'Section order, e.g. tools, categories, text', 'order', true, true],
   ['radius', 'Branding', 'Corner roundness (0-24)', 'radius', true], ['logo', 'Branding', 'Logo address', 'url', true],
   ['heroButtonLabel', 'Homepage', 'Button under the heading: label', 'text', true], ['heroButtonLink', 'Homepage', 'Button under the heading: address', 'url', true],
