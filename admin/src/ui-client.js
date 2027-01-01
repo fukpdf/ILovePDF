@@ -96,6 +96,7 @@ async function sitePage(){const d=await api('site');let adv=false;try{adv=localS
 const shown=d.fields.filter(f=>adv||!f.advanced),inputs={},groups={};
 const localTime=v=>v?new Date(new Date(v)-new Date(v).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
 for(const f of shown){const[x,i]=field(f.label,f.type==='datetime'?localTime(d.values[f.key]):d.values[f.key],f.type==='bool'?'checkbox':f.type==='datetime'?'datetime-local':f.type==='menu'?'area':'text');if(f.type==='menu'){i.rows=5;i.style.cssText='width:100%;box-sizing:border-box'}inputs[f.key]=i;(groups[f.group]=groups[f.group]||[]).push(el('div',{},x,el('small',{textContent:(f.live?'Shown on the website within about a minute.':'Saved only. Not shown on the website yet.')+(adv?' Key: '+f.key:'')})))}
+const collect=()=>({...d.values,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.type==='checkbox'?i.checked:i.type==='datetime-local'&&i.value?new Date(i.value).toISOString():i.value]))});
 let dirty=false;const mark=()=>{dirty=true};window.onbeforeunload=()=>dirty&&location.hash==='#site'?true:undefined;
 const save=values=>run(async()=>{const v=values();if(v.maintenance&&!d.values.maintenance&&!confirm('Visitors will see the maintenance screen. Continue?'))return;await api('site','PUT',v);dirty=false;await draw();msg('Website settings saved.')});
 const[sx,sq]=field('Search settings','');
@@ -105,14 +106,20 @@ return[el('div',{className:'grid'},...Object.entries(d.summary).map(([k,v])=>car
 el('button',{textContent:adv?'Switch to Simple Mode':'Switch to Advanced Mode',onclick:run(async()=>{try{localStorage.setItem('adminAdvanced',adv?'0':'1')}catch(e){}await draw()})}),
 sx,el('div',{oninput:mark,onchange:mark},...cards),
 el('button',{textContent:'Preview maintenance screen',onclick:()=>{const box=el('dialog',{},el('p',{textContent:inputs.maintenanceMessage.value||'We are doing maintenance. Please come back soon.'}),el('button',{textContent:'Close preview',onclick:()=>box.remove()}));document.body.append(box);box.showModal()}}),
-el('button',{className:'go',textContent:'Save website settings',onclick:save(()=>({...d.values,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.type==='checkbox'?i.checked:i.type==='datetime-local'&&i.value?new Date(i.value).toISOString():i.value]))}))}),
+el('button',{textContent:'Save as draft',onclick:run(async()=>{await api('site','PUT',{...collect(),draftOnly:true});dirty=false;await draw();msg('Draft saved. The website is unchanged.')})}),
+d.draft?el('button',{textContent:'Load draft into the form',onclick:()=>{for(const[k,i]of Object.entries(inputs)){if(i.type==='checkbox')i.checked=d.draft[k];else i.value=i.type==='datetime-local'?localTime(d.draft[k]):d.draft[k]}dirty=true;msg('Draft loaded. Save to publish it.')}}):null,
+el('button',{className:'go',textContent:'Save website settings',onclick:save(()=>collect())}),
 card('Version history',table(['Time','By','Maintenance','Notice',''],d.versions.map(v=>[when(v.ts),v.actor,v.values.maintenance?'On':'Off',v.values.notice||'-',el('button',{textContent:'Restore',onclick:save(()=>v.values)})])))]}
 async function cardsPage(){S=await api('state');
 const rows=S.tools.map(([id,name,url])=>{const c=S.cards[url]||{},[a,n]=field('Name on homepage',c.name||''),[b,t]=field('Short description',c.text||''),[d,p]=field('Position (1 = first, empty = normal)',c.position||'','number'),[e,h]=field('Hide from homepage',c.hidden,'checkbox'),[g,star]=field('Featured (star badge)',c.featured,'checkbox');
-return{url,name,n,t,p,h,star,box:el('details',{className:'card'},el('summary',{textContent:name+(S.cards[url]?' (changed)':'')}),a,b,d,e,g)}});
+const cat=el('select',{ariaLabel:'Category'},...['','Organize PDFs','Compress & Optimize','Convert From PDF','Convert To PDF','Edit & Annotate','Security','Image Tools','Advanced Tools'].map(v=>el('option',{value:v,textContent:v||'Original category',selected:v===(c.category||'')})));
+return{url,name,n,t,p,h,star,cat,box:el('details',{className:'card'},el('summary',{textContent:name+(S.cards[url]?' (changed)':'')}),a,b,d,e,g,el('label',{},'Category ',cat))}});
+const order=[...rows].sort((a,b)=>(+a.p.value||1000)-(+b.p.value||1000)),list=el('div');list.append(...order.map(r=>r.box));let dragged;
+for(const r of rows){r.box.draggable=true;r.box.ondragstart=()=>{dragged=r.box};r.box.ondragover=e=>e.preventDefault();
+r.box.ondrop=e=>{e.preventDefault();if(!dragged||dragged===r.box)return;const now=[...list.children];list.insertBefore(dragged,now.indexOf(dragged)<now.indexOf(r.box)?r.box.nextSibling:r.box);[...list.children].forEach((box,n)=>{rows.find(x=>x.box===box).p.value=n+1});msg('Order changed. Save to apply.')}}
 const[x,q]=field('Search tools','');q.oninput=()=>rows.forEach(r=>r.box.hidden=!r.name.toLowerCase().includes(q.value.toLowerCase()));
-return[para('Changes only how tools look on the homepage. Their pages keep working. Empty fields keep the original.'),x,...rows.map(r=>r.box),
-el('button',{className:'go',textContent:'Save tool cards',onclick:run(async()=>{await api('settings','PUT',{key:'cards',value:Object.fromEntries(rows.map(r=>[r.url,{name:r.n.value,text:r.t.value,position:+r.p.value,hidden:r.h.checked,featured:r.star.checked}]))});await draw();msg('Tool cards saved.')})})]}
+return[para('Drag a tool to reorder (mouse), or type a position. Changes only the homepage. Empty fields keep the original.'),x,list,
+el('button',{className:'go',textContent:'Save tool cards',onclick:run(async()=>{await api('settings','PUT',{key:'cards',value:Object.fromEntries(rows.map(r=>[r.url,{name:r.n.value,text:r.t.value,position:+r.p.value,hidden:r.h.checked,featured:r.star.checked,category:r.cat.value}]))});await draw();msg('Tool cards saved.')})})]}
 // Same small format as the website: ## heading, - list item, [label](link), blank line between paragraphs.
 function docNodes(text){const inline=(tag,line)=>{const n=el(tag),parts=line.split(/\[([^\]]+)\]\(((?:\/(?!\/)|https:\/\/|mailto:)[^)\s]*)\)/);
 for(let i=0;i<parts.length;i+=3){n.append(parts[i]);if(parts[i+1])n.append(el('a',{href:parts[i+2],target:'_blank',rel:'noopener',textContent:parts[i+1]}))}return n};

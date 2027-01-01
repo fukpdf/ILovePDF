@@ -19,12 +19,15 @@ export const FIELDS = [
   ['siteName', 'General', 'Website name', 'text', true], ['tagline', 'General', 'Tagline (shown in footer)', 'text', true], ['description', 'General', 'Description', 'text'],
   ['contactEmail', 'General', 'Contact email', 'email', true], ['supportEmail', 'General', 'Support email', 'email', true],
   ['primaryColor', 'Branding', 'Primary colour (#rrggbb)', 'color', true], ['textColor', 'Branding', 'Text colour (#rrggbb)', 'color', true],
-  ['bgColor', 'Branding', 'Background colour (#rrggbb)', 'color', true], ['radius', 'Branding', 'Corner roundness (0-24)', 'radius', true], ['logo', 'Branding', 'Logo address', 'url', true],
+  ['bgColor', 'Branding', 'Background colour (#rrggbb)', 'color', true], ['secondaryColor', 'Branding', 'Secondary colour (#rrggbb)', 'color', true], ['font', 'Branding', 'Font: system, serif or mono', 'font', true, true],
+  ['footerLogo', 'Footer', 'Footer logo address', 'url', true, true], ['sectionOrder', 'Homepage', 'Section order, e.g. tools, categories, text', 'order', true, true],
+  ['radius', 'Branding', 'Corner roundness (0-24)', 'radius', true], ['logo', 'Branding', 'Logo address', 'url', true],
   ['heroButtonLabel', 'Homepage', 'Button under the heading: label', 'text', true], ['heroButtonLink', 'Homepage', 'Button under the heading: address', 'url', true],
   ['seoTitle', 'SEO', 'Homepage browser title', 'text', true, true], ['seoDescription', 'SEO', 'Homepage meta description', 'text', true, true]
 ].map(([key, group, label, type, live = false, advanced = false]) => ({ key, group, label, type, live, advanced }));
 
-const CHECK = { url: /^(\/(?![\/\\])|https:\/\/)[^\s"'<>\\]*$/, email: /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/, color: /^#[0-9a-f]{6}$/i, radius: /^(1?\d|2[0-4])$/ };
+const CHECK = { url: /^(\/(?![\/\\])|https:\/\/)[^\s"'<>\\]*$/, email: /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/, color: /^#[0-9a-f]{6}$/i, radius: /^(1?\d|2[0-4])$/, font: /^(system|serif|mono)$/,
+  order: /^(?!.*\b(categories|tools|text)\b.*\b\1\b)(categories|tools|text)(, ?(categories|tools|text)){2}$/ };
 export function cleanSite(v) {
   const out = Object.fromEntries(FIELDS.map(({ key, label, type }) => {
     if (type === 'bool') return [key, v?.[key] === true];
