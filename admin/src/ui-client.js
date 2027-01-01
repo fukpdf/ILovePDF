@@ -66,6 +66,7 @@ el('div',{className:'grid'},card('Website statistics',para('Not connected yet. N
 website:['WEBSITE','Website Management','website.view',()=>soon('A visual builder for your website.',['Homepage, header and footer editing','Preview and rollback'],card('Already available',el('p',{},go('content','Pages and SEO text'))))],
 content:['WEBSITE','Pages and SEO text','website.view',()=>content.Content()],
 site:['WEBSITE','Website Settings','website.publish',sitePage],
+cards:['WEBSITE','Tool Names & Order','tools.configure',cardsPage],
 announcement:['WEBSITE','Announcement','website.publish',()=>content.Announcement()],
 ads:['WEBSITE','Ads','ads.configure',()=>content.Ads()],
 inbox:['WEBSITE','Inbox','inbox.view',async()=>{S=await api('state');return content.Inbox()}],
@@ -95,11 +96,20 @@ const shown=d.fields.filter(f=>adv||!f.advanced),inputs={},groups={};
 for(const f of shown){const[x,i]=field(f.label,d.values[f.key],f.type==='bool'?'checkbox':'text');inputs[f.key]=i;(groups[f.group]=groups[f.group]||[]).push(el('div',{},x,el('small',{textContent:(f.live?'Shown on the website within about a minute.':'Saved only. Not shown on the website yet.')+(adv?' Key: '+f.key:'')})))}
 let dirty=false;const mark=()=>{dirty=true};window.onbeforeunload=()=>dirty&&location.hash==='#site'?true:undefined;
 const save=values=>run(async()=>{const v=values();if(v.maintenance&&!d.values.maintenance&&!confirm('Visitors will see the maintenance screen. Continue?'))return;await api('site','PUT',v);dirty=false;await draw();msg('Website settings saved.')});
+const[sx,sq]=field('Search settings','');
+const cards=Object.entries(groups).map(([g,items])=>card(g,...items));
+sq.oninput=()=>{const t=sq.value.toLowerCase();cards.forEach(c=>{const all=c.querySelector('h2,h3').textContent.toLowerCase().includes(t);let any=all;[...c.children].slice(1).forEach(r=>{const ok=all||r.textContent.toLowerCase().includes(t);r.hidden=!ok;any=any||ok});c.hidden=!any})};
 return[el('div',{className:'grid'},...Object.entries(d.summary).map(([k,v])=>card(k,el('span',{className:'big',textContent:String(v)})))),
 el('button',{textContent:adv?'Switch to Simple Mode':'Switch to Advanced Mode',onclick:run(async()=>{try{localStorage.setItem('adminAdvanced',adv?'0':'1')}catch(e){}await draw()})}),
-el('div',{oninput:mark,onchange:mark},...Object.entries(groups).map(([g,items])=>card(g,...items))),
+sx,el('div',{oninput:mark,onchange:mark},...cards),
 el('button',{className:'go',textContent:'Save website settings',onclick:save(()=>({...d.values,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.type==='checkbox'?i.checked:i.value]))}))}),
 card('Version history',table(['Time','By','Maintenance','Notice',''],d.versions.map(v=>[when(v.ts),v.actor,v.values.maintenance?'On':'Off',v.values.notice||'-',el('button',{textContent:'Restore',onclick:save(()=>v.values)})])))]}
+async function cardsPage(){S=await api('state');
+const rows=S.tools.map(([id,name,url])=>{const c=S.cards[url]||{},[a,n]=field('Name on homepage',c.name||''),[b,t]=field('Short description',c.text||''),[d,p]=field('Position (1 = first, empty = normal)',c.position||'','number'),[e,h]=field('Hide from homepage',c.hidden,'checkbox');
+return{url,name,n,t,p,h,box:el('details',{className:'card'},el('summary',{textContent:name+(S.cards[url]?' (changed)':'')}),a,b,d,e)}});
+const[x,q]=field('Search tools','');q.oninput=()=>rows.forEach(r=>r.box.hidden=!r.name.toLowerCase().includes(q.value.toLowerCase()));
+return[para('Changes only how tools look on the homepage. Their pages keep working. Empty fields keep the original.'),x,...rows.map(r=>r.box),
+el('button',{className:'go',textContent:'Save tool cards',onclick:run(async()=>{await api('settings','PUT',{key:'cards',value:Object.fromEntries(rows.map(r=>[r.url,{name:r.n.value,text:r.t.value,position:+r.p.value,hidden:r.h.checked}]))});await draw();msg('Tool cards saved.')})})]}
 async function policiesPage(){const d=await api('policies'),boss=ME.role==='super_admin';
 const inputs=Object.entries(d.rules).map(([k,[label,min,max,impact]])=>{const[x,i]=field(label+' ('+min+'-'+max+')',d.values[k],'number');return{k,i,x:el('div',{},x,el('small',{textContent:impact}))}});
 const save=values=>run(async()=>{const v=values();const r=await api('policies','PUT',v);await draw();msg(r.pending?'Looser limits need approval. Request sent.':'Policy saved.')});

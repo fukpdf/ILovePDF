@@ -34,6 +34,15 @@
     if (title && site.heroTitle) title.textContent = site.heroTitle;
     if (sub && site.heroText) sub.textContent = site.heroText;
   };
+  const cards = main => main.querySelectorAll('a.tool').forEach(a => {
+    const o = c.cards?.[a.getAttribute('href')]; if (!o) return;
+    const title = a.querySelector('h2'), info = a.querySelector('p');
+    if (title && o.name) title.textContent = o.name;
+    if (info && o.text) info.textContent = o.text;
+    if (o.position) a.style.order = o.position - 1000;
+    // style, not the hidden attribute: the homepage search toggles that one.
+    if (o.hidden) a.style.display = 'none';
+  });
   const send = (event, tool) => fetch('/api/public/event', { method: 'POST', body: JSON.stringify({ event, tool }), keepalive: true }).catch(() => {});
   const box = 'margin:16px auto;max-width:560px;padding:16px;border:1px solid #f38020;border-radius:10px;background:#fff7ee;color:#0f172a;text-align:center';
   let seen, last;
@@ -52,7 +61,7 @@
     const tool = main.dataset.tool || (location.pathname === '/' ? 'home' : '');
     if (main !== seen) {
       seen = main; last = '';
-      hero(main);
+      hero(main); cards(main);
       if (tool) send('view', tool);
       const f = c.flags?.[main.dataset.tool];
       if (f) { const p = document.createElement('p'); p.style.cssText = box; p.textContent = f.note || 'This tool is temporarily unavailable.'; main.prepend(p); if (f.off) { p.dataset.note = ''; main.dataset.off = ''; } }

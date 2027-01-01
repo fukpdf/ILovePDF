@@ -1,4 +1,4 @@
-# Phase 3 (parts 1 and 2). Not deployed; verified locally only.
+# Phase 3 (parts 1 to 3). Not deployed; verified locally only.
 
 ## Audit
 Already present: pages/SEO text drafts, announcement, ads, tool switches, inbox, backup, public config endpoint. The website loads `public/shell/controls.js`, which now also applies website settings.
@@ -8,13 +8,15 @@ Already present: pages/SEO text drafts, announcement, ads, tool switches, inbox,
 - Website Settings screen: Simple and Advanced modes, a few real summary figures.
 - Live on the website: notice bar, notice link, favicon, maintenance screen (turning it on or off needs fresh verification). All empty/off by default.
 - Also live: homepage heading and text, one extra header link, footer copyright line and social links. Empty keeps the website as it is. These are applied by page script, so search engines and no-script visitors may see the original text.
+- Tool Names & Order: homepage card name, description, position and hide. Presentation only; tool pages keep working.
+- Search on Website Settings and the tool screen.
 - Maintenance is a screen shown by page script. It does not block the server or files, and needs JavaScript. The admin panel is unaffected.
 
 ## Saved only (not yet shown on the website)
 Name, tagline, description, emails, colour, logo, default SEO title and description.
 
 ## Not done
-Configurable dashboard widgets, full header/footer navigation editing, homepage sections and ordering, legal pages editor, extra tool settings (labels, order, categories), setting search, maintenance schedule and preview, two-person approval for settings, the other Phase 3 documents.
+Configurable dashboard widgets, full header/footer navigation editing, homepage sections and ordering, legal pages editor, tool categories and featured flag, maintenance schedule and preview, two-person approval for settings, the other Phase 3 documents.
 
 ## Database
 New table `admin_site_versions`; re-run the schema command.
