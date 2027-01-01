@@ -67,6 +67,7 @@ website:['WEBSITE','Website Management','website.view',()=>soon('A visual builde
 content:['WEBSITE','Pages and SEO text','website.view',()=>content.Content()],
 site:['WEBSITE','Website Settings','website.publish',sitePage],
 cards:['WEBSITE','Tool Names & Order','tools.configure',cardsPage],
+docs:['WEBSITE','Legal Pages','website.edit',docsPage],
 announcement:['WEBSITE','Announcement','website.publish',()=>content.Announcement()],
 ads:['WEBSITE','Ads','ads.configure',()=>content.Ads()],
 inbox:['WEBSITE','Inbox','inbox.view',async()=>{S=await api('state');return content.Inbox()}],
@@ -110,6 +111,18 @@ return{url,name,n,t,p,h,box:el('details',{className:'card'},el('summary',{textCo
 const[x,q]=field('Search tools','');q.oninput=()=>rows.forEach(r=>r.box.hidden=!r.name.toLowerCase().includes(q.value.toLowerCase()));
 return[para('Changes only how tools look on the homepage. Their pages keep working. Empty fields keep the original.'),x,...rows.map(r=>r.box),
 el('button',{className:'go',textContent:'Save tool cards',onclick:run(async()=>{await api('settings','PUT',{key:'cards',value:Object.fromEntries(rows.map(r=>[r.url,{name:r.n.value,text:r.t.value,position:+r.p.value,hidden:r.h.checked}]))});await draw();msg('Tool cards saved.')})})]}
+// Same small format as the website: ## heading, - list item, [label](link), blank line between paragraphs.
+function docNodes(text){const inline=(tag,line)=>{const n=el(tag),parts=line.split(/\[([^\]]+)\]\(((?:\/(?!\/)|https:\/\/|mailto:)[^)\s]*)\)/);
+for(let i=0;i<parts.length;i+=3){n.append(parts[i]);if(parts[i+1])n.append(el('a',{href:parts[i+2],target:'_blank',rel:'noopener',textContent:parts[i+1]}))}return n};
+return text.split(/\n\s*\n/).map(b=>b.trim()).filter(Boolean).map(b=>b.startsWith('## ')?inline('h2',b.slice(3)):b.startsWith('- ')?el('ul',{},...b.split('\n').map(l=>inline('li',l.replace(/^- /,'')))):inline('p',b))}
+async function docsPage(){const d=await api('docs');
+return[para('Publishing replaces the whole text of that page. Copy the current text first. Use ## for headings, - for lists and [label](/page) for links.'),
+...d.pages.map(path=>{const cur=d.drafts[path]||d.published[path]||{title:'',body:''},[a,title]=field('Page title',cur.title),body=el('textarea',{value:cur.body,rows:12,style:'width:100%;box-sizing:border-box',ariaLabel:'Page text'}),preview=el('div');
+const send=(action,done)=>run(async()=>{if(action!=='draft'&&!confirm(action==='publish'?'Publish to the website?':'Show the original page again?'))return;await api('docs','PUT',{path,action,title:title.value,body:body.value});await draw();msg(done)});
+return el('details',{className:'card'},el('summary',{textContent:path+(d.published[path]?' (custom text live)':d.drafts[path]?' (draft)':' (original)')}),a,body,el('div',{className:'row'},
+el('button',{textContent:'Preview',onclick:()=>preview.replaceChildren(el('h1',{textContent:title.value}),...docNodes(body.value))}),el('button',{textContent:'Save draft',onclick:send('draft','Draft saved.')}),
+el('button',{className:'go',textContent:'Publish',onclick:send('publish','Page published.')}),d.published[path]?el('button',{className:'danger',textContent:'Use original',onclick:send('original','Original page restored.')}):null),preview,
+...d.versions.filter(v=>v.path===path).map(v=>el('button',{textContent:'Load version: '+when(v.ts)+' by '+v.actor,onclick:()=>{title.value=v.data.title;body.value=v.data.body}})))})]}
 async function policiesPage(){const d=await api('policies'),boss=ME.role==='super_admin';
 const inputs=Object.entries(d.rules).map(([k,[label,min,max,impact]])=>{const[x,i]=field(label+' ('+min+'-'+max+')',d.values[k],'number');return{k,i,x:el('div',{},x,el('small',{textContent:impact}))}});
 const save=values=>run(async()=>{const v=values();const r=await api('policies','PUT',v);await draw();msg(r.pending?'Looser limits need approval. Request sent.':'Policy saved.')});

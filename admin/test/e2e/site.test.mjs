@@ -30,6 +30,11 @@ test('website settings', { timeout: 280000 }, async t => {
   assert.equal((await a('settings', 'PUT', { key: 'cards', value: chosen })).status, 200);
   const saved = (await (await fetch(server.url + '/api/public/config')).json()).cards;
   assert.deepEqual(Object.keys(saved).sort(), ['/merge-pdf', '/split-pdf']);
+  const legal = { path: '/privacy', title: 'Our Privacy', body: '## Files\n\nFiles stay <img src=x onerror=alert(1)> here. [Terms](/terms)\n\n- one\n- two' };
+  assert.equal((await a('docs', 'PUT', { ...legal, path: '/index', action: 'draft' })).status, 400);
+  assert.equal((await a('docs', 'PUT', { ...legal, action: 'draft' })).status, 200);
+  assert.deepEqual((await (await fetch(server.url + '/api/public/config')).json()).docs, {}, 'drafts stay private');
+  assert.equal((await a('docs', 'PUT', { ...legal, action: 'publish' })).status, 200);
   if (!process.env.CHROMIUM_PATH) return;
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
@@ -72,6 +77,14 @@ test('website settings', { timeout: 280000 }, async t => {
   assert.equal(await home.locator('a.tool[href="/merge-pdf"]').isVisible(), false, 'search keeps hidden cards hidden');
   await home.locator('input#q').fill('');
   await home.screenshot({ path: join(process.env.SHOTS || '.', '24-tool-cards.png') });
+  await home.goto(server.url + '/privacy');
+  await home.getByRole('heading', { name: 'Our Privacy' }).waitFor();
+  await home.getByRole('heading', { name: 'Files', exact: true }).waitFor();
+  assert.equal(await home.locator('main img[src="x"]').count(), 0, 'markup stays text');
+  const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  await home.getByText('Last updated: ' + today).waitFor();
+  assert.equal(await home.locator('main h2').count(), 1, 'old text is gone');
+  await home.screenshot({ path: join(process.env.SHOTS || '.', '26-privacy.png') });
   await home.goto(server.url + '/merge-pdf');
   await home.locator('footer').getByText('© My Company').waitFor();
   assert.equal(await home.getByText('My new heading').count(), 0, 'homepage heading stays on the homepage');
@@ -86,6 +99,10 @@ test('website settings', { timeout: 280000 }, async t => {
   assert.equal(await page.getByLabel('Website name').isVisible(), false);
   assert.ok(await page.getByLabel('Copyright line').isVisible());
   await page.getByLabel('Search settings').fill('');
+  await page.goto(server.url + '/admin#docs');
+  await page.getByText('/privacy (custom text live)').click();
+  await page.getByRole('button', { name: 'Preview' }).filter({ visible: true }).click();
+  await shot(page, '27-legal-editor');
   await page.goto(server.url + '/admin#cards');
   await page.getByText('Split (changed)').click();
   await shot(page, '25-tool-editor');
