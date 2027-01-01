@@ -17,11 +17,12 @@ onmessage=async({data:{files,rot}})=>{try{
   // 0 = clean, 3 = finished with warnings (qpdf repaired a damaged file)
   const call=args=>{lines=[];let code;try{code=q.callMain(args)}catch(e){if(typeof e?.status!=='number')throw e;code=e.status}if(code!==0&&code!==3)throw new Error('A file is password protected or damaged.')};
   const count=path=>{call(['--show-npages',path]);const n=Number(lines[lines.length-1]);if(!(n>0))throw new Error('A file has no readable pages.');return n};
-  q.FS.mkdir('/in');for(let i=0;i<files.length;i++)q.FS.writeFile(`/in/${i}.pdf`,new Uint8Array(await files[i].arrayBuffer()),{canOwn:true});
+  // Inputs are mounted, not copied: qpdf reads them from the device's disk as it needs them.
+  q.FS.mkdir('/in');q.FS.mount(q.WORKERFS,{blobs:files.map((data,i)=>({name:`${i}.pdf`,data}))},'/in');
   const args=['--empty','--stream-data=preserve','--pages'],turns={},marks=[];let total=0;
-  for(let i=0;i<files.length;i++){const path=`/in/${i}.pdf`;let n;
+  for(let i=0;i<files.length;i++){let path=`/in/${i}.pdf`,n;
     try{n=count(path)}catch(e){
-      try{q.FS.writeFile(path,await repair(await files[i].arrayBuffer()));n=count(path)}
+      try{path=`/fixed-${i}.pdf`;q.FS.writeFile(path,await repair(await files[i].arrayBuffer()));n=count(path)}
       catch(_){throw new Error(`${files[i].name} is password protected or too damaged to merge safely.`)}}
     args.push(path,'1-z');
     marks.push(...moveBookmarks(readBookmarks(q,call,path),p=>p===null||p>=n?undefined:total+p));
