@@ -1,0 +1,19 @@
+header.top{position:relative;z-index:30}header.top .pill{display:none}
+header.top .actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.hm{position:relative}.hm>summary{list-style:none;cursor:pointer;white-space:nowrap;padding:9px 13px;border-radius:10px;background:#f38020;color:#0f172a;font-weight:700;font-size:14px}.hm>summary::-webkit-details-marker{display:none}.hm>summary::after{content:" ▾"}
+.hm .menu{position:absolute;right:0;top:calc(100% + 8px);width:230px;max-height:70vh;overflow:auto;background:#fff;border:1px solid #f3c89c;border-radius:16px;box-shadow:0 16px 40px rgb(15 23 42/.18);padding:8px;text-align:left}
+header.top .menu a,.menu span{display:block;padding:9px 12px;border-radius:10px;color:#0f172a;text-decoration:none;font:500 14px/1.4 UI,Inter,system-ui,sans-serif}
+header.top .menu a:hover,header.top .menu a:focus-visible{background:#fff1e3}.menu span{color:#64748b}
+.menu small{float:right;font-size:12px;color:#9a4308}
+header.top button.find{display:grid;place-items:center;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;border:1.5px solid #f38020;background:#fff;color:#0f172a;cursor:pointer}
+.findbar{position:absolute;left:0;right:0;top:100%;padding:10px 14px}.findbar[hidden]{display:none}
+.findbar .box{max-width:560px;margin:0 auto}
+.liquid{position:relative;overflow:hidden;isolation:isolate;border-radius:99px;border:2px solid #f38020;background:#fff;box-shadow:0 10px 30px rgb(15 23 42/.16)}
+.liquid::before{content:"";position:absolute;z-index:-1;left:50%;top:68%;width:900px;height:900px;margin-left:-450px;border-radius:46%;background:#f9ad3f;opacity:.28}
+.liquid input{display:block;width:100%;box-sizing:border-box;border:0;background:transparent;padding:14px 22px;font:500 16px UI,Inter,system-ui,sans-serif;color:#0f172a;outline:0}
+.liquid:focus-within{box-shadow:0 0 0 4px rgb(243 128,32/.25);box-shadow:0 0 0 4px #fde3c8}
+.findbar .out{margin-top:8px}.findbar .out:empty{display:none}.findbar .out{background:#fff;border:1px solid #f3c89c;border-radius:18px;padding:8px;box-shadow:0 16px 40px rgb(15 23 42/.18);max-height:55vh;overflow:auto}
+.findbar .out button{border:0;background:none;padding:8px 12px;color:#1d4ed8;font:italic 700 14px UI,Inter,sans-serif;cursor:pointer}
+@media(prefers-reduced-motion:no-preference){.liquid::before{animation:hdr-liquid 8s linear infinite}.findbar:not([hidden]) .box{animation:hdr-pop .25s ease-out}@keyframes hdr-liquid{to{transform:rotate(360deg)}}@keyframes hdr-pop{from{opacity:0;transform:scale(.9)}}}
+@media(max-width:400px){header.top .wrap{gap:6px}header.top .logo{font-size:16px}header.top .logo img{width:32px;height:32px}.hm>summary{padding:8px 9px;font-size:13px}header.top .actions{gap:5px}.hm .menu{right:-46px}}
+header.top .findbar .out a{display:block;padding:10px 12px;border-radius:10px;color:#0f172a;text-decoration:none;font:500 14px/1.4 UI,Inter,system-ui,sans-serif;text-align:left}header.top .findbar .out a:hover{background:#fff1e3}header.top .findbar .out button{display:block}
