@@ -43,6 +43,26 @@
     // style, not the hidden attribute: the homepage search toggles that one.
     if (o.hidden) a.style.display = 'none';
   });
+  // Custom text for the legal pages. Everything is inserted as text, never as HTML.
+  const inline = (tag, line) => {
+    const n = document.createElement(tag), parts = line.split(/\[([^\]]+)\]\(((?:\/(?!\/)|https:\/\/|mailto:)[^)\s]*)\)/);
+    for (let i = 0; i < parts.length; i += 3) { n.append(parts[i]); if (parts[i + 1]) link(n, parts[i + 2], parts[i + 1]); }
+    return n;
+  };
+  const doc = main => {
+    const d = c.docs?.[location.pathname.replace(/\.html$/, '')], title = main.querySelector('h1');
+    if (!d || !title) return;
+    let top = title; while (top.parentElement !== main) top = top.parentElement;
+    while (top.nextSibling) top.nextSibling.remove();
+    title.textContent = d.title;
+    const stamp = [...top.querySelectorAll('p')].find(p => p.textContent.trim().startsWith('Last updated'));
+    if (stamp && d.updated) stamp.textContent = 'Last updated: ' + new Date(d.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    main.append(...d.body.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).map(b => {
+      if (b.startsWith('## ')) return inline('h2', b.slice(3));
+      if (!b.startsWith('- ')) return inline('p', b);
+      const list = document.createElement('ul'); list.append(...b.split('\n').map(l => inline('li', l.replace(/^- /, '')))); return list;
+    }));
+  };
   const send = (event, tool) => fetch('/api/public/event', { method: 'POST', body: JSON.stringify({ event, tool }), keepalive: true }).catch(() => {});
   const box = 'margin:16px auto;max-width:560px;padding:16px;border:1px solid #f38020;border-radius:10px;background:#fff7ee;color:#0f172a;text-align:center';
   let seen, last;
@@ -61,7 +81,7 @@
     const tool = main.dataset.tool || (location.pathname === '/' ? 'home' : '');
     if (main !== seen) {
       seen = main; last = '';
-      hero(main); cards(main);
+      hero(main); cards(main); doc(main);
       if (tool) send('view', tool);
       const f = c.flags?.[main.dataset.tool];
       if (f) { const p = document.createElement('p'); p.style.cssText = box; p.textContent = f.note || 'This tool is temporarily unavailable.'; main.prepend(p); if (f.off) { p.dataset.note = ''; main.dataset.off = ''; } }
