@@ -176,3 +176,4 @@ button:active,.btn:active{transform:scale(.98)}
 @media(prefers-reduced-motion:no-preference){.chips button::before{animation:liquid 6s linear infinite}@keyframes liquid{to{transform:rotate(360deg)}}}
 @media(prefers-reduced-motion:reduce){.chips button::before{transition:none}}
 main .chips{height:auto;max-height:none;overflow:visible;background:none;border:0;padding:6px 0 14px}
+.chips button[aria-pressed=true]{background:var(--k)}

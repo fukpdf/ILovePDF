@@ -67,7 +67,6 @@ main .plate:has(#q) .plate-deco i svg{width:48px!important;height:38px!important
 .legal-card h2{font-size:19px;margin:0 0 10px;text-align:left}
 .legal .legal-card p{font-size:15.5px;line-height:1.7;color:#334155;margin:0 0 10px;text-align:left;max-width:none}.legal .legal-card p:last-child{margin:0}
 main .legal section.legal-card{background:var(--t);border:0;border-left:5px solid var(--c);margin:0;padding:20px}
-main .gbadge,.gbadge{font-size:12px}
 /* About: colour accents */
 main .about-grid .about-card{--c:#e8740c;--t:#fff7ef;background:var(--t);border:0;border-top:5px solid var(--c)}
 main .about-grid .about-card:nth-child(2){--c:#15803d;--t:#f0faf3}main .about-grid .about-card:nth-child(3){--c:#6d3fd6;--t:#f5f2ff}main .about-grid .about-card:nth-child(4){--c:#1d6fd6;--t:#eff6ff}

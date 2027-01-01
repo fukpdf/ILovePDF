@@ -857,7 +857,7 @@ function loadMobileNav() {
 const SHARED_HEADER_HTML = `<header class="site-header">
     <div class="header-inner">
       <a href="/" class="brand" aria-label="ILovePDF home">
-        <span class="brand-mark"><i data-lucide="file-text"></i></span>
+        <img class="brand-logo" src="/shell/logo.png" alt="" width="36" height="36">
         <span class="brand-name">ILove<span>PDF</span></span>
       </a>
 
@@ -881,10 +881,10 @@ const SHARED_FOOTER_HTML = `
         <span class="footer-sticker footer-sticker-shield">✓</span>
       </div>
       <a href="/" class="brand" aria-label="ILovePDF home">
-        <span class="brand-mark"><i data-lucide="file-text"></i></span>
+        <img class="brand-logo" src="/shell/logo.png" alt="" width="36" height="36">
         <span class="brand-name">ILove<span>PDF</span></span>
       </a>
-      <p data-i18n="hls.footer_desc">Free PDF &amp; Image tools online. Your files stay on your device — your privacy comes first.</p>
+      <p data-i18n="hls.footer_desc">Free PDF &amp; Image tools online. Your files are handled with care.</p>
     </div>
     <div class="footer-col">
       <h4 class="footer-section-title"><span class="footer-section-sticker footer-sticker-product"><i data-lucide="box"></i></span><span data-i18n="footer.product">Product</span></h4>

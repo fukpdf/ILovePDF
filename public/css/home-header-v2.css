@@ -10,12 +10,12 @@
   --ilpdf-header-text: #1a1f36;
   --ilpdf-header-soft: #5b6478;
   --ilpdf-header-mute: #8a92a6;
-  --ilpdf-header-primary: #4f46e5;
+  --ilpdf-header-primary: #c2540a;
   --ilpdf-header-surface: #f1f3f9;
-  --ilpdf-header-grad: linear-gradient(135deg,#4f46e5 0%,#7c3aed 50%,#9333ea 100%);
+  --ilpdf-header-grad: linear-gradient(135deg,#c2540a 0%,#e8740c 50%,#9333ea 100%);
   --ilpdf-header-grad-soft: linear-gradient(135deg,#eef2ff 0%,#f5f3ff 100%);
-  --ilpdf-header-shadow: 0 10px 30px rgba(79,70,229,.12);
-  --ilpdf-header-shadow-lg: 0 20px 40px rgba(79,70,229,.18);
+  --ilpdf-header-shadow: 0 10px 30px rgba(243,128,32,.12);
+  --ilpdf-header-shadow-lg: 0 20px 40px rgba(243,128,32,.18);
   --ilpdf-header-z: 1000;
   --ilpdf-header-dropdown-z: 1300;
 }
