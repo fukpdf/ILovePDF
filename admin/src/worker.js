@@ -44,8 +44,8 @@ function clean(key, v) {
   if (key === 'ads') return cleanAds(v);
   // Homepage tool cards, keyed by page address. Presentation only: the tool itself keeps working.
   if (key === 'cards') return Object.fromEntries(tools.map(([, , url]) => { const c = v?.[url] || {}, n = Number(c.position);
-    return [url, { name: text(c.name, 60).trim(), text: text(c.text, 200).trim(), position: Number.isInteger(n) && n > 0 && n < 1000 ? n : 0, hidden: c.hidden === true }];
-  }).filter(([, c]) => c.name || c.text || c.position || c.hidden));
+    return [url, { name: text(c.name, 60).trim(), text: text(c.text, 200).trim(), position: Number.isInteger(n) && n > 0 && n < 1000 ? n : 0, hidden: c.hidden === true, featured: c.featured === true }];
+  }).filter(([, c]) => c.name || c.text || c.position || c.hidden || c.featured));
   throw Error('Unknown setting');
 }
 // Content changes go to the same audit log as security events.
@@ -319,6 +319,8 @@ async function api(req, env, url) {
     const empty = !(await rows('SELECT 1 FROM admin_site_versions LIMIT 1')).length;
     await env.DB.batch([...(empty ? [version('before first change', current)] : []), version(me.name, next),
       stmt("INSERT INTO settings VALUES('site',?1) ON CONFLICT(key) DO UPDATE SET value=?1", JSON.stringify(next)),
+      stmt("INSERT INTO admin_notifications(admin_id,title) SELECT id,? FROM admin_users WHERE active=1 AND id<>? AND role='super_admin'",
+        next.maintenance !== current.maintenance ? `Maintenance turned ${next.maintenance ? 'on' : 'off'} by ${me.name}` : `Website settings changed by ${me.name}`, me.id),
       log(env, me, 'content.site', Object.fromEntries(changed.map(k => [k, current[k]])), Object.fromEntries(changed.map(k => [k, next[k]])))]);
     return json({ ok: true, changed });
   }

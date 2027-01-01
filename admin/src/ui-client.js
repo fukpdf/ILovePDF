@@ -108,11 +108,11 @@ el('button',{textContent:'Preview maintenance screen',onclick:()=>{const box=el(
 el('button',{className:'go',textContent:'Save website settings',onclick:save(()=>({...d.values,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.type==='checkbox'?i.checked:i.type==='datetime-local'&&i.value?new Date(i.value).toISOString():i.value]))}))}),
 card('Version history',table(['Time','By','Maintenance','Notice',''],d.versions.map(v=>[when(v.ts),v.actor,v.values.maintenance?'On':'Off',v.values.notice||'-',el('button',{textContent:'Restore',onclick:save(()=>v.values)})])))]}
 async function cardsPage(){S=await api('state');
-const rows=S.tools.map(([id,name,url])=>{const c=S.cards[url]||{},[a,n]=field('Name on homepage',c.name||''),[b,t]=field('Short description',c.text||''),[d,p]=field('Position (1 = first, empty = normal)',c.position||'','number'),[e,h]=field('Hide from homepage',c.hidden,'checkbox');
-return{url,name,n,t,p,h,box:el('details',{className:'card'},el('summary',{textContent:name+(S.cards[url]?' (changed)':'')}),a,b,d,e)}});
+const rows=S.tools.map(([id,name,url])=>{const c=S.cards[url]||{},[a,n]=field('Name on homepage',c.name||''),[b,t]=field('Short description',c.text||''),[d,p]=field('Position (1 = first, empty = normal)',c.position||'','number'),[e,h]=field('Hide from homepage',c.hidden,'checkbox'),[g,star]=field('Featured (star badge)',c.featured,'checkbox');
+return{url,name,n,t,p,h,star,box:el('details',{className:'card'},el('summary',{textContent:name+(S.cards[url]?' (changed)':'')}),a,b,d,e,g)}});
 const[x,q]=field('Search tools','');q.oninput=()=>rows.forEach(r=>r.box.hidden=!r.name.toLowerCase().includes(q.value.toLowerCase()));
 return[para('Changes only how tools look on the homepage. Their pages keep working. Empty fields keep the original.'),x,...rows.map(r=>r.box),
-el('button',{className:'go',textContent:'Save tool cards',onclick:run(async()=>{await api('settings','PUT',{key:'cards',value:Object.fromEntries(rows.map(r=>[r.url,{name:r.n.value,text:r.t.value,position:+r.p.value,hidden:r.h.checked}]))});await draw();msg('Tool cards saved.')})})]}
+el('button',{className:'go',textContent:'Save tool cards',onclick:run(async()=>{await api('settings','PUT',{key:'cards',value:Object.fromEntries(rows.map(r=>[r.url,{name:r.n.value,text:r.t.value,position:+r.p.value,hidden:r.h.checked,featured:r.star.checked}]))});await draw();msg('Tool cards saved.')})})]}
 // Same small format as the website: ## heading, - list item, [label](link), blank line between paragraphs.
 function docNodes(text){const inline=(tag,line)=>{const n=el(tag),parts=line.split(/\[([^\]]+)\]\(((?:\/(?!\/)|https:\/\/|mailto:)[^)\s]*)\)/);
 for(let i=0;i<parts.length;i+=3){n.append(parts[i]);if(parts[i+1])n.append(el('a',{href:parts[i+2],target:'_blank',rel:'noopener',textContent:parts[i+1]}))}return n};
