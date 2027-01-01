@@ -62,7 +62,7 @@ overview:['MAIN','Overview',null,async()=>{const s=await api('security'),actions
 const stat=(t,v,h)=>card(t,el('span',{className:'big',textContent:v}),h?go(h,'Open'):null);
 return[card('Welcome, '+ME.name,para(ME.email+' · '+ME.role.replaceAll('_',' '))),el('div',{className:'grid'},stat('Two-step verification',s.mfa?'On':'Off','security'),stat('Recovery codes left',s.recoveryLeft,'security'),stat('Active sessions',s.sessions.filter(x=>x.name===ME.name).length,'security'),stat('System status','API responding')),
 card('Pending security actions',actions.length?el('ul',{},...actions.map(t=>el('li',{textContent:t}))):para('Nothing pending.')),card('Recent activity',eventRows(s.events.slice(0,6))),
-el('div',{className:'grid'},card('Website statistics',para('Not connected yet. No numbers are shown until real analytics is built.')),card('Phase 1',para('Sign-in, two-step verification, passkeys, roles, devices, sessions and audit log are active.')))]}],
+el('div',{className:'grid'},card('Website statistics',para('Not connected yet. No numbers are shown until real analytics is built.')))]}],
 website:['WEBSITE','Website Management','website.view',()=>soon('A visual builder for your website.',['Homepage, header and footer editing','Preview and rollback'],card('Already available',el('p',{},go('content','Pages and SEO text'))))],
 content:['WEBSITE','Pages and SEO text','website.view',()=>content.Content()],
 site:['WEBSITE','Website Settings','website.publish',sitePage],
@@ -94,7 +94,8 @@ return card('Trusted devices',para('Devices that passed two-step verification. T
 table(['Device','Country','Last used',''],devices.map(d=>[browserName(d.label),d.country,when(d.last_seen),el('div',{className:'row'},d.current?el('span',{className:'badge',textContent:'This device'}):null,el('button',{className:'danger',textContent:'Remove',onclick:run(async()=>{if(!confirm('Remove this device and sign it out?'))return;const r=await api('devices','DELETE',{id:d.id});if(r.signedOut){ME=null;return signIn()}await draw()})}))])))}
 async function sitePage(){const d=await api('site');let adv=false;try{adv=localStorage.getItem('adminAdvanced')==='1'}catch(e){}
 const shown=d.fields.filter(f=>adv||!f.advanced),inputs={},groups={};
-for(const f of shown){const[x,i]=field(f.label,d.values[f.key],f.type==='bool'?'checkbox':'text');inputs[f.key]=i;(groups[f.group]=groups[f.group]||[]).push(el('div',{},x,el('small',{textContent:(f.live?'Shown on the website within about a minute.':'Saved only. Not shown on the website yet.')+(adv?' Key: '+f.key:'')})))}
+const localTime=v=>v?new Date(new Date(v)-new Date(v).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
+for(const f of shown){const[x,i]=field(f.label,f.type==='datetime'?localTime(d.values[f.key]):d.values[f.key],f.type==='bool'?'checkbox':f.type==='datetime'?'datetime-local':'text');inputs[f.key]=i;(groups[f.group]=groups[f.group]||[]).push(el('div',{},x,el('small',{textContent:(f.live?'Shown on the website within about a minute.':'Saved only. Not shown on the website yet.')+(adv?' Key: '+f.key:'')})))}
 let dirty=false;const mark=()=>{dirty=true};window.onbeforeunload=()=>dirty&&location.hash==='#site'?true:undefined;
 const save=values=>run(async()=>{const v=values();if(v.maintenance&&!d.values.maintenance&&!confirm('Visitors will see the maintenance screen. Continue?'))return;await api('site','PUT',v);dirty=false;await draw();msg('Website settings saved.')});
 const[sx,sq]=field('Search settings','');
@@ -103,7 +104,8 @@ sq.oninput=()=>{const t=sq.value.toLowerCase();cards.forEach(c=>{const all=c.que
 return[el('div',{className:'grid'},...Object.entries(d.summary).map(([k,v])=>card(k,el('span',{className:'big',textContent:String(v)})))),
 el('button',{textContent:adv?'Switch to Simple Mode':'Switch to Advanced Mode',onclick:run(async()=>{try{localStorage.setItem('adminAdvanced',adv?'0':'1')}catch(e){}await draw()})}),
 sx,el('div',{oninput:mark,onchange:mark},...cards),
-el('button',{className:'go',textContent:'Save website settings',onclick:save(()=>({...d.values,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.type==='checkbox'?i.checked:i.value]))}))}),
+el('button',{textContent:'Preview maintenance screen',onclick:()=>{const box=el('dialog',{},el('p',{textContent:inputs.maintenanceMessage.value||'We are doing maintenance. Please come back soon.'}),el('button',{textContent:'Close preview',onclick:()=>box.remove()}));document.body.append(box);box.showModal()}}),
+el('button',{className:'go',textContent:'Save website settings',onclick:save(()=>({...d.values,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.type==='checkbox'?i.checked:i.type==='datetime-local'&&i.value?new Date(i.value).toISOString():i.value]))}))}),
 card('Version history',table(['Time','By','Maintenance','Notice',''],d.versions.map(v=>[when(v.ts),v.actor,v.values.maintenance?'On':'Off',v.values.notice||'-',el('button',{textContent:'Restore',onclick:save(()=>v.values)})])))]}
 async function cardsPage(){S=await api('state');
 const rows=S.tools.map(([id,name,url])=>{const c=S.cards[url]||{},[a,n]=field('Name on homepage',c.name||''),[b,t]=field('Short description',c.text||''),[d,p]=field('Position (1 = first, empty = normal)',c.position||'','number'),[e,h]=field('Hide from homepage',c.hidden,'checkbox');
@@ -123,6 +125,13 @@ return el('details',{className:'card'},el('summary',{textContent:path+(d.publish
 el('button',{textContent:'Preview',onclick:()=>preview.replaceChildren(el('h1',{textContent:title.value}),...docNodes(body.value))}),el('button',{textContent:'Save draft',onclick:send('draft','Draft saved.')}),
 el('button',{className:'go',textContent:'Publish',onclick:send('publish','Page published.')}),d.published[path]?el('button',{className:'danger',textContent:'Use original',onclick:send('original','Original page restored.')}):null),preview,
 ...d.versions.filter(v=>v.path===path).map(v=>el('button',{textContent:'Load version: '+when(v.ts)+' by '+v.actor,onclick:()=>{title.value=v.data.title;body.value=v.data.body}})))})]}
+const WIDGETS=[['welcome','Welcome'],['security','Security summary'],['actions','Pending security actions'],['activity','Recent activity'],['statistics','Website statistics']];
+async function dashboard(blocks){const{layout}=await api('dashboard'),all=WIDGETS.map(w=>w[0]),hidden=new Set(layout?.hidden||[]),order=[...new Set([...(layout?.order||[]),...all])];
+const save=()=>run(async()=>{await api('dashboard','PUT',{order,hidden:[...hidden]});await draw();msg('Dashboard layout saved.')})();
+const rows=order.map((id,n)=>{const name=WIDGETS[all.indexOf(id)][1],box=el('input',{type:'checkbox',checked:!hidden.has(id),onchange:()=>{box.checked?hidden.delete(id):hidden.add(id);save()}});
+return el('div',{className:'row'},el('label',{},box,' '+name),el('button',{textContent:'Move up',ariaLabel:'Move '+name+' up',disabled:n===0,onclick:()=>{order.splice(n-1,0,...order.splice(n,1));save()}}))});
+return[el('details',{className:'card'},el('summary',{textContent:'Customize dashboard'}),...rows,el('button',{textContent:'Restore default',onclick:()=>{order.splice(0,order.length,...all);hidden.clear();save()}})),
+...order.filter(id=>!hidden.has(id)).map(id=>blocks[all.indexOf(id)])]}
 async function policiesPage(){const d=await api('policies'),boss=ME.role==='super_admin';
 const inputs=Object.entries(d.rules).map(([k,[label,min,max,impact]])=>{const[x,i]=field(label+' ('+min+'-'+max+')',d.values[k],'number');return{k,i,x:el('div',{},x,el('small',{textContent:impact}))}});
 const save=values=>run(async()=>{const v=values();const r=await api('policies','PUT',v);await draw();msg(r.pending?'Looser limits need approval. Request sent.':'Policy saved.')});
@@ -175,6 +184,7 @@ const box=card('Dashboard settings',f.brand[0],el('label',{},'Theme',th),el('lab
 async function bell(){const{items}=await api('notifications');
 const d=el('dialog',{},el('h2',{textContent:'Security alerts'}),el('div',{style:'max-height:60vh;overflow:auto'},...(items.length?items.map(n=>el('p',{},el('b',{textContent:n.title}),n.seen?null:el('span',{className:'badge',textContent:'New'}),el('br'),el('small',{textContent:when(n.ts)}))):[para('No alerts.')])),el('button',{textContent:'Close',onclick:()=>d.remove()}));document.body.append(d);d.showModal();await api('notifications','POST',{})}
 let drawing=0;
+const plainOverview=pages.overview[3];pages.overview[3]=async()=>dashboard([await plainOverview()].flat());
 async function draw(){if(!ME||ME.stage!=='full')return;const turn=++drawing,[id,query]=(location.hash.slice(1)||'overview').split('?'),p=pages[id]&&has(pages[id][2])?pages[id]:pages.overview,key=p===pages[id]?id:'overview';
 const side=el('nav',{className:'side'+(menuOpen?' open':''),ariaLabel:'Main'},el('strong',{textContent:PREF.brand}));let group='';
 for(const[k,v]of Object.entries(pages)){if(!has(v[2]))continue;if(v[0]!==group){group=v[0];side.append(el('h3',{textContent:group}))}const a=go(k,v[1]);if(k===key)a.ariaCurrent='page';if(soonIds.includes(k))a.append(el('span',{className:'badge',textContent:'Soon'}));a.onclick=()=>{menuOpen=false;if(k===key)draw()};side.append(a)}

@@ -292,6 +292,15 @@ async function api(req, env, url) {
     }
     return json({ ok: true });
   }
+  // Each administrator's own dashboard layout.
+  if (path === '/admin/api/dashboard') {
+    const ids = ['welcome', 'security', 'actions', 'activity', 'statistics'];
+    if (method === 'GET') return json({ layout: JSON.parse((await stmt('SELECT data FROM admin_dashboard_prefs WHERE admin_id=?', me.id).first())?.data || 'null') });
+    if (method !== 'PUT') return deny();
+    const list = v => [...new Set(Array.isArray(v) ? v : [])].filter(x => ids.includes(x));
+    await stmt('INSERT INTO admin_dashboard_prefs VALUES(?1,?2) ON CONFLICT(admin_id) DO UPDATE SET data=?2', me.id, JSON.stringify({ order: list(body.order), hidden: list(body.hidden) })).run();
+    return json({ ok: true });
+  }
   if (path === '/admin/api/site') {
     if (!can(me, 'website.publish')) return deny();
     const current = cleanSite((await config(env)).site);
@@ -303,7 +312,7 @@ async function api(req, env, url) {
     if (method !== 'PUT') return deny();
     let next;
     try { next = cleanSite(body); } catch (e) { return json({ error: e.message }, 400); }
-    if ((next.maintenance !== current.maintenance) && !me.elevated) return reverify();
+    if (['maintenance', 'maintenanceFrom', 'maintenanceUntil'].some(k => next[k] !== current[k]) && !me.elevated) return reverify();
     const changed = FIELDS.map(f => f.key).filter(k => next[k] !== current[k]);
     if (!changed.length) return json({ ok: true, changed });
     const version = (actor, v) => stmt('INSERT INTO admin_site_versions(actor,data) VALUES(?,?)', actor, JSON.stringify(v));

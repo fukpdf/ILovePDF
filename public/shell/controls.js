@@ -3,7 +3,9 @@
   let c; try { const r = await fetch('/api/public/config'); if (!r.ok) return; c = await r.json(); } catch (e) { return; }
   // Website settings from the admin panel. Empty settings change nothing.
   const site = c.site || {}, safe = u => /^(\/(?![\/\\])|https:\/\/)/.test(u || '');
-  if (site.maintenance) {
+  // A scheduled window uses the visitor's clock and applies when a page is loaded.
+  const now = Date.now(), scheduled = now >= Date.parse(site.maintenanceFrom) && now < Date.parse(site.maintenanceUntil);
+  if (site.maintenance || scheduled) {
     const cover = document.createElement('dialog');
     cover.style.cssText = 'box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:64px 24px;background:#fff;color:#0f172a;text-align:center;font-size:20px';
     cover.textContent = site.maintenanceMessage || 'We are doing maintenance. Please come back soon.';
