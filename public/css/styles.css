@@ -651,7 +651,7 @@ input, select, textarea { font-family: inherit; }
 .report-key { font-weight: 600; min-width: 170px; color: var(--text-muted); flex-shrink: 0; }
 .report-val { color: var(--text); flex: 1; word-break: break-word; }
 
-/* Legacy footer styles removed: canonical footer is /css/home-footer-v2.css. */
+
 
 /* ===== COOKIE BANNER ===== */
 .cookie-banner {
@@ -3789,7 +3789,7 @@ i[data-lucide] {
   vertical-align: middle;
 }
 
-/* Part A — Nav skeleton pills (inside <nav id="nav">, replaced by chrome.js) */
+
 .sk-nav-pill {
   display: inline-block;
   height: 22px;

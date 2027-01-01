@@ -358,7 +358,7 @@ button{font-family:inherit;cursor:pointer;border:0;background:none}
 .tool h4{margin:0;font-size:.95rem;font-weight:700;color:var(--text)}
 .tool p{margin:0;font-size:.78rem;color:var(--text-soft);line-height:1.45}
 
-/* Footer layout is canonicalized in /css/home-footer-v2.css. */
+
 
 /* ============================================================
    RESPONSIVE — viewport-based breakpoints
