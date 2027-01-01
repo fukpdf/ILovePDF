@@ -23,7 +23,12 @@
   if (safe(site.favicon)) { const links = document.querySelectorAll('link[rel~="icon"]'); links.forEach(l => l.setAttribute('href', site.favicon)); }
   // Theme and brand. Only values the owner filled in are applied.
   const root = document.documentElement.style, paint = (name, value) => { if (/^#[0-9a-f]{6}$/i.test(value || '')) root.setProperty(name, value); };
-  paint('--accent', site.primaryColor); paint('--accent-hover', site.primaryColor); paint('--ink', site.textColor); paint('--bg', site.bgColor);
+  paint('--accent', site.primaryColor); paint('--accent-hover', site.primaryColor); paint('--ink', site.textColor); paint('--bg', site.bgColor); paint('--accent-soft', site.secondaryColor);
+  const font = { system: 'system-ui, sans-serif', serif: 'Georgia, serif', mono: 'monospace' }[site.font];
+  if (font) document.body.style.fontFamily = font;
+  // Keep button text readable on a dark accent colour.
+  const rgb = /^#[0-9a-f]{6}$/i.test(site.primaryColor || '') && [1, 3, 5].map(i => parseInt(site.primaryColor.substr(i, 2), 16));
+  if (rgb && rgb[0] * .299 + rgb[1] * .587 + rgb[2] * .114 < 140) { const style = document.createElement('style'); style.textContent = '.btn.primary,.big{color:#fff}'; document.head.append(style); }
   if (/^\d{1,2}$/.test(site.radius || '')) root.setProperty('--r', site.radius + 'px');
   const logo = document.querySelector('header.top .logo');
   if (logo) {
@@ -46,6 +51,7 @@
   if (foot) {
     const line = foot.querySelector('span:last-of-type');
     if (line && site.copyright) line.textContent = site.copyright;
+    if (safe(site.footerLogo)) { const img = document.createElement('img'); img.src = site.footerLogo; img.alt = ''; img.height = 32; foot.prepend(img); }
     if (site.tagline) { const t = document.createElement('span'); t.textContent = site.tagline; t.style.marginRight = '12px'; foot.append(t); }
     [['contactEmail', 'Contact'], ['supportEmail', 'Support']].forEach(([k, label]) => { if (/^[^@\s<>]+@[^@\s<>]+$/.test(site[k] || '')) link(foot, 'mailto:' + site[k], label); });
     [['facebook', 'Facebook'], ['youtube', 'YouTube'], ['twitter', 'X']].forEach(([k, label]) => { if (safe(site[k])) link(foot, site[k], label); });
@@ -67,10 +73,13 @@
     if (tabs && site.hideCategories) tabs.style.display = 'none';
     if (article && site.hideArticle) article.style.display = 'none';
     if (article && tabs && site.articleFirst) main.insertBefore(article, tabs);
+    const parts = { categories: tabs, tools: main.querySelector(':scope > .grid'), text: article };
+    if (site.sectionOrder) site.sectionOrder.split(',').forEach(k => { const part = parts[k.trim()]; if (part) main.append(part); });
   };
   const cards = main => main.querySelectorAll('a.tool').forEach(a => {
     const o = c.cards?.[a.getAttribute('href')]; if (!o) return;
     const title = a.querySelector('h2'), info = a.querySelector('p');
+    if (o.category) a.dataset.c = o.category;
     if (title && o.name) title.textContent = o.name;
     if (info && o.text) info.textContent = o.text;
     if (o.position) a.style.order = o.position - 1000;
@@ -81,7 +90,7 @@
   // Custom text for the legal pages. Everything is inserted as text, never as HTML.
   const inline = (tag, line) => {
     const n = document.createElement(tag), parts = line.split(/\[([^\]]+)\]\(((?:\/(?!\/)|https:\/\/|mailto:)[^)\s]*)\)/);
-    for (let i = 0; i < parts.length; i += 3) { n.append(parts[i]); if (parts[i + 1]) link(n, parts[i + 2], parts[i + 1]); }
+    for (let i = 0; i < parts.length; i += 3) { n.append(parts[i]); if (parts[i + 1]) { const a = document.createElement('a'); a.href = parts[i + 2]; a.textContent = parts[i + 1]; n.append(a); } }
     return n;
   };
   const doc = main => {
