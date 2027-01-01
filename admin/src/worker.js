@@ -273,7 +273,7 @@ async function api(req, env, url) {
       drafts: Object.fromEntries((await parsed('SELECT path,data FROM admin_doc_drafts')).map(r => [r.path, r.data])),
       versions: await parsed('SELECT path,ts,actor,data FROM admin_doc_versions ORDER BY id DESC LIMIT 20') });
     const page = body.path, action = body.action;
-    if (method !== 'PUT' || !['/about', '/privacy', '/terms', '/disclaimer', '/contact', '/cookies', '/help'].includes(page) || !['draft', 'publish', 'original'].includes(action)) return json({ error: 'Unknown page or action' }, 400);
+    if (method !== 'PUT' || !(['/about', '/privacy', '/terms', '/disclaimer', '/contact', '/cookies', '/help'].includes(page) || /^\/page\?p=[a-z0-9-]{1,40}$/.test(page)) || !['draft', 'publish', 'original'].includes(action)) return json({ error: 'Unknown page or action' }, 400);
     if (action !== 'draft') {
       if (!can(me, 'website.publish')) return deny();
       if (!me.elevated) return reverify();

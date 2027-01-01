@@ -129,6 +129,18 @@ test('website settings', { timeout: 280000 }, async t => {
   await home.getByRole('link', { name: 'us', exact: true }).waitFor();
   assert.equal(await home.locator('main').getByText(/About Us|free suite/).count(), 0, 'no text from the About page');
   await home.screenshot({ path: join(process.env.SHOTS || '.', '32-contact.png') });
+  assert.equal((await a('docs', 'PUT', { path: '/page?p=../x', action: 'publish', title: 't', body: 'b' })).status, 400);
+  assert.equal((await a('docs', 'PUT', { path: '/page?p=offers', action: 'publish', title: 'Our offers', body: 'New things.' })).status, 200);
+  assert.equal((await a('site', 'PUT', { ...more, bannerText: 'Big news', bannerLink: '/page?p=offers' })).status, 200);
+  await home.goto(server.url + '/');
+  await home.getByRole('link', { name: 'Big news' }).click();
+  await home.getByRole('heading', { name: 'Our offers' }).waitFor();
+  await home.goto(server.url + '/');
+  await home.evaluate(v => localStorage.setItem('sitePreview', JSON.stringify(v)), { ...more, heroTitle: 'Only a preview' });
+  await home.goto(server.url + '/?preview=1');
+  await home.getByRole('heading', { name: 'Only a preview' }).waitFor();
+  assert.notEqual((await pub()).heroTitle, 'Only a preview');
+  await home.screenshot({ path: join(process.env.SHOTS || '.', '33-preview.png') });
   await home.goto(server.url + '/privacy');
   await home.getByRole('heading', { name: 'Our Privacy' }).waitFor();
   await home.getByRole('heading', { name: 'Files', exact: true }).waitFor();
