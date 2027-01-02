@@ -149,6 +149,16 @@ with sync_playwright() as p:
         d.slides.add_slide(d.slide_layouts[6]).shapes.add_table(1, 1, Inches(1), Inches(1), Inches(4), Inches(1)).table.cell(0, 0).text = 'CellText'
         h = d.slides.add_slide(d.slide_layouts[5]); h.shapes.title.text = 'HIDDEN'; h._element.set('show', '0'); return upload('deck.pptx', saved(d.save))
     test('powerpoint to pdf slides, text, table', 'powerpoint-to-pdf', [deck_file()], deck)
+    def slides(pg):
+        pg.wait_for_selector('.go:not([disabled])'); from pptx import Presentation
+        d = Presentation(io.BytesIO(result(pg)[1]))
+        text = [x.text_frame.text for s in d.slides for x in s.shapes if x.has_text_frame]
+        assert len(d.slides) == 2 and any('First page heading' in t for t in text) and any('Second page' in t for t in text), text
+    def two_pages():
+        def make(path):
+            c = canvas.Canvas(path); c.drawString(72, 760, 'First page heading'); c.rect(72, 600, 200, 100, fill=1); c.showPage(); c.drawString(72, 760, 'Second page'); c.showPage(); c.save()
+        return upload('two.pdf', saved(make))
+    test('pdf to powerpoint keeps editable text', 'pdf-to-powerpoint', [two_pages()], slides)
     def jpg_layout(pg):
         pg.wait_for_selector('.go:not([disabled])'); pg.select_option('[name=orientation]', 'portrait'); pg.select_option('[name=margin]', 'small')
         pg.click('[data-a=rot][data-i="0"]'); shot(pg, 'jpg-to-pdf')

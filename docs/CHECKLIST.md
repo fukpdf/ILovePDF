@@ -10,7 +10,7 @@ Tafseel aur hadein: `HANDOFF.md`. Sharten: `ENGINES.md`.
 - [~] 4. powerpoint-to-pdf (naya engine; baqi: owner file, MS PowerPoint muqabla, shadows/effects, EMF, CJK, Firefox/Safari, real phone). `engines/powerpoint-to-pdf.md`
 - [~] 5. pdf-to-excel (real bank statement, MS Excel baqi)
 - [~] 6. ocr (real camera scan, Nastaliq baqi)
-- [ ] 7. pdf-to-powerpoint
+- [~] 7. pdf-to-powerpoint (naya engine; baqi: owner file, MS PowerPoint mein kholna, scan OCR, alag-alag movable graphics, real phone). `engines/pdf-to-powerpoint.md`
 - [ ] 8. pdf-to-jpg
 - [ ] 9. jpg-to-pdf
 - [ ] 10. scan-to-pdf

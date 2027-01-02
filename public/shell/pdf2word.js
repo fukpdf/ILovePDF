@@ -486,7 +486,10 @@ export async function convert(file, stopped, progress = () => {}, { language } =
       // Urdu and Arabic are read from a copy that keeps their real letters (see pdf2word-text.js).
       if (content.items.some(it => RTL.test(it.str) || /[\u0000-\u0008\u000E-\u001F]/.test(it.str))) {
         if (real === undefined) real = await import('./pdf2word-text.js').then(m => file.arrayBuffer().then(m.textCopy)).then(b => b && lib.getDocument({ data: b, isEvalSupported: false, cMapUrl: assets + 'cmaps/', cMapPacked: true, standardFontDataUrl: assets + 'standard_fonts/' }).promise).catch(() => null);
-        if (real) { from = await real.getPage(n); content = await from.getTextContent(); content.items.forEach(it => { it.str = it.str.replace(/\u200B/g, ''); }); await from.getOperatorList(); }
+        if (real) {
+          const other = await real.getPage(n), copied = await other.getTextContent();
+          if (!(await import('./pdf2word-text.js')).flipped(content, copied)) { from = other; content = copied; content.items.forEach(it => { it.str = it.str.replace(/\u200B/g, ''); }); await from.getOperatorList(); }
+        }
       }
       // Scanned pages are rendered whole, so their drawing commands are not decoded twice.
       // A text layer of unmapped glyphs is worse than none: such a page is read like a scan.

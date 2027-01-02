@@ -323,7 +323,7 @@ export async function write(pages, check, progress) {
     const alphas = {}, path = d => d.map(c => c.length === 2 ? `${n(c[0])} ${n(H - c[1])} ${c.first ? 'm' : 'l'}` : c.map((v, k) => n(k % 2 ? H - v : v)).join(' ') + ' c').join(' ');
     const put = (i, op) => {
       if (i.cp) op = `q ${path(i.cp)} W n ${op} Q`;
-      if (i.rot) { const a = i.rot.a * Math.PI / 180, c = Math.cos(a), t = Math.sin(a), x = i.rot.x, y = H - i.rot.y; op = `q ${n(c)} ${n(t)} ${n(-t)} ${n(c)} ${n(x - c * x + t * y)} ${n(y - t * x - c * y)} cm ${op} Q`; }
+      for (const r of [].concat(i.rot || [])) { const a = r.a * Math.PI / 180, c = Math.cos(a), t = Math.sin(a), x = r.x, y = H - r.y; op = `q ${n(c)} ${n(t)} ${n(-t)} ${n(c)} ${n(x - c * x + t * y)} ${n(y - t * x - c * y)} cm ${op} Q`; }
       if (i.alpha < 1) { const key = 'A' + Math.round(i.alpha * 100); alphas[key] = { Type: 'ExtGState', ca: i.alpha, CA: i.alpha }; op = `q /${key} gs ${op} Q`; }
       ops.push(i.clip ? `q ${n(i.clip[0])} ${n(H - i.clip[1] - i.clip[3])} ${n(i.clip[2])} ${n(i.clip[3])} re W n ${op} Q` : op);
     };
@@ -344,7 +344,7 @@ export async function write(pages, check, progress) {
         images.set(i.el.src, ref);
       }
       const name = 'Im' + Object.keys(xobjects).length; xobjects[name] = ref;
-      put(i, `q ${n(i.w)} 0 0 ${n(i.h)} ${n(i.x)} ${n(H - i.y - i.h)} cm /${name} Do Q`);
+      put(i, `q ${n(i.flipH ? -i.w : i.w)} 0 0 ${n(i.flipV ? -i.h : i.h)} ${n(i.flipH ? i.x + i.w : i.x)} ${n(i.flipV ? H - i.y : H - i.y - i.h)} cm /${name} Do Q`);
     }
     for (const i of layer.filter(i => i.k === 'line')) put(i, `q ${colour(i.c)} RG ${n(i.w)} w ${i.dash === 'dashed' ? '[3 2] 0 d' : i.dash === 'dotted' ? '[1 2] 0 d' : ''} ${n(i.x1)} ${n(H - i.y)} m ${n(i.x2)} ${n(H - i.y - (i.h || 0))} l S Q`);
     // Filled or stroked outlines (chart bars, slices and lines).

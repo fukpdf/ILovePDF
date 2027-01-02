@@ -15,13 +15,13 @@ function slice(cx, cy, r, inner, from, to, fill) {
   d.push([start[0], start[1]]);
   return { k: 'path', d, fill, stroke: '#FFFFFF', w: 0.75 };
 }
-const nice = v => { const e = 10 ** Math.floor(Math.log10(v)); return [1, 2, 2.5, 5, 10].find(m => m * e >= v) * e; };
+const nice = v => { const e = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5, 10].find(m => m * e >= v) * e; };
 
 // Returns items for one chart inside (x, y, w, h), or null when the chart type is not supported.
 export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf, zoom = 1) {
   const chart = kid(xml, 'chart'), plot = kid(chart, 'plotArea');
   const groups = kids(plot).filter(e => /Chart$/.test(e.localName));
-  if (!groups.length || groups.some(g => !/^(bar|bar3D|line|line3D|area|area3D|pie|pie3D|doughnut|scatter)Chart$/.test(g.localName))) return null;
+  if (!groups.length || groups.some(g => !/^(bar|bar3D|line|line3D|area|area3D|pie|pie3D|doughnut|scatter|radar)Chart$/.test(g.localName))) return null;
   const val = (e, n) => kid(e, n)?.getAttribute('val');
   const points = node => {
     if (!node) return [];
@@ -44,13 +44,16 @@ export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf, 
     type: g.localName.replace(/(3D)?Chart$/, ''), dir: val(g, 'barDir'), grouping: val(g, 'grouping'), hole: val(g, 'holeSize'), s, color: colourOf(s, n++), labels: kid(s, 'dLbls') || kid(g, 'dLbls'), second: groups.length > 1 && kids(g, 'axId').some(a => rightAxes.has(a.getAttribute('val'))),
     name: points(kid(s, 'tx'))[0] || `Series ${n}`, cats: points(kid(s, 'cat') || kid(s, 'xVal')), values: points(kid(s, 'val') || kid(s, 'yVal')).map(v => v === '' || v == null || isNaN(+v) ? null : +v)
   })));
-  const items = [box(x, y, w, h, '#FFFFFF'), poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], null, '#BFBFBF', 0.75, true)];
+  // a chart with its own fill (or none) is not painted white
+  const own = kids(kid(xml, 'spPr')).some(e => /^(noFill|solidFill|gradFill|blipFill|pattFill)$/.test(e.localName));
+  // (zoom is above 1 on slides only, where a chart without a fill has no frame either)
+  const items = own || zoom > 1 ? [] : [box(x, y, w, h, '#FFFFFF'), poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], null, '#BFBFBF', 0.75, true)];
   const label = async (str, cx, cy, width, align = 'center', base = 9, bold) => { const size = base * zoom, wide = width * zoom; items.push(...await text(String(str), cx - (align === 'center' ? wide / 2 : align === 'right' ? wide : 0), cy - size * 0.7, wide, size, align, bold)); };
   const measureText = async str => await widthOf(str, 9 * zoom);
   let top = y + 8, bottom = y + h - 8;
   const titleNode = kid(chart, 'title');
-  // a pie of one series is titled with its name even without a title element
-  if (val(chart, 'autoTitleDeleted') !== '1' && (titleNode || (series.length === 1 && /^(pie|doughnut)$/.test(series[0].type)))) {
+  // a chart of one series is titled with its name even without a title element
+  if (val(chart, 'autoTitleDeleted') !== '1' && (titleNode || series.length === 1)) {
     const title = (titleNode ? all(titleNode, 't') : []).map(t => t.textContent).join('') || points(kid(titleNode, 'tx'))[0] || (series.length === 1 ? series[0].name : '');
     if (title) { await label(title, x + w / 2, top + 8 * zoom, (w - 16) / zoom, 'center', 13, true); top += 22 * zoom; }
   }
@@ -80,13 +83,21 @@ export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf, 
     }
     return items;
   }
+  if (series[0].type === 'radar') {
+    const cx = x + w / 2, cy = (top + bottom) / 2, r = Math.max(10, Math.min(w - 60, bottom - top - 30) / 2), high = nice(Math.max(1, ...series.flatMap(s => s.values.map(q => q || 0))));
+    const point = (i, q) => { const a = -Math.PI / 2 + i * Math.PI * 2 / count; return [cx + r * q / high * Math.cos(a), cy + r * q / high * Math.sin(a)]; };
+    for (let k = 1; k <= 4; k++) items.push(poly(Array.from({ length: count }, (_, i) => point(i, high * k / 4)), null, '#D9D9D9', 0.5, true));
+    for (let i = 0; i < count; i++) { items.push(poly([[cx, cy], point(i, high)], null, '#D9D9D9', 0.5)); const p = point(i, high * 1.14); await label(cats[i] ?? i + 1, p[0], p[1], 60); }
+    for (const s of series) items.push(poly(Array.from({ length: count }, (_, i) => point(i, s.values[i] || 0)), null, s.color, 2, true));
+    return items;
+  }
   const flat = series[0].type === 'bar' && series[0].dir === 'bar', scatter = series[0].type === 'scatter';
   const stacked = /stacked/i.test(series[0].grouping || ''), percent = series[0].grouping === 'percentStacked';
   const totals = Array.from({ length: count }, (_, i) => series.reduce((a, s) => a + Math.abs(s.values[i] || 0), 0) || 1);
   const v = (s, i) => s.values[i] === null ? null : percent ? s.values[i] / totals[i] * 100 : s.values[i];
   let low = 0, high = 0;
   for (let i = 0; i < count; i++) { let up = 0, down = 0; for (const s of series.filter(q => !q.second)) { const q = v(s, i) || 0; if (stacked) q > 0 ? up += q : down += q; else { up = Math.max(up, q); down = Math.min(down, q); } } high = Math.max(high, up); low = Math.min(low, down); }
-  const step = nice((high - low || 1) / 5); high = Math.ceil(high / step - 1e-9) * step || step; low = Math.floor(low / step + 1e-9) * step;
+  const step = nice((high - low || 1) * 1.05 / 7); high = Math.ceil(high / step - 1e-9) * step || step; low = Math.floor(low / step + 1e-9) * step;
   const ticks = []; for (let t = low; t <= high + step / 2; t += step) ticks.push(+t.toPrecision(12));
   // A second value axis on the right has its own range.
   const other = series.filter(s => s.second), top2 = Math.max(0, ...other.flatMap(s => s.values.map(q => q || 0))), low2 = Math.min(0, ...other.flatMap(s => s.values.map(q => q || 0))), step2 = nice((top2 - low2 || 1) / 5);
@@ -113,7 +124,13 @@ export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf, 
   const xs = scatter ? series.flatMap(s => s.cats.map(Number).filter(q => !isNaN(q))) : [], xMin = Math.min(0, ...xs), xMax = Math.max(1, ...xs);
   const slot = (flat ? B - T : R - L) / count, skip = Math.ceil(count / Math.max(1, Math.floor((flat ? B - T : R - L) / (flat ? 11 : 30))));
   if (scatter) for (let k = 0; k <= 4; k++) await label(+(xMin + (xMax - xMin) * k / 4).toPrecision(4), L + (R - L) * k / 4, B + 8 * zoom, 50);
-  else for (let i = 0; i < count; i += skip) await label(names[i], flat ? L - 4 : L + slot * (i + 0.5), flat ? T + slot * (i + 0.5) : B + 8 * zoom, (flat ? side : slot * skip) / zoom, flat ? 'right' : 'center');
+  else if (!flat && Math.max(...await Promise.all(names.map(t => measureText(t)))) > slot * skip) {
+    for (let i = 0; i < count; i += Math.ceil(count / Math.max(1, Math.floor((R - L) / (12 * zoom))))) {
+      const cx = L + slot * (i + 0.5), cy = B + 6 * zoom, from = items.length;
+      await label(names[i], cx, cy, 60, 'right');
+      for (const item of items.slice(from)) item.rot = { a: 45, x: cx, y: cy };
+    }
+  } else for (let i = 0; i < count; i += skip) await label(names[i], flat ? L - 4 : L + slot * (i + 0.5), flat ? T + slot * (i + 0.5) : B + 8 * zoom, (flat ? side : slot * skip) / zoom, flat ? 'right' : 'center');
   const bars = series.filter(s => s.type === 'bar'), thick = slot * 0.7 / (stacked ? 1 : bars.length || 1), up = Array(count).fill(0), down = Array(count).fill(0), lineUp = Array(count).fill(0);
   for (const s of series) {
     if (s.type === 'bar') {
