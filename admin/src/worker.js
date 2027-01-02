@@ -1,4 +1,5 @@
 import page from './page.js';
+import { accessOn, verifyAccess } from './access.js';
 import { hashPassword } from './lib/crypto.js';
 import tools from './tools.js';
 import * as auth from './auth.js';
@@ -91,9 +92,13 @@ async function api(req, env, url) {
   let me = null;
   if (path === '/admin/api/status' && method === 'GET') {
     const s = await getSettings(env);
+    if (accessOn(env)) return json({ setup: false, access: true, brand: s.brand, theme: s.theme });
     return json({ setup: !await env.DB.prepare('SELECT 1 FROM admin_users LIMIT 1').first(), brand: s.brand, theme: s.theme });
   }
   if (!env.SESSION_SECRET || !env.KEK_1) return json({ error: 'Server secrets are not set' }, 500);
+  const access = accessOn(env);
+  // With Cloudflare Access on, our own sign-in routes are switched off (code kept for later).
+  if (access && /^\/admin\/api\/(bootstrap|login|mfa|passkey|password|stepup|recovery)/.test(path)) return json({ error: 'Sign-in is handled by Cloudflare' }, 404);
   // One-time setup of the first Super Admin. It closes as soon as any account exists.
   if (path === '/admin/api/bootstrap' && method === 'POST') {
     if (await tooMany('boot', 5, 900)) return slow();
@@ -120,10 +125,19 @@ async function api(req, env, url) {
     }
     return r ? reply(r) : json({ error: 'Sign-in failed. Check your details.' }, 401);
   }
-  me = await auth.session(env, req);
+  if (access) {
+    const claim = await verifyAccess(env, req.headers.get('cf-access-jwt-assertion'));
+    if (!claim) return json({ error: 'Sign in with Cloudflare' }, 401);
+    const u = await env.DB.prepare('SELECT id,name,email,role FROM admin_users WHERE lower(email)=? AND active=1').bind(claim.email.toLowerCase()).first();
+    if (!u) return json({ error: 'This email is not an administrator' }, 403);
+    // Sensitive changes need a Cloudflare sign-in from the last 10 minutes.
+    me = { ...u, sid: '', stage: 'full', mustChange: false, elevated: claim.iat > Date.now() / 1000 - 600, perms: (await roles(env))[u.role]?.[1] || [] };
+    if (path === '/admin/api/me' && !await limited(env, `al:${u.id}:${claim.iat}`, 1, 90000))
+      await env.DB.batch([event(env, me, 'login.access'), env.DB.prepare('UPDATE admin_users SET last_login=CURRENT_TIMESTAMP WHERE id=?').bind(u.id)]);
+  } else me = await auth.session(env, req);
   if (!me) return json({ error: 'Sign in' }, 401);
   const code = text(body.code, 20).replace(/\s/g, '');
-  if (path === '/admin/api/me' && method === 'GET') return json({ stage: me.stage, name: me.name, email: me.email, role: me.role, perms: me.stage === 'full' ? me.perms : [], passkey: (await passkeys.list(env, me.id)).length > 0 });
+  if (path === '/admin/api/me' && method === 'GET') return json({ access, stage: me.stage, name: me.name, email: me.email, role: me.role, perms: me.stage === 'full' ? me.perms : [], passkey: (await passkeys.list(env, me.id)).length > 0 });
   if (path === '/admin/api/logout' && method === 'POST') {
     await env.DB.batch([env.DB.prepare('DELETE FROM admin_sessions WHERE id=?').bind(me.sid), event(env, me, 'logout')]);
     return json({ ok: true }, 200, { 'set-cookie': auth.COOKIE_CLEAR });
@@ -250,7 +264,7 @@ async function api(req, env, url) {
     const all = can(me, 'audit.view'), one = async sql => (await env.DB.prepare(sql).first()).n;
     const logins = (await stmt(`SELECT ts,actor,type,target,result FROM admin_audit_logs WHERE type LIKE 'login.%' ${all ? '' : 'AND (actor_id=?1 OR target=?2)'} ORDER BY rowid DESC LIMIT 20`, ...(all ? [] : [me.id, me.name])).all()).results;
     return json({ logins, totals: all ? {
-      'Active admins without 2-step': await one('SELECT COUNT(*) n FROM admin_users u WHERE active=1 AND NOT EXISTS (SELECT 1 FROM admin_mfa m WHERE m.admin_id=u.id AND m.enabled_at IS NOT NULL)'),
+      ...(access ? {} : { 'Active admins without 2-step': await one('SELECT COUNT(*) n FROM admin_users u WHERE active=1 AND NOT EXISTS (SELECT 1 FROM admin_mfa m WHERE m.admin_id=u.id AND m.enabled_at IS NOT NULL)') }),
       'Failed events, last 24 hours': await one("SELECT COUNT(*) n FROM admin_audit_logs WHERE result='fail' AND ts>datetime('now','-1 day')"),
       'Approvals waiting': await one("SELECT COUNT(*) n FROM admin_approvals WHERE status='pending' AND expires>unixepoch()") } : null });
   }

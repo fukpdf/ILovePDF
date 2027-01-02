@@ -8,14 +8,14 @@ import { randomBytes } from 'node:crypto';
 import { TOTP, Secret } from 'otpauth';
 
 export const BOOT = 'local-test-bootstrap-token-000000';
-export async function startServer(port) {
+export async function startServer(port, extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'admin-e2e-')), mails = [];
   const mail = createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => { mails.push(JSON.parse(b)); res.end('{}'); }); });
   await new Promise(ok => mail.listen(port + 1, ok));
   const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
   execFileSync('npx', ['wrangler', 'd1', 'execute', 'ilovepdf-admin', '--local', '--env=', '--persist-to', dir, '--file=schema.sql'], { env, stdio: 'ignore' });
   const vars = { SESSION_SECRET: randomBytes(48).toString('hex'), KEK_1: randomBytes(32).toString('base64url'), BOOTSTRAP_TOKEN: BOOT,
-    RESEND_API_KEY: 'test', MAIL_FROM: 'admin@example.test', MAIL_API_URL: `http://127.0.0.1:${port + 1}` };
+    RESEND_API_KEY: 'test', MAIL_FROM: 'admin@example.test', MAIL_API_URL: `http://127.0.0.1:${port + 1}`, ...extra };
   const child = spawn('npx', ['wrangler', 'dev', '--env=', '--port', String(port), '--persist-to', dir, ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { env, detached: true, stdio: 'ignore' });
   const url = `http://localhost:${port}`;
   for (let i = 0; ; i++) {

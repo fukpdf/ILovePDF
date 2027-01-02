@@ -96,3 +96,8 @@ GitHub repo > Settings > Secrets and variables > Actions, add: `CLOUDFLARE_API_T
 `CLOUDFLARE_ACCOUNT_ID`, `STAGING_SESSION_SECRET` (48+ random characters), `STAGING_KEK_1` (exactly 43 characters from A-Z a-z 0-9 - _ , random),
 `STAGING_BOOTSTRAP_TOKEN` (24+ random characters). Then Actions > "Admin staging deploy" > Run workflow. The address is printed in the deploy step;
 open it with `/admin`. Staging serves only the admin panel and its API, not the public website.
+
+## Cloudflare Access sign-in (staging)
+When `ACCESS_TEAM` and `ACCESS_AUD` are set, the built-in login, 2-step and passkeys are off and the Worker
+verifies the Access token on every API call. An administrator needs both: a row in Users & Permissions (role)
+and their email in the Access policy. Sensitive changes need an Access sign-in from the last 10 minutes.

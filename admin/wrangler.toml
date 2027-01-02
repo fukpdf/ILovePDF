@@ -26,6 +26,10 @@ crons = ["17 3 * * *"]
 [env.staging]
 name = "ilovepdf-admin-staging"
 workers_dev = true
+# Cloudflare Access sign-in (identifiers, not secrets). Remove both to use the built-in login again.
+[env.staging.vars]
+ACCESS_TEAM = "square-butterfly-7115.cloudflareaccess.com"
+ACCESS_AUD = "4826742867b88b4f0b3a5cc5a61b9a58a45605f544fbbbb30e4818b3b6ba7b77"
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "ilovepdf-admin-staging"

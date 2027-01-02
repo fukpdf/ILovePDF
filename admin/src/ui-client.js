@@ -5,7 +5,9 @@ const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(t
 const card=(title,...k)=>el('div',{className:'card'},title?el('h2',{textContent:title}):null,...k);
 const para=t=>el('p',{className:'muted',textContent:t});
 let ME,S,PREF={},menuOpen=false;
-function confirmIdentity(){return new Promise(done=>{const[a,p]=field('Your password','','password'),[b,c]=field('New 6-digit authenticator code','');c.inputMode='numeric';const err=el('p',{className:'bad'});
+const signOutAccess=()=>{location.href='/cdn-cgi/access/logout'};
+function confirmIdentity(){return new Promise(done=>{if(ME&&ME.access){const d=el('dialog',{},el('h2',{textContent:'Sign in again'}),para('Sensitive changes need a sign-in from the last 10 minutes. Sign out, sign in with Cloudflare, then repeat the change.'),el('div',{className:'row'},el('button',{className:'go',textContent:'Sign out now',onclick:signOutAccess}),el('button',{textContent:'Cancel',onclick:()=>{d.remove();done(false)}})));document.body.append(d);d.showModal();return}
+const[a,p]=field('Your password','','password'),[b,c]=field('New 6-digit authenticator code','');c.inputMode='numeric';const err=el('p',{className:'bad'});
 const d=el('dialog',{},el('h2',{textContent:'Confirm it is you'}),para('Needed for sensitive changes. Valid for 5 minutes.'),a,b,err,el('div',{className:'row'},
 el('button',{className:'go',textContent:'Confirm',onclick:async()=>{try{await api('stepup','POST',{password:p.value,code:c.value});d.remove();done(true)}catch(e){err.textContent=e.message}}}),
 el('button',{textContent:'Cancel',onclick:()=>{d.remove();done(false)}})));document.body.append(d);d.showModal()})}
@@ -27,7 +29,7 @@ const authBox=(title,...k)=>{const[h,p]=HELLO[title]||['Stay secure','One more s
 app.replaceChildren(el('div',{className:'stage'},el('div',{className:'liquid'+(title==='Admin sign in'?'':' alt')},el('div',{className:'wave'}),orb('o1'),orb('o2'),orb('o3'),el('div',{className:'hello'},el('strong',{textContent:'ILovePDF'}),el('h2',{textContent:h}),el('p',{textContent:p})),el('div',{className:'pane'},el('h1',{textContent:title}),...k))))};
 const submit=(label,f)=>el('button',{className:'go',textContent:label,type:'submit'});
 const form=(label,f,...k)=>el('form',{onsubmit:e=>{e.preventDefault();run(f)()}},...k,submit(label));
-async function begin(){const s=await api('status');theme(savedTheme()||s.theme);if(s.setup)return setup();try{ME=await api('me')}catch{return signIn()}await route()}
+async function begin(){const s=await api('status');theme(savedTheme()||s.theme);if(s.setup)return setup();if(s.access){try{return await route()}catch(e){return authBox('Cloudflare sign-in',para(e.message),el('button',{className:'go',textContent:'Sign in again',onclick:signOutAccess}))}}try{ME=await api('me')}catch{return signIn()}await route()}
 async function route(){ME=await api('me');const st=ME.stage;if(st==='mfa')return mfa();if(st==='enroll')return enroll();if(st==='password')return newPassword();if(st==='ack'){await api('logout','POST',{});ME=null;return signIn()}
 PREF=await api('preferences');theme(savedTheme()||PREF.theme);S=await api('state');draw()}
 function setup(){const[a,t]=field('Setup key (from your server secrets)','','password'),[b,n]=field('Username',''),[c,m]=field('Email','','email'),[d,p]=field('Password (12+ characters)','','password');
@@ -60,9 +62,9 @@ const table=(head,rows)=>rows.length?el('div',{className:'scroll'},el('table',{}
 const eventRows=list=>table(['When','Who','Event','Target','Result'],list.map(e=>[when(e.ts),e.actor,e.type,e.target||'-',el('span',{className:e.result==='ok'?'ok':'bad',textContent:e.result})]));
 const go=(h,t)=>el('a',{href:'#'+h,textContent:t});
 const pages={
-overview:['MAIN','Overview',null,async()=>{const s=await api('security'),actions=[];if(s.recoveryLeft<4)actions.push('Only '+s.recoveryLeft+' recovery codes left. Make new ones.');if(s.sessions.filter(x=>x.name===ME.name).length>2)actions.push('You have several active sessions. Review them.');
+overview:['MAIN','Overview',null,async()=>{const s=await api('security'),actions=[];if(!ME.access&&s.recoveryLeft<4)actions.push('Only '+s.recoveryLeft+' recovery codes left. Make new ones.');if(s.sessions.filter(x=>x.name===ME.name).length>2)actions.push('You have several active sessions. Review them.');
 const stat=(t,v,h)=>card(t,el('span',{className:'big',textContent:v}),h?go(h,'Open'):null);
-return[card('Welcome, '+ME.name,para(ME.email+' · '+ME.role.replaceAll('_',' '))),el('div',{className:'grid'},stat('Two-step verification',s.mfa?'On':'Off','security'),stat('Recovery codes left',s.recoveryLeft,'security'),stat('Active sessions',s.sessions.filter(x=>x.name===ME.name).length,'security'),stat('System status','API responding')),
+return[card('Welcome, '+ME.name,para(ME.email+' · '+ME.role.replaceAll('_',' '))),el('div',{className:'grid'},...(ME.access?[stat('Sign-in','Cloudflare','security')]:[stat('Two-step verification',s.mfa?'On':'Off','security'),stat('Recovery codes left',s.recoveryLeft,'security'),stat('Active sessions',s.sessions.filter(x=>x.name===ME.name).length,'security')]),stat('System status','API responding')),
 card('Pending security actions',actions.length?el('ul',{},...actions.map(t=>el('li',{textContent:t}))):para('Nothing pending.')),card('Recent activity',eventRows(s.events.slice(0,6))),
 el('div',{className:'grid'},card('Website statistics',para('Not connected yet. No numbers are shown until real analytics is built.')))]}],
 website:['WEBSITE','Website Management','website.view',()=>soon('A visual builder for your website.',['Homepage, header and footer editing','Preview and rollback'],card('Already available',el('p',{},go('content','Pages and SEO text'))))],
@@ -160,7 +162,8 @@ async function securityOverview(){const o=await api('overview');
 return[o.totals?el('div',{className:'grid'},...Object.entries(o.totals).map(([k,v])=>card(k,el('span',{className:'big',textContent:String(v)})))):null,
 card('Login history',table(['Time','Account','Event','Result'],o.logins.map(l=>[when(l.ts),l.actor==='-'?l.target||'-':l.actor,l.type.replace('login.','').replaceAll('_',' '),l.result])))].filter(Boolean)}
 function integrityCard(){const out=el('p');return card('Log integrity',para('Checks that recorded entries have not been changed or removed.'),el('button',{textContent:'Verify log',onclick:run(async()=>{const v=await api('audit/verify');out.className=v.intact?'ok':'bad';out.textContent=v.intact?v.checked+' entries verified. No tampering found.':'Check FAILED after '+v.checked+' entries. Contact the owner.'})}),out)}
-async function securityPage(){const s=await api('security'),out=el('div'),[a,o]=field('Current password','','password'),[b,n]=field('New password (12+ characters)','','password');
+async function securityPage(){if(ME.access)return[card('Sign-in',para('Handled by Cloudflare Access. Who can sign in is set in Cloudflare Zero Trust; what they can do is set in Users & Permissions.'),el('button',{textContent:'Sign out',onclick:signOutAccess}))];
+const s=await api('security'),out=el('div'),[a,o]=field('Current password','','password'),[b,n]=field('New password (12+ characters)','','password');
 return[el('div',{className:'grid'},card('Password','Set'),card('Two-step verification',el('span',{className:s.mfa?'ok':'bad',textContent:s.mfa?'On':'Off'}),el('br'),el('button',{textContent:'Move to a new phone',onclick:run(async()=>{const r=await api('mfa/start','POST',{}),[x,c]=field('Code from the new phone','');out.replaceChildren(card('Scan with your new phone',el('img',{src:r.qr,alt:'Authenticator QR code',width:200}),x,el('button',{className:'go',textContent:'Verify',onclick:run(async()=>{const v=await api('mfa/verify','POST',{code:c.value});codesScreen(v.codes,async()=>{await api('mfa/ack','POST',{});await route()})})})))})})),
 card('Recovery codes',el('span',{className:'big',textContent:s.recoveryLeft+' left'}),el('button',{textContent:'Make new codes',onclick:run(async()=>{const r=await api('recovery','POST',{});out.replaceChildren(card('New codes (shown once, old ones no longer work)',el('pre',{textContent:r.codes.join('\n')})))})})),
 card('Email alerts',para(s.email?'On for important security events.':'Off. No email service is set up yet.'))),out,await passkeyCard(),await deviceCard(),
@@ -202,7 +205,7 @@ for(const[k,v]of Object.entries(pages)){if(!has(v[2]))continue;if(v[0]!==group){
 const search=el('input',{type:'search',placeholder:'Find a page…',ariaLabel:'Find a page',onkeydown:e=>{if(e.key!=='Enter')return;const t=search.value.toLowerCase(),hit=Object.entries(pages).find(([,v])=>has(v[2])&&v[1].toLowerCase().includes(t));if(hit)location.hash=hit[0];else msg('No page found.')}});
 const top=el('header',{className:'top'},el('button',{className:'menu',textContent:'☰',ariaLabel:'Menu',onclick:()=>{menuOpen=!menuOpen;side.classList.toggle('open')}}),search,
 el('button',{textContent:'🔔',ariaLabel:'Security alerts',onclick:run(bell)}),el('button',{textContent:'◐',ariaLabel:'Light or dark mode',onclick:()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('theme',t)}catch{}theme(t)}}),
-el('button',{className:'who',textContent:'👤 '+ME.name,onclick:()=>{location.hash='security'}}),el('button',{textContent:'Sign out',onclick:run(async()=>{await api('logout','POST',{});ME=null;signIn()})}));
+el('button',{className:'who',textContent:'👤 '+ME.name,onclick:()=>{location.hash='security'}}),el('button',{textContent:'Sign out',onclick:run(async()=>{if(ME.access)return signOutAccess();await api('logout','POST',{});ME=null;signIn()})}));
 const body=el('div',{},para('Loading…'));app.replaceChildren(el('div',{className:'layout'},side,el('div',{},top,el('main',{className:'main'},el('div',{className:'crumbs',textContent:p[0]+' / '+p[1]}),el('h1',{textContent:p[1]}),body))));
 try{const nodes=await p[3](query);if(turn===drawing)body.replaceChildren(...nodes.filter(Boolean))}catch(e){if(turn===drawing)body.replaceChildren(card('Could not load this page',para(e.message),el('button',{textContent:'Try again',onclick:draw})))}}
 addEventListener('hashchange',()=>{menuOpen=false;draw()});
