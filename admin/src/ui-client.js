@@ -1,6 +1,6 @@
 export default String.raw`
 const app=document.getElementById('app');let toast;
-const msg=t=>{const m=document.getElementById('msg');m.textContent=t;clearTimeout(toast);if(t)toast=setTimeout(()=>m.textContent='',6000)};
+const msg=t=>{const m=document.getElementById('msg');m.textContent=t;clearTimeout(toast);if(t)toast=setTimeout(()=>m.textContent='',12000)};
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!==null&&k!==false&&k!==undefined));return e};
 const card=(title,...k)=>el('div',{className:'card'},title?el('h2',{textContent:title}):null,...k);
 const para=t=>el('p',{className:'muted',textContent:t});
@@ -22,7 +22,9 @@ function theme(t){const dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-colo
 const savedTheme=()=>{try{return localStorage.getItem('theme')}catch{return null}};
 
 /* Sign-in screens */
-const authBox=(title,...k)=>app.replaceChildren(el('div',{className:'auth'},el('div',{className:'card'},el('h1',{textContent:title}),...k)));
+const HELLO={'Admin sign in':['Welcome back','Sign in to manage your website.'],'Create the first Super Admin':['Hello, friend','Set up the first account for your website.']};
+const authBox=(title,...k)=>{const[h,p]=HELLO[title]||['Stay secure','One more step protects your account.'];const orb=n=>el('span',{className:'orb '+n});
+app.replaceChildren(el('div',{className:'stage'},el('div',{className:'liquid'+(title==='Admin sign in'?'':' alt')},el('div',{className:'wave'}),orb('o1'),orb('o2'),orb('o3'),el('div',{className:'hello'},el('strong',{textContent:'ILovePDF'}),el('h2',{textContent:h}),el('p',{textContent:p})),el('div',{className:'pane'},el('h1',{textContent:title}),...k))))};
 const submit=(label,f)=>el('button',{className:'go',textContent:label,type:'submit'});
 const form=(label,f,...k)=>el('form',{onsubmit:e=>{e.preventDefault();run(f)()}},...k,submit(label));
 async function begin(){const s=await api('status');theme(savedTheme()||s.theme);if(s.setup)return setup();try{ME=await api('me')}catch{return signIn()}await route()}
