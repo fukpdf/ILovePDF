@@ -18,7 +18,7 @@ function slice(cx, cy, r, inner, from, to, fill) {
 const nice = v => { const e = 10 ** Math.floor(Math.log10(v)); return [1, 2, 2.5, 5, 10].find(m => m * e >= v) * e; };
 
 // Returns items for one chart inside (x, y, w, h), or null when the chart type is not supported.
-export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf) {
+export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf, zoom = 1) {
   const chart = kid(xml, 'chart'), plot = kid(chart, 'plotArea');
   const groups = kids(plot).filter(e => /Chart$/.test(e.localName));
   if (!groups.length || groups.some(g => !/^(bar|bar3D|line|line3D|area|area3D|pie|pie3D|doughnut|scatter)Chart$/.test(g.localName))) return null;
@@ -45,25 +45,27 @@ export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf) 
     name: points(kid(s, 'tx'))[0] || `Series ${n}`, cats: points(kid(s, 'cat') || kid(s, 'xVal')), values: points(kid(s, 'val') || kid(s, 'yVal')).map(v => v === '' || v == null || isNaN(+v) ? null : +v)
   })));
   const items = [box(x, y, w, h, '#FFFFFF'), poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], null, '#BFBFBF', 0.75, true)];
-  const label = async (str, cx, cy, width, align = 'center', size = 9, bold) => items.push(...await text(String(str), cx - (align === 'center' ? width / 2 : align === 'right' ? width : 0), cy - size * 0.7, width, size, align, bold));
+  const label = async (str, cx, cy, width, align = 'center', base = 9, bold) => { const size = base * zoom, wide = width * zoom; items.push(...await text(String(str), cx - (align === 'center' ? wide / 2 : align === 'right' ? wide : 0), cy - size * 0.7, wide, size, align, bold)); };
+  const measureText = async str => await widthOf(str, 9 * zoom);
   let top = y + 8, bottom = y + h - 8;
   const titleNode = kid(chart, 'title');
-  if (titleNode && val(chart, 'autoTitleDeleted') !== '1') {
-    const title = all(titleNode, 't').map(t => t.textContent).join('') || points(kid(titleNode, 'tx'))[0] || (series.length === 1 ? series[0].name : '');
-    if (title) { await label(title, x + w / 2, top + 8, w - 16, 'center', 13, true); top += 22; }
+  // a pie of one series is titled with its name even without a title element
+  if (val(chart, 'autoTitleDeleted') !== '1' && (titleNode || (series.length === 1 && /^(pie|doughnut)$/.test(series[0].type)))) {
+    const title = (titleNode ? all(titleNode, 't') : []).map(t => t.textContent).join('') || points(kid(titleNode, 'tx'))[0] || (series.length === 1 ? series[0].name : '');
+    if (title) { await label(title, x + w / 2, top + 8 * zoom, (w - 16) / zoom, 'center', 13, true); top += 22 * zoom; }
   }
   if (!series.length) return items;
   const round = series[0].type === 'pie' || series[0].type === 'doughnut', cats = series.reduce((a, s) => s.cats.length > a.length ? s.cats : a, []);
   const count = Math.max(1, ...series.map(s => s.values.length));
   if (kid(chart, 'legend')) {
     const list = round ? Array.from({ length: count }, (_, i) => [cats[i] ?? i + 1, colourOf(kids(series[0].s, 'dPt').find(d => val(d, 'idx') == i), i)]) : series.map(s => [s.name, s.color]);
-    const widths = await Promise.all(list.map(async ([t]) => await widthOf(String(t), 9) + 22)), total = widths.reduce((a, b) => a + b, 0), rows = Math.min(4, Math.ceil(total / (w - 16)));
-    bottom -= rows * 12;
-    let lx = x + Math.max(8, (w - total) / 2), ly = bottom + 8;
+    const widths = await Promise.all(list.map(async ([t]) => await measureText(String(t)) + 22 * zoom)), total = widths.reduce((a, b) => a + b, 0), rows = Math.min(4, Math.ceil(total / (w - 16)));
+    bottom -= rows * 12 * zoom;
+    let lx = x + Math.max(8, (w - total) / 2), ly = bottom + 8 * zoom;
     for (const [i, [t, c]] of list.entries()) {
-      if (lx + widths[i] > x + w - 4 && lx > x + 8) { lx = x + 8; ly += 12; }
+      if (lx + widths[i] > x + w - 4 && lx > x + 8) { lx = x + 8; ly += 12 * zoom; }
       if (ly > y + h - 4) break;
-      items.push(box(lx, ly - 3, 7, 7, c)); await label(t, lx + 10, ly, widths[i] - 12, 'left'); lx += widths[i];
+      items.push(box(lx, ly - 3, 7, 7, c)); await label(t, lx + 10, ly, (widths[i] - 12) / zoom, 'left'); lx += widths[i];
     }
   }
   if (round) {
@@ -92,8 +94,8 @@ export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf) 
   const catTitle = titleOf(kid(plot, 'catAx')), valAxes = kids(plot, 'valAx'), valTitle = titleOf(valAxes.find(a => val(a, 'axPos') !== 'r' && (!scatter || val(a, 'axPos') === 'l'))), rightTitle = titleOf(valAxes.find(a => val(a, 'axPos') === 'r'));
   const xTitle = scatter ? titleOf(valAxes.find(a => val(a, 'axPos') === 'b')) : catTitle, upTitle = flat ? xTitle : valTitle, downTitle = flat ? valTitle : xTitle;
   const names = Array.from({ length: count }, (_, i) => String(cats[i] ?? i + 1));
-  const side = flat ? Math.min(w * 0.3, Math.max(...await Promise.all(names.map(t => widthOf(t, 9)))) + 8) : Math.max(...await Promise.all(ticks.map(t => widthOf(String(t), 9)))) + 8;
-  const L = x + 8 + side + (upTitle ? 14 : 0), R = x + w - 12 - (other.length ? 30 + (rightTitle ? 14 : 0) : 0), T = top + 4, B = bottom - 16 - (downTitle ? 14 : 0);
+  const side = flat ? Math.min(w * 0.3, Math.max(...await Promise.all(names.map(t => measureText(t)))) + 8) : Math.max(...await Promise.all(ticks.map(t => measureText(String(t))))) + 8;
+  const L = x + 8 + side + (upTitle ? 14 : 0), R = x + w - 12 - (other.length ? 30 + (rightTitle ? 14 : 0) : 0), T = top + 4, B = bottom - (16 + (downTitle ? 14 : 0)) * zoom;
   const turned = async (str, cx, cy) => { const from = items.length; await label(str, cx, cy, B - T, 'center', 10, true); for (const i of items.slice(from)) i.rot = { a: 90, x: cx, y: cy }; };
   if (upTitle) await turned(upTitle, x + 12, (T + B) / 2);
   if (downTitle) await label(downTitle, (L + R) / 2, B + 22, R - L, 'center', 10, true);
@@ -106,12 +108,12 @@ export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf) 
   for (const t of ticks) {
     const p = pos(t);
     items.push(poly(flat ? [[p, T], [p, B]] : [[L, p], [R, p]], null, '#D9D9D9', 0.5));
-    await label(t + (percent ? '%' : ''), flat ? p : L - 4, flat ? B + 8 : p, flat ? 40 : side, flat ? 'center' : 'right');
+    await label(t + (percent ? '%' : ''), flat ? p : L - 4, flat ? B + 8 * zoom : p, flat ? 40 : side / zoom, flat ? 'center' : 'right');
   }
   const xs = scatter ? series.flatMap(s => s.cats.map(Number).filter(q => !isNaN(q))) : [], xMin = Math.min(0, ...xs), xMax = Math.max(1, ...xs);
   const slot = (flat ? B - T : R - L) / count, skip = Math.ceil(count / Math.max(1, Math.floor((flat ? B - T : R - L) / (flat ? 11 : 30))));
-  if (scatter) for (let k = 0; k <= 4; k++) await label(+(xMin + (xMax - xMin) * k / 4).toPrecision(4), L + (R - L) * k / 4, B + 8, 50);
-  else for (let i = 0; i < count; i += skip) await label(names[i], flat ? L - 4 : L + slot * (i + 0.5), flat ? T + slot * (i + 0.5) : B + 8, flat ? side : slot * skip, flat ? 'right' : 'center');
+  if (scatter) for (let k = 0; k <= 4; k++) await label(+(xMin + (xMax - xMin) * k / 4).toPrecision(4), L + (R - L) * k / 4, B + 8 * zoom, 50);
+  else for (let i = 0; i < count; i += skip) await label(names[i], flat ? L - 4 : L + slot * (i + 0.5), flat ? T + slot * (i + 0.5) : B + 8 * zoom, (flat ? side : slot * skip) / zoom, flat ? 'right' : 'center');
   const bars = series.filter(s => s.type === 'bar'), thick = slot * 0.7 / (stacked ? 1 : bars.length || 1), up = Array(count).fill(0), down = Array(count).fill(0), lineUp = Array(count).fill(0);
   for (const s of series) {
     if (s.type === 'bar') {

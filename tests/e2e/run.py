@@ -137,6 +137,18 @@ with sync_playwright() as p:
     def urdu_book():
         w = Workbook(); w.active.sheet_view.rightToLeft = True; w.active.append(['اردو', 'رقم', 5]); return upload('u.xlsx', saved(w.save))
     test('excel to pdf urdu', 'excel-to-pdf', [urdu_book()], excel_urdu)
+    def deck(pg):
+        pg.wait_for_selector('.go:not([disabled])'); got = PdfReader(io.BytesIO(result(pg)[1])).pages
+        text = ' '.join(p.extract_text() for p in got)
+        assert len(got) == 2 and (float(got[0].mediabox.width), float(got[0].mediabox.height)) == (720, 540), len(got)
+        assert all(w in text for w in ('Deck title', 'Bullet line', 'CellText')) and 'HIDDEN' not in text, text
+    def deck_file():
+        from pptx import Presentation
+        from pptx.util import Inches
+        d = Presentation(); a = d.slides.add_slide(d.slide_layouts[1]); a.shapes.title.text = 'Deck title'; a.placeholders[1].text = 'Bullet line'
+        d.slides.add_slide(d.slide_layouts[6]).shapes.add_table(1, 1, Inches(1), Inches(1), Inches(4), Inches(1)).table.cell(0, 0).text = 'CellText'
+        h = d.slides.add_slide(d.slide_layouts[5]); h.shapes.title.text = 'HIDDEN'; h._element.set('show', '0'); return upload('deck.pptx', saved(d.save))
+    test('powerpoint to pdf slides, text, table', 'powerpoint-to-pdf', [deck_file()], deck)
     def jpg_layout(pg):
         pg.wait_for_selector('.go:not([disabled])'); pg.select_option('[name=orientation]', 'portrait'); pg.select_option('[name=margin]', 'small')
         pg.click('[data-a=rot][data-i="0"]'); shot(pg, 'jpg-to-pdf')
