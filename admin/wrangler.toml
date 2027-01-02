@@ -37,3 +37,20 @@ database_id = "REPLACE_WITH_STAGING_ID"
 [[env.staging.durable_objects.bindings]]
 name = "HEAVY"
 class_name = "Heavy"
+
+# Production: https://ilovepdf.cyou/admin. Deployed only from the `production` branch, with the owner's approval.
+[env.production]
+name = "ilovepdf-admin"
+workers_dev = false
+preview_urls = false
+routes = [ { pattern = "ilovepdf.cyou/admin", zone_name = "ilovepdf.cyou" }, { pattern = "ilovepdf.cyou/admin/*", zone_name = "ilovepdf.cyou" } ]
+[env.production.vars]
+ACCESS_TEAM = "square-butterfly-7115.cloudflareaccess.com"
+ACCESS_AUD = "26d120885104b6a7cb75942d302d3d35ab47443d185d45587cf15268e7df7187"
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "ilovepdf-admin"
+database_id = "5ab8a19d-7ec9-43cf-982c-9a26eb629d7d"
+[[env.production.durable_objects.bindings]]
+name = "HEAVY"
+class_name = "Heavy"
