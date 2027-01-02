@@ -1,10 +1,10 @@
 // PowerPoint to PDF on the device: one page per slide, the slide's own size, real text.
 import { setup, face, measure, write } from './word2pdf.js';
 import { fontKey } from './word2pdf-read.js';
-import { kids, kid, all } from './excel2pdf-read.js';
+import { kids, kid, all, tint } from './excel2pdf-read.js';
 import { drawChart } from './excel2pdf-chart.js';
 import { readPptx, colour, rid, EMU } from './pptx2pdf-read.js';
-import { outline, textRect } from './pptx2pdf-shape.js';
+import { outline, textRect, loadShapes } from './pptx2pdf-shape.js';
 
 const script = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => { s.remove(); rej(Error('A converter file could not be loaded. Check your connection once and try again.')); }; document.head.append(s); });
 const tick = () => new Promise(r => setTimeout(r));
@@ -20,6 +20,7 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
   const buffer = await file.arrayBuffer();
   if (new Uint8Array(buffer, 0, 2)[0] === 0xD0) throw Error('This is the old .ppt format (or a password protected file). Open it in PowerPoint, save it as .pptx without a password and try again.');
   progress(5);
+  await loadShapes();
   const book = await readPptx(buffer); progress(15);
   if (!book.slides.length) throw Error('There is nothing to print: the presentation has no visible slides.');
   const skipped = new Set(); if (book.hidden) skipped.add(`${book.hidden} hidden slide(s)`);
@@ -39,11 +40,34 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
         const type = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml' }[path?.split('.').pop().toLowerCase()];
         let el = null;
         if (type && book.zip.file(path)) { el = new Image(); el.src = URL.createObjectURL(new Blob([await book.zip.file(path).async('uint8array')], { type })); try { await el.decode(); } catch { el = null; } }
+        else if (/\.tiff?$/i.test(path || '') && book.zip.file(path)) el = await tiff(await book.zip.file(path).async('arraybuffer'));
         images.set(path, el);
       }
       if (!images.get(path)) skipped.add('pictures in an unsupported format (EMF, WMF, TIFF)');
       return images.get(path);
     };
+
+    // Browsers cannot show TIFF pictures, so they are decoded here (UTIF.js, MIT).
+    async function tiff(data) {
+      try {
+        if (!window.UTIF) await script('/vendor/utif@3.1.0/UTIF.js');
+        const first = window.UTIF.decode(data)[0];
+        if (first.t256[0] * first.t257[0] > 4e7) return null;
+        window.UTIF.decodeImage(data, first);
+        const c = document.createElement('canvas'); c.width = first.width; c.height = first.height;
+        c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(window.UTIF.toRGBA8(first).buffer), first.width, first.height), 0, 0);
+        const el = new Image(); el.src = URL.createObjectURL(await new Promise(r => c.toBlob(r))); await el.decode(); return el;
+      } catch { return null; }
+    }
+    // "Duotone" recolours a picture between two colours, as themes do for textured backgrounds.
+    async function duotone(el, dark, light) {
+      const c = document.createElement('canvas'); c.width = el.naturalWidth; c.height = el.naturalHeight;
+      const g = c.getContext('2d'); g.drawImage(el, 0, 0);
+      const px = g.getImageData(0, 0, c.width, c.height), d = px.data, a = [1, 3, 5].map(j => parseInt(dark.substr(j, 2), 16)), b = [1, 3, 5].map(j => parseInt(light.substr(j, 2), 16));
+      for (let i = 0; i < d.length; i += 4) { const t = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; for (let j = 0; j < 3; j++) d[i + j] = a[j] + (b[j] - a[j]) * t; }
+      g.putImageData(px, 0, 0);
+      const out = new Image(); out.src = URL.createObjectURL(await new Promise(r => c.toBlob(r))); await out.decode(); return out;
+    }
 
     const pages = [];
     for (const [index, ctx] of book.slides.entries()) {
@@ -62,19 +86,34 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
         if (f.localName === 'pattFill') return clr(kid(f, 'fgClr'), ph) || false;
         if (f.localName === 'gradFill') {
           const stops = kids(kid(f, 'gsLst'), 'gs').map(g => ({ at: +at(g, 'pos') / 100000, ...clr(g, ph) })).sort((a, b) => a.at - b.at);
-          return stops.length ? { ...stops[0], stops, angle: +at(kid(f, 'lin'), 'ang') / 60000 || 0 } : false;
+          const to = kid(f, 'path', 'fillToRect'), centre = (a, b) => to ? (+at(to, a) / 100000 + 1 - +at(to, b) / 100000) / 2 : 0.5;
+          return stops.length ? { ...stops[0], stops, angle: +at(kid(f, 'lin'), 'ang') / 60000 || 0, radial: !!kid(f, 'path'), cx: centre('l', 'r'), cy: centre('t', 'b') } : null;
         }
-        if (f.localName === 'blipFill') return { blip: f };
+        if (f.localName === 'blipFill') { const two = kid(f, 'blip', 'duotone'), tones = two && kids(two).map(e => clr(e, ph)?.c); return { blip: f, tones: tones?.length === 2 && tones.every(Boolean) ? tones : null }; }
         return null;
       };
       // Paint one closed path with a solid, gradient or picture fill.
-      const paint = async (d, fill, box, rels, rot) => {
+      const paint = async (d2, fill, box, rels, rot) => {
+        const d = d2;
         if (!fill) return [];
         if (fill.blip) {
-          const el = await image(rels[rid(kid(fill.blip, 'blip'), 'embed')]?.path);
+          let el = await image(rels[rid(kid(fill.blip, 'blip'), 'embed')]?.path);
+          if (el && fill.tones && el.naturalWidth) el = await duotone(el, ...fill.tones);
           return el ? [{ k: 'img', el, ...box, cp: d, rot }] : [];
         }
         if (!fill.stops) return [{ k: 'path', d, fill: fill.c, alpha: fill.a, rot }];
+        // a round gradient is drawn as rings, widest first
+        if (fill.radial) {
+          const rings = [], M = 40, cx = box.x + box.w * fill.cx, cy = box.y + box.h * fill.cy;
+          for (let k = M; k > 0; k--) {
+            const t = k / M; let i = fill.stops.findIndex(s => s.at >= t); if (i < 0) i = fill.stops.length - 1;
+            const a = fill.stops[Math.max(0, i - 1)], b = fill.stops[i], q = Math.max(0, Math.min(1, (t - a.at) / (b.at - a.at || 1)));
+            const c = '#' + [1, 3, 5].map(j => Math.round(parseInt(a.c.substr(j, 2), 16) * (1 - q) + parseInt(b.c.substr(j, 2), 16) * q).toString(16).padStart(2, '0')).join('');
+            const ring = outline(null, cx - box.w * t * 1.42, cy - box.h * t * 1.42, box.w * t * 2.84, box.h * t * 2.84, 'ellipse').paths[0].d;
+            rings.push(k === M ? { k: 'bg', ...box, c, alpha: a.a, rot } : { k: 'path', d: ring, fill: c, alpha: b.a, rot });
+          }
+          return rings.map(r => ({ ...r, cp: d2 }));
+        }
         // a straight gradient is drawn as thin bands inside the shape
         const out = [], flat = Math.abs(Math.sin(fill.angle * Math.PI / 180)) < 0.7, back = Math.cos(fill.angle * Math.PI / 180) < -0.01 || Math.sin(fill.angle * Math.PI / 180) < -0.01, N = 48;
         for (let k = 0; k < N; k++) {
@@ -94,9 +133,9 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
       for (const p of [slide, layout, master]) {
         const bg = kid(p?.root, 'cSld', 'bg'); if (!bg) continue;
         let fill = fillOf(kid(bg, 'bgPr'));
-        const ref = kid(bg, 'bgRef');
-        if (ref) { const i = +at(ref, 'idx'), ph = clr(ref); fill = fillOf(i > 1000 ? theme.bgFills[i - 1001] : theme.fills[i - 1], ph) ?? ph; }
-        add(await paint(rectPath(full), fill, full, p.rels));
+        const ref = kid(bg, 'bgRef'); let from = p.rels;
+        if (ref) { const i = +at(ref, 'idx'), ph = clr(ref); fill = fillOf(i > 1000 ? theme.bgFills[i - 1001] : theme.fills[i - 1], ph) ?? ph; from = theme.rels; }
+        add(await paint(rectPath(full), fill, full, from));
         break;
       }
 
@@ -109,13 +148,16 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
         return (p === layout && idx !== null && list.find(s => at(phOf(s), 'idx') === idx)) || list.find(s => norm(at(phOf(s), 'type') || 'body') === norm(type)) || null;
       };
 
+      let ink = { c: '#404040' };
+      function mapText() { const e = document.createElementNS('a', 'schemeClr'); e.setAttribute('val', 'tx1'); return e; }
+
       // Text of one shape or table cell, laid out by the browser.
       async function textBox(body, box, styles, options = {}) {
         const bodies = [...options.bodies || [], body].filter(Boolean).map(b => kid(b, 'bodyPr')).filter(Boolean);
         const prop = (n, d) => { for (let i = bodies.length - 1; i >= 0; i--) if (at(bodies[i], n) !== null) return at(bodies[i], n); return d; };
         const ins = (n, d) => +prop(n, d) / EMU;
         const inset = options.inset || { l: ins('lIns', 91440), r: ins('rIns', 91440), t: ins('tIns', 45720), b: ins('bIns', 45720) };
-        const vert = prop('vert', 'horz'), turn = vert === 'vert270' ? -90 : /^(vert|eaVert|wordArtVert)/.test(vert) ? 90 : 0;
+        const vert = options.vert || prop('vert', 'horz'), turn = vert === 'vert270' ? 90 : /^(vert|eaVert|wordArtVert)/.test(vert) ? -90 : 0;
         const area = turn ? { x: box.x + (box.w - box.h) / 2, y: box.y + (box.h - box.w) / 2, w: box.h, h: box.w } : box;
         const wrap = prop('wrap', 'square') !== 'none', inner = Math.max(2, area.w - inset.l - inset.r), room = area.h - inset.t - inset.b;
         const fit = bodies.map(b => kid(b, 'normAutofit')).filter(Boolean).pop();
@@ -145,7 +187,7 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
               const inheritedFill = Rk(null, k => k.localName === 'solidFill' || k.localName === 'gradFill');
               const link = rPr && kid(rPr, 'hlinkClick');
               const fill = fillOf(own) || (link ? { c: '#' + (theme.colours.hlink || '0563C1'), a: 1 } : null) || (options.color && !options.colorWeak ? options.color : null) || fillOf(inheritedFill) || options.color || clr(mapText()) || { c: '#000000', a: 1 };
-              return { size, b: b || (options.bold && R(rPr, 'b') === null), i, name, complex, color: fill.c || '#000000', u: (R(rPr, 'u') || 'none') !== 'none' || !!link, s: (R(rPr, 'strike') || 'noStrike') !== 'noStrike', cap: R(rPr, 'cap'), base: +R(rPr, 'baseline') || 0, spc: (+R(rPr, 'spc') || 0) / 100, link: link && slide.rels[rid(link)]?.path };
+              return { size, b: b || (options.bold && R(rPr, 'b') === null), i, name, complex, color: fill.c || '#000000', u: (R(rPr, 'u') || 'none') !== 'none' || !!link, s: (R(rPr, 'strike') || 'noStrike') !== 'noStrike', cap: R(rPr, 'cap'), base: +R(rPr, 'baseline') || 0, link: link && slide.rels[rid(link)]?.path };
             };
             const p = document.createElement('p'), rtl = /^(1|true)$/.test(P('rtl'));
             p.dir = rtl ? 'rtl' : 'ltr';
@@ -161,7 +203,7 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
                 if (!part) continue;
                 const arabic = ARABIC.test(part), chosen = await getFace(arabic ? f.complex || f.name : f.name, f.b, f.i, arabic), span = document.createElement('span');
                 span.textContent = f.cap === 'all' ? part.toUpperCase() : part; span.w2p = chosen; checkGlyphs(chosen, part.replace(/\s+/g, ' '));
-                span.style.cssText = `font-family:"w2p-${chosen.name}","w2p-NotoNaskhArabic-Regular";font-size:${f.base ? f.size * 0.66 : f.size}pt;color:${f.color};letter-spacing:${f.spc}pt;${f.base ? `vertical-align:${f.base / 100000 * f.size}pt;line-height:0;` : ''}`;
+                span.style.cssText = `font-family:"w2p-${chosen.name}","w2p-NotoNaskhArabic-Regular";font-size:${f.base ? f.size * 0.66 : f.size}pt;color:${f.color};${f.base ? `vertical-align:${f.base / 100000 * f.size}pt;line-height:0;` : ''}`;
                 if (f.u) span.dataset.u = 1; if (f.s) span.dataset.s = 1; if (f.link) span.dataset.link = f.link;
                 host.append(span);
               }
@@ -191,8 +233,6 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
           }
           return div;
         };
-        function mapText() { const e = document.createElementNS('a', 'schemeClr'); e.setAttribute('val', 'tx1'); return e; }
-
         let div, h;
         for (let tries = 0; ; tries++) {
           div = await build(); root.append(div); h = div.getBoundingClientRect().height * 0.75;
@@ -239,8 +279,9 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
 
           if (type === 'grpSp') {
             const co = kid(xfrm, 'chOff'), ce = kid(xfrm, 'chExt'), sx = pt(ce, 'cx') ? pt(ext, 'cx') / pt(ce, 'cx') : 1, sy = pt(ce, 'cy') ? pt(ext, 'cy') / pt(ce, 'cy') : 1;
+            const from = page.items.length;
             await tree(node, owner, b => map_({ x: pt(off, 'x') + (b.x - pt(co, 'x')) * sx, y: pt(off, 'y') + (b.y - pt(co, 'y')) * sy, w: b.w * sx, h: b.h * sy }), skipHolders);
-            if (angle) skipped.add('rotation of grouped shapes');
+            if (rot) for (const i of page.items.slice(from)) i.rot = [].concat(i.rot || [], rot);
             continue;
           }
 
@@ -248,9 +289,9 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
             const blipFill = kid(node, 'blipFill'), el = await image(owner.rels[rid(kid(blipFill, 'blip'), 'embed')]?.path);
             if (!el) continue;
             const crop = kid(blipFill, 'srcRect'), c = n => +at(crop, n) / 100000 || 0, l = c('l'), t = c('t'), w = box.w / (1 - l - c('r')), h = box.h / (1 - t - c('b'));
+            if (!(w > 0 && h > 0 && w < 1e6 && h < 1e6)) continue;
             const shape = outline(spPr, box.x, box.y, box.w, box.h);
-            if (flipH || flipV) skipped.add('mirrored pictures (shown unmirrored)');
-            add([{ k: 'img', el, x: box.x - l * w, y: box.y - t * h, w, h, cp: shape.paths[0].d, rot, alpha: +at(kid(blipFill, 'blip', 'alphaModFix'), 'amt') / 100000 || 1 }]);
+            add([{ k: 'img', el, x: box.x - l * w, y: box.y - t * h, w, h, cp: shape.paths[0].d, rot, flipH, flipV, alpha: +at(kid(blipFill, 'blip', 'alphaModFix'), 'amt') / 100000 || 1 }]);
             const ln = lineOf(kid(spPr, 'ln'));
             if (ln) add([{ k: 'path', d: shape.paths[0].d, stroke: ln.c, w: ln.w, dash: ln.dash, alpha: ln.a, rot }]);
             continue;
@@ -263,9 +304,12 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
               const path = owner.rels[rid(chart)]?.path, themed = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'].map(n => theme.colours[n] || '808080');
               const labelBody = str => { const d = new DOMParser().parseFromString('<b><bodyPr/><p><r><t/></r></p></b>', 'application/xml').documentElement; all(d, 't')[0].textContent = str; return d; };
               const style = (size, align, bold) => [new DOMParser().parseFromString(`<s><lvl1pPr algn="${{ left: 'l', right: 'r', center: 'ctr' }[align]}"><defRPr sz="${Math.round(size * 100)}" b="${bold ? 1 : 0}"/></lvl1pPr></s>`, 'application/xml').documentElement];
-              const label = async (str, x, y, w, size, align, bold) => (await textBox(labelBody(str), { x: x - 20, y, w: w + 40, h: size * 1.4 }, style(size, align, bold), { inset: { l: 20, r: 20, t: 0, b: 0 }, color: { c: '#404040' }, anchor: 'ctr' })).items;
+              const label = async (str, x, y, w, size, align, bold) => (await textBox(labelBody(str), { x: x - 20, y, w: w + 40, h: size * 1.4 }, style(size, align, bold), { inset: { l: 20, r: 20, t: 0, b: 0 }, color: ink, anchor: 'ctr' })).items;
               const width = async (str, size) => { const f = await getFace(theme.minor, false, false, ARABIC.test(str)), b = engine.hb.createBuffer(); b.addText(str); b.guessSegmentProperties(); engine.hb.shape(f.font, b); const w = b.json().reduce((a, g) => a + g.ax, 0) / f.upem * size; b.destroy(); return w; };
               const xml = path && await book.xml(path), base = (+at(all(kid(xml, 'txPr'), 'defRPr')[0], 'sz') || 1800) / 100;
+              const area = xml && fillOf(kid(xml, 'spPr'));
+              if (area) add(await paint(rectPath(box), area, box, await book.rels(path)));
+              ink = clr(all(kid(xml, 'txPr'), 'solidFill')[0]) || clr(mapText()) || ink;
               const drawn = xml && await drawChart(xml, box.x, box.y, box.w, box.h, () => null, themed, label, width, base / 12);
               if (drawn) add(drawn); else { skipped.add('some chart types'); add(await label('Chart type not supported', box.x, box.y + box.h / 2, box.w, 12, 'center')); }
             } else if (smart) {
@@ -276,7 +320,10 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
               const dx = drawing && await book.xml(drawing);
               if (dx) await tree(kid(dx, 'spTree'), { rels: await book.rels(drawing) }, b => ({ x: box.x + b.x, y: box.y + b.y, w: b.w, h: b.h }));
               else skipped.add('SmartArt without a saved drawing');
-            } else skipped.add('embedded objects');
+            } else {
+              const saved = all(data, 'pic')[0], el = saved && await image(owner.rels[rid(all(saved, 'blip')[0], 'embed')]?.path);
+              if (el) add([{ k: 'img', el, ...box }]); else skipped.add('embedded objects without a usable preview');
+            }
             continue;
           }
 
@@ -295,7 +342,13 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
           for (const path of shape.paths) {
             const mirror = (v, i) => i % 2 ? (flipV ? 2 * box.y + box.h - v : v) : (flipH ? 2 * box.x + box.w - v : v);
             const d = path.d.map(q => Object.assign(q.map(mirror), { first: q.first }));
-            if (path.closed && !path.noFill) add(await paint(d, fill, box, owner.rels, rot));
+            if (path.closed && !path.noFill) {
+              // a gradient covers the whole outline, which may reach past the box (callout tails)
+              const xs = d.flatMap(q => q.filter((_, i) => !(i % 2))), ys = d.flatMap(q => q.filter((_, i) => i % 2));
+              const cover = { x: Math.min(box.x, ...xs), y: Math.min(box.y, ...ys) }; cover.w = Math.max(box.x + box.w, ...xs) - cover.x; cover.h = Math.max(box.y + box.h, ...ys) - cover.y;
+              const dim = c => c && ({ ...c, c: '#' + tint(c.c.slice(1), path.shade) });
+              add(await paint(d, path.shade && fill?.c ? { ...dim(fill), ...(fill.stops && { stops: fill.stops.map(dim), angle: fill.angle, radial: fill.radial, cx: fill.cx, cy: fill.cy }) } : fill, fill?.blip ? box : cover, owner.rels, rot));
+            }
             if (line && !path.noLine) {
               add([{ k: 'path', d, stroke: line.c, w: line.w, dash: line.dash, alpha: line.a, rot }]);
               if (!path.closed) for (const [end, tip, from] of [[line.head, d[0], d[1]], [line.tail, d[d.length - 1], d[d.length - 2]]]) {
@@ -331,11 +384,12 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
           for (const [c, cell] of kids(row, 'tc').entries()) {
             if (at(cell, 'hMerge') === '1' || at(cell, 'vMerge') === '1') continue;
             const w = X[c + (+at(cell, 'gridSpan') || 1)] - X[c], span = +at(cell, 'rowSpan') || 1, tcPr = kid(cell, 'tcPr');
-            const head = flag('firstRow') && r === 0, body = kid(cell, 'txBody');
+            const head = (flag('firstRow') && r === 0) || (flag('firstCol') && c === 0), body = kid(cell, 'txBody');
             const inset = { l: pt(tcPr, 'marL', 7.2), r: pt(tcPr, 'marR', 7.2), t: pt(tcPr, 'marT', 3.6), b: pt(tcPr, 'marB', 3.6) };
-            const options = { inset, anchor: at(tcPr, 'anchor') || 't', color: head && styled ? { c: '#FFFFFF' } : null, bold: head };
+            const options = { inset, vert: at(tcPr, 'vert'), anchor: at(tcPr, 'anchor') || 't', color: head && styled ? { c: '#FFFFFF' } : null, bold: head };
             const styles = [kid(body, 'lstStyle'), book.defaults].filter(Boolean);
-            const need = (await textBox(body, { x: X[c], y: 0, w, h: 0 }, styles, options)).height;
+            // sideways text follows the row, it does not set its height
+            const need = options.vert && options.vert !== 'horz' ? 0 : (await textBox(body, { x: X[c], y: 0, w, h: 0 }, styles, options)).height;
             if (span === 1) heights[r] = Math.max(heights[r], need);
             cells.push({ r, c, w, span, tcPr, body, styles, options, head });
           }
