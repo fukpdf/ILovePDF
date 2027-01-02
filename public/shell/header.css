@@ -31,3 +31,5 @@ header.top nav,header.top .actions{display:none}
 header.top.open .actions{display:flex;flex-direction:column;align-items:stretch;position:absolute;left:0;right:0;top:100%;background:#fff;padding:14px;gap:10px;box-shadow:0 16px 30px rgb(15 23 42/.16);max-height:80vh;overflow:auto;text-align:center}
 header.top.open .hm .menu{position:static;width:auto;max-height:45vh;margin-top:8px;box-shadow:none}header.top.open button.find{margin:0 auto}}
 main.viewer{display:flex;flex-direction:column;height:calc(100vh - 66px);height:calc(100dvh - 66px);min-height:420px;max-width:none;margin:0;padding:0}main.viewer iframe{flex:1;width:100%;border:0}main.viewer iframe[hidden]{display:none}main.viewer p{margin:auto;font-size:18px}main.viewer a:not([hidden]){padding:8px;text-align:center}
+/* Desktop: tools, More and search sit right after Security; Login stays at the end */
+@media(min-width:1025px){header.top nav{margin:0 0 0 24px}header.top .actions{flex:1;margin-left:10px}header.top .acct{margin-left:auto}header.top .logo{margin-right:0}}
