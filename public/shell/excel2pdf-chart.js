@@ -15,7 +15,7 @@ function slice(cx, cy, r, inner, from, to, fill) {
   d.push([start[0], start[1]]);
   return { k: 'path', d, fill, stroke: '#FFFFFF', w: 0.75 };
 }
-const nice = v => { const e = 10 ** Math.floor(Math.log10(v)); return [1, 2, 2.5, 5, 10].find(m => m * e >= v) * e; };
+const nice = v => { const e = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5, 10].find(m => m * e >= v) * e; };
 
 // Returns items for one chart inside (x, y, w, h), or null when the chart type is not supported.
 export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf, zoom = 1) {
@@ -46,13 +46,14 @@ export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf, 
   })));
   // a chart with its own fill (or none) is not painted white
   const own = kids(kid(xml, 'spPr')).some(e => /^(noFill|solidFill|gradFill|blipFill|pattFill)$/.test(e.localName));
-  const items = own ? [] : [box(x, y, w, h, '#FFFFFF'), poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], null, '#BFBFBF', 0.75, true)];
+  // (zoom is above 1 on slides only, where a chart without a fill has no frame either)
+  const items = own || zoom > 1 ? [] : [box(x, y, w, h, '#FFFFFF'), poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], null, '#BFBFBF', 0.75, true)];
   const label = async (str, cx, cy, width, align = 'center', base = 9, bold) => { const size = base * zoom, wide = width * zoom; items.push(...await text(String(str), cx - (align === 'center' ? wide / 2 : align === 'right' ? wide : 0), cy - size * 0.7, wide, size, align, bold)); };
   const measureText = async str => await widthOf(str, 9 * zoom);
   let top = y + 8, bottom = y + h - 8;
   const titleNode = kid(chart, 'title');
-  // a pie of one series is titled with its name even without a title element
-  if (val(chart, 'autoTitleDeleted') !== '1' && (titleNode || (series.length === 1 && /^(pie|doughnut)$/.test(series[0].type)))) {
+  // a chart of one series is titled with its name even without a title element
+  if (val(chart, 'autoTitleDeleted') !== '1' && (titleNode || series.length === 1)) {
     const title = (titleNode ? all(titleNode, 't') : []).map(t => t.textContent).join('') || points(kid(titleNode, 'tx'))[0] || (series.length === 1 ? series[0].name : '');
     if (title) { await label(title, x + w / 2, top + 8 * zoom, (w - 16) / zoom, 'center', 13, true); top += 22 * zoom; }
   }
@@ -96,7 +97,7 @@ export async function drawChart(xml, x, y, w, h, lookup, themed, text, widthOf, 
   const v = (s, i) => s.values[i] === null ? null : percent ? s.values[i] / totals[i] * 100 : s.values[i];
   let low = 0, high = 0;
   for (let i = 0; i < count; i++) { let up = 0, down = 0; for (const s of series.filter(q => !q.second)) { const q = v(s, i) || 0; if (stacked) q > 0 ? up += q : down += q; else { up = Math.max(up, q); down = Math.min(down, q); } } high = Math.max(high, up); low = Math.min(low, down); }
-  const step = nice((high - low || 1) / 5); high = Math.ceil(high / step - 1e-9) * step || step; low = Math.floor(low / step + 1e-9) * step;
+  const step = nice((high - low || 1) * 1.05 / 7); high = Math.ceil(high / step - 1e-9) * step || step; low = Math.floor(low / step + 1e-9) * step;
   const ticks = []; for (let t = low; t <= high + step / 2; t += step) ticks.push(+t.toPrecision(12));
   // A second value axis on the right has its own range.
   const other = series.filter(s => s.second), top2 = Math.max(0, ...other.flatMap(s => s.values.map(q => q || 0))), low2 = Math.min(0, ...other.flatMap(s => s.values.map(q => q || 0))), step2 = nice((top2 - low2 || 1) / 5);
