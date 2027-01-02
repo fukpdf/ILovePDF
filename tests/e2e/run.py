@@ -113,6 +113,52 @@ with sync_playwright() as p:
         return run
     for t, e in (('word-to-pdf', '.docx'), ('word-to-excel', '.docx'), ('excel-to-pdf', '.xlsx'), ('html-to-pdf', '.html')):
         test('content preview ' + t, t, [INPUT[e]], doc_view(t))
+    def excel_pdf(pg):
+        pg.wait_for_selector('.go:not([disabled])'); got = PdfReader(io.BytesIO(result(pg)[1])).pages
+        text = ' '.join(p.extract_text() for p in got)
+        assert len(got) == 2 and all(w in text for w in ('Merged title', '$1,234.50', '05/01/2026', 'Second sheet')) and 'HIDDEN' not in text, (len(got), text)
+        assert '2,469' in text or '2469' in text, text
+        assert 'could not be calculated' not in pg.inner_text('[data-step=done]')
+    def book():
+        from datetime import date
+        w = Workbook(); s = w.active; s.merge_cells('A1:C1'); s['A1'] = 'Merged title'; s.append([1234.5, date(2026, 1, 5), '=A2*2']); s.append(['HIDDEN'])
+        s['A2'].number_format = '$#,##0.00'; s['B2'].number_format = 'dd/mm/yyyy'; s.column_dimensions['A'].width = s.column_dimensions['B'].width = 16; s.row_dimensions[3].hidden = True
+        w.create_sheet('Two')['A1'] = 'Second sheet'; return upload('book.xlsx', saved(w.save))
+    test('excel to pdf cells, formats, sheets', 'excel-to-pdf', [book()], excel_pdf)
+    def excel_unknown(pg):
+        pg.wait_for_selector('.go:not([disabled])'); text = PdfReader(io.BytesIO(result(pg)[1])).pages[0].extract_text()
+        assert '0' not in text and '2 formula(s) that could not be calculated' in pg.inner_text('[data-step=done]'), text
+    def unknown_book():
+        w = Workbook(); w.active.append(['Label', '=NOTAFUNCTION(1)', '=B1']); return upload('n.xlsx', saved(w.save))
+    test('excel to pdf never guesses a formula', 'excel-to-pdf', [unknown_book()], excel_unknown)
+    def excel_urdu(pg):
+        pg.wait_for_selector('.go:not([disabled])'); page = PdfReader(io.BytesIO(result(pg)[1])).pages[0]
+        assert any('Naskh' in str(f.get_object()['/BaseFont']) for f in page['/Resources']['/Font'].values())
+    def urdu_book():
+        w = Workbook(); w.active.sheet_view.rightToLeft = True; w.active.append(['اردو', 'رقم', 5]); return upload('u.xlsx', saved(w.save))
+    test('excel to pdf urdu', 'excel-to-pdf', [urdu_book()], excel_urdu)
+    def deck(pg):
+        pg.wait_for_selector('.go:not([disabled])'); got = PdfReader(io.BytesIO(result(pg)[1])).pages
+        text = ' '.join(p.extract_text() for p in got)
+        assert len(got) == 2 and (float(got[0].mediabox.width), float(got[0].mediabox.height)) == (720, 540), len(got)
+        assert all(w in text for w in ('Deck title', 'Bullet line', 'CellText')) and 'HIDDEN' not in text, text
+    def deck_file():
+        from pptx import Presentation
+        from pptx.util import Inches
+        d = Presentation(); a = d.slides.add_slide(d.slide_layouts[1]); a.shapes.title.text = 'Deck title'; a.placeholders[1].text = 'Bullet line'
+        d.slides.add_slide(d.slide_layouts[6]).shapes.add_table(1, 1, Inches(1), Inches(1), Inches(4), Inches(1)).table.cell(0, 0).text = 'CellText'
+        h = d.slides.add_slide(d.slide_layouts[5]); h.shapes.title.text = 'HIDDEN'; h._element.set('show', '0'); return upload('deck.pptx', saved(d.save))
+    test('powerpoint to pdf slides, text, table', 'powerpoint-to-pdf', [deck_file()], deck)
+    def slides(pg):
+        pg.wait_for_selector('.go:not([disabled])'); from pptx import Presentation
+        d = Presentation(io.BytesIO(result(pg)[1]))
+        text = [x.text_frame.text for s in d.slides for x in s.shapes if x.has_text_frame]
+        assert len(d.slides) == 2 and any('First page heading' in t for t in text) and any('Second page' in t for t in text), text
+    def two_pages():
+        def make(path):
+            c = canvas.Canvas(path); c.drawString(72, 760, 'First page heading'); c.rect(72, 600, 200, 100, fill=1); c.showPage(); c.drawString(72, 760, 'Second page'); c.showPage(); c.save()
+        return upload('two.pdf', saved(make))
+    test('pdf to powerpoint keeps editable text', 'pdf-to-powerpoint', [two_pages()], slides)
     def jpg_layout(pg):
         pg.wait_for_selector('.go:not([disabled])'); pg.select_option('[name=orientation]', 'portrait'); pg.select_option('[name=margin]', 'small')
         pg.click('[data-a=rot][data-i="0"]'); shot(pg, 'jpg-to-pdf')
