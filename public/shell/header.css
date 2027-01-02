@@ -43,3 +43,15 @@ header.top .hm.plain>summary{background:none;color:#334155;padding:9px 8px}heade
 @media(max-width:1024px){header.top.open .hm.two .menu{columns:1}header.top.open .hm.plain>summary{border:1.5px solid #f3c89c;border-radius:10px}}
 header.top .hm .menu section{background:none;border:0;border-radius:0;box-shadow:none;padding:0;margin:0 0 12px;max-width:none}header.top .hm.mega .menu{max-height:none;overflow:visible}
 @media(max-width:1024px){header.top.open .hm.mega .menu{max-height:45vh;overflow:auto}}
+/* Site-wide polish. This sheet is on every page. */
+:root{--c-text:#0f172a;--c-muted:#475569;--c-border:#e2e8f0;--c-primary:#f38020;--c-primary-soft:#fff1e3;--c-focus:#9a4308;--radius:12px;--ease:cubic-bezier(.2,.8,.2,1);--t:180ms}
+:where(a,button,summary,input,select,textarea,[tabindex]):focus-visible{outline:3px solid var(--c-focus);outline-offset:2px}
+:where(footer,.sf) :focus-visible{outline-color:#f9ad3f}
+:where(button,.btn,summary,a){transition:background-color var(--t) var(--ease),color var(--t) var(--ease),border-color var(--t) var(--ease),box-shadow var(--t) var(--ease),transform var(--t) var(--ease)}
+:where(button,input,select,textarea):disabled{opacity:.55;cursor:not-allowed}
+:where(main p,main li){line-height:1.65}
+:where(.article) :where(p,li){max-width:70ch}
+@media(max-width:1024px){footer .cols a,.sf .cols a{display:flex;align-items:center;min-height:44px}main summary{min-height:44px;box-sizing:border-box;align-content:center}main input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),main select,main textarea{font-size:16px!important;min-height:44px}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+main .about-card h2{font-size:18px}
