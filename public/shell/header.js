@@ -150,7 +150,7 @@
     const find = e.target.closest('button.find');
     if (find) {
       const bar = $('.findbar'), open = bar.hidden;
-      close(); bar.hidden = !open; find.setAttribute('aria-expanded', String(open));
+      close(); $('header.top').classList.remove('open'); bar.hidden = !open; find.setAttribute('aria-expanded', String(open));
       if (open) bar.querySelector('input').focus();
       return;
     }

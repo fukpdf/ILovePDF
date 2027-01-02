@@ -57,3 +57,6 @@ header.top .hm .menu section{background:none;border:0;border-radius:0;box-shadow
 main .about-card h2{font-size:18px}
 main .seals small,main [class*=seal] small,.plate small{font-size:12px!important}
 .plate .notice b{font-family:inherit;letter-spacing:.04em}
+/* Search icon stays in the bar; on phones and tablets it sits beside the menu button */
+@media(max-width:1024px){header.top button.find{margin-left:auto}header.top button.burger{margin-left:0}header.top.open button.find{margin:0 0 0 auto}}
+@media(min-width:1025px){header.top .actions{display:contents}header.top .hm{order:1}header.top .hm:first-child{margin-left:10px}header.top button.find{order:2}header.top .acct{order:3;margin-left:auto}}
