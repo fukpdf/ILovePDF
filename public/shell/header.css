@@ -55,3 +55,5 @@ header.top .hm .menu section{background:none;border:0;border-radius:0;box-shadow
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 main .about-card h2{font-size:18px}
+main .seals small,main [class*=seal] small,.plate small{font-size:12px!important}
+.plate .notice b{font-family:inherit;letter-spacing:.04em}

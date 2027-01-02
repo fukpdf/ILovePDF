@@ -18,5 +18,5 @@ addEventListener('click',e=>{if(!e.target.closest('[data-translate]'))return;e.p
   open('https://translate.google.com/translate?sl=en&tl='+lang+'&u='+encodeURIComponent('https://ilovepdf.cyou'+location.pathname),'_blank','noopener');});
 // Header links preselect a category (?c=) or jump to search (?find=1).
 function pick(){const p=new URLSearchParams(location.search),c=p.get('c');
-  if(c)document.querySelector(`.chips [data-c="${c}"]`)?.click();if(p.get('find'))document.getElementById('q')?.focus();}
+  if(c)document.querySelector(`.chips [data-c="${c}"]`)?.click();if(p.get('find'))document.querySelector('header.top button.find')?.click();}
 pick();
