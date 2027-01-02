@@ -302,6 +302,9 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
 const hex4 = n => n.toString(16).padStart(4, '0');
 const utf16 = s => { let out = ''; for (let i = 0; i < s.length; i++) out += hex4(s.charCodeAt(i)); return out; };
 
+// Neighbouring items of one kind, so that each later shape covers what came before it.
+const runs = items => items.reduce((a, i) => { const last = a[a.length - 1]; if (last && last[0].k === i.k) last.push(i); else a.push([i]); return a; }, []);
+
 export async function write(pages, check, progress) {
   const L = window.PDFLib, pdf = await L.PDFDocument.create(), ctx = pdf.context;
   const fonts = new Map(), images = new Map();
@@ -317,12 +320,15 @@ export async function write(pages, check, progress) {
     if (index % 5 === 0) { check(); progress(75 + Math.round(index / pages.length * 20)); await tick(); }
     const H = p.s.height, page = pdf.addPage([p.s.width, H]), ops = [], used = new Set(), xobjects = {}, links = [];
     // Optional per item: clip rectangle, and rotation (degrees) about a point.
+    const alphas = {}, path = d => d.map(c => c.length === 2 ? `${n(c[0])} ${n(H - c[1])} ${c.first ? 'm' : 'l'}` : c.map((v, k) => n(k % 2 ? H - v : v)).join(' ') + ' c').join(' ');
     const put = (i, op) => {
+      if (i.cp) op = `q ${path(i.cp)} W n ${op} Q`;
       if (i.rot) { const a = i.rot.a * Math.PI / 180, c = Math.cos(a), t = Math.sin(a), x = i.rot.x, y = H - i.rot.y; op = `q ${n(c)} ${n(t)} ${n(-t)} ${n(c)} ${n(x - c * x + t * y)} ${n(y - t * x - c * y)} cm ${op} Q`; }
+      if (i.alpha < 1) { const key = 'A' + Math.round(i.alpha * 100); alphas[key] = { Type: 'ExtGState', ca: i.alpha, CA: i.alpha }; op = `q /${key} gs ${op} Q`; }
       ops.push(i.clip ? `q ${n(i.clip[0])} ${n(H - i.clip[1] - i.clip[3])} ${n(i.clip[2])} ${n(i.clip[3])} re W n ${op} Q` : op);
     };
     // Items marked "top" (floating pictures and charts) go over the rest.
-    for (const layer of [p.items.filter(i => !i.top), p.items.filter(i => i.top)]) {
+    for (const layer of p.ordered ? runs(p.items) : [p.items.filter(i => !i.top), p.items.filter(i => i.top)]) {
     for (const i of layer.filter(i => i.k === 'bg')) put(i, `${colour(i.c)} rg ${n(i.x)} ${n(H - i.y - i.h)} ${n(i.w)} ${n(i.h)} re f`);
     for (const i of layer.filter(i => i.k === 'img')) {
       let ref = images.get(i.el.src);
@@ -343,8 +349,8 @@ export async function write(pages, check, progress) {
     for (const i of layer.filter(i => i.k === 'line')) put(i, `q ${colour(i.c)} RG ${n(i.w)} w ${i.dash === 'dashed' ? '[3 2] 0 d' : i.dash === 'dotted' ? '[1 2] 0 d' : ''} ${n(i.x1)} ${n(H - i.y)} m ${n(i.x2)} ${n(H - i.y - (i.h || 0))} l S Q`);
     // Filled or stroked outlines (chart bars, slices and lines).
     for (const i of layer.filter(i => i.k === 'path')) {
-      const d = i.d.map(c => c.length === 2 ? `${n(c[0])} ${n(H - c[1])} ${c.first ? 'm' : 'l'}` : c.map((v, k) => n(k % 2 ? H - v : v)).join(' ') + ' c').join(' ');
-      put(i, `q ${i.fill ? colour(i.fill) + ' rg' : ''} ${i.stroke ? `${colour(i.stroke)} RG ${n(i.w || 1)} w` : ''} ${d} ${i.fill && i.stroke ? 'b' : i.fill ? 'f' : 'S'} Q`);
+      const d = path(i.d);
+      put(i, `q ${i.fill ? colour(i.fill) + ' rg' : ''} ${i.stroke ? `${colour(i.stroke)} RG ${n(i.w || 1)} w ${i.dash === 'dashed' ? '[4 3] 0 d' : i.dash === 'dotted' ? '[1 2] 0 d' : ''}` : ''} ${d} ${i.fill && i.stroke ? 'b' : i.fill ? 'f' : 'S'} Q`);
     }
     // Reading order: top to bottom, then along the line.
     for (const i of layer.filter(i => i.k === 'text')) {
@@ -377,7 +383,7 @@ export async function write(pages, check, progress) {
       if (i.link && /^(https?:|mailto:)/i.test(i.link)) links.push(ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [i.x, H - i.y - i.h, i.x + i.w, H - i.y], Border: [0, 0, 0], A: { S: 'URI', URI: L.PDFString.of(i.link) } })));
     }
     }
-    page.node.set(L.PDFName.of('Resources'), ctx.obj({ Font: Object.fromEntries([...used].map(f => [f.name, f.ref])), XObject: xobjects }));
+    page.node.set(L.PDFName.of('Resources'), ctx.obj({ Font: Object.fromEntries([...used].map(f => [f.name, f.ref])), XObject: xobjects, ExtGState: alphas }));
     page.node.set(L.PDFName.of('Contents'), ctx.register(ctx.flateStream(ops.join('\n'))));
     if (links.length) page.node.set(L.PDFName.of('Annots'), ctx.obj(links));
   }
