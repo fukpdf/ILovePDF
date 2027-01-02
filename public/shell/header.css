@@ -33,3 +33,13 @@ header.top.open .hm .menu{position:static;width:auto;max-height:45vh;margin-top:
 main.viewer{display:flex;flex-direction:column;height:calc(100vh - 66px);height:calc(100dvh - 66px);min-height:420px;max-width:none;margin:0;padding:0}main.viewer iframe{flex:1;width:100%;border:0}main.viewer iframe[hidden]{display:none}main.viewer p{margin:auto;font-size:18px}main.viewer a:not([hidden]){padding:8px;text-align:center}
 /* Desktop: tools, More and search sit right after Security; Login stays at the end */
 @media(min-width:1025px){header.top nav{margin:0 0 0 24px}header.top .actions{flex:1;margin-left:10px}header.top .acct{margin-left:auto}header.top .logo{margin-right:0}}
+/* Tool menus by category */
+.hm .menu section{break-inside:avoid;margin-bottom:10px}.hm .menu h4{margin:6px 12px 4px;font:800 11px UI,Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#9a4308}
+header.top .hm.plain>summary{background:none;color:#334155;padding:9px 8px}header.top .hm.plain[open]>summary{color:#c2540a}
+.hm.two .menu{width:440px;columns:2}
+@media(min-width:1025px){header.top nav{display:flex;gap:16px;margin-left:16px;white-space:nowrap}header.top .actions{margin-left:6px;gap:6px}
+.hm.plain .menu{left:0;right:auto}.hm.mega{position:static}.hm.mega .menu{left:50%;right:auto;transform:translateX(-50%);width:min(1120px,calc(100vw - 24px));box-sizing:border-box;columns:5 190px;column-gap:8px;padding:16px;max-height:calc(100vh - 90px)}}
+@media(min-width:1025px) and (max-width:1180px){header.top nav{gap:10px;margin-left:6px;font-size:13px}header.top .logo span{font-size:15px}.hm>summary,header.top .login{padding-inline:8px;font-size:13px}}
+@media(max-width:1024px){header.top.open .hm.two .menu{columns:1}header.top.open .hm.plain>summary{border:1.5px solid #f3c89c;border-radius:10px}}
+header.top .hm .menu section{background:none;border:0;border-radius:0;box-shadow:none;padding:0;margin:0 0 12px;max-width:none}header.top .hm.mega .menu{max-height:none;overflow:visible}
+@media(max-width:1024px){header.top.open .hm.mega .menu{max-height:45vh;overflow:auto}}

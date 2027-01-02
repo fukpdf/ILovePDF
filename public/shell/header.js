@@ -6,6 +6,18 @@
   const load = () => (loading ||= fetch('/shell/tools.json').then((r) => { if (!r.ok) throw Error(); return r.json(); })
     .then((d) => (tools = d)).catch(() => { loading = null; return []; }));
   const link = (t) => { const a = document.createElement('a'); a.href = t.url; a.textContent = t.name; a.dataset.shell = ''; return a; };
+  // Menus are built from the tool list the first time they open, one column per category.
+  const fill = (list) => {
+    if (list.dataset.done || !tools) return;
+    list.dataset.done = '1';
+    const cats = list.dataset.cats === '*' ? [...new Set(tools.map((t) => t.category))] : list.dataset.cats.split('|');
+    for (const cat of cats) {
+      const col = document.createElement('section'), title = document.createElement('h4');
+      title.textContent = cat;
+      col.append(title, ...tools.filter((t) => t.category === cat).map(link));
+      list.append(col);
+    }
+  };
   const distance = (a, b) => {
     // Two swapped letters ("pfd") count as one slip.
     for (let i = 0; i < a.length - 1; i++) if (a.length === b.length && a.slice(0, i) + a[i + 1] + a[i] + a.slice(i + 2) === b) return 1;
@@ -145,8 +157,8 @@
     const sum = e.target.closest('.hm>summary');
     if (sum) {
       close(sum.parentElement);
-      const list = sum.parentElement.querySelector('[data-tools]');
-      if (list && list.children.length < 2) load().then(() => { if (list.children.length < 2 && tools) list.append(...tools.map(link)); });
+      const list = sum.parentElement.querySelector('[data-cats]');
+      if (list) load().then(() => fill(list));
       return;
     }
     if (e.target.closest('header.top a') || !e.target.closest('header.top')) close();
