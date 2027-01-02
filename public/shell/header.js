@@ -51,7 +51,73 @@
     const bar = $('.findbar');
     if (bar && bar !== keep) { bar.hidden = true; $('button.find').setAttribute('aria-expanded', 'false'); }
   };
+  const api = (path, body) => fetch(`/api/auth/${path}`, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const show = (user) => {
+    const box = $('header.top .acct');
+    if (!box) return;
+    box.textContent = '';
+    const b = document.createElement('button');
+    b.type = 'button';
+    if (user) {
+      b.className = 'me'; b.title = 'Log out';
+      const pic = document.createElement('i'), name = document.createElement('span');
+      if (user.avatar_url) pic.append(Object.assign(new Image(), { src: user.avatar_url, alt: '' }));
+      else pic.textContent = (user.name || user.email || '?')[0].toUpperCase();
+      name.textContent = user.name || user.email;
+      b.append(pic, name);
+      b.onclick = async () => {
+        if (!confirm('Log out?')) return;
+        const r = await api('logout', {}).catch(() => null);
+        if (r?.ok) { sessionStorage.removeItem('me'); show(null); }
+      };
+    } else { b.className = 'login'; b.textContent = 'Login'; b.onclick = dialog; }
+    box.append(b);
+  };
+  const dialog = () => {
+    const d = document.createElement('dialog');
+    d.className = 'auth';
+    d.innerHTML = '<form><h2>Login</h2><input name="name" placeholder="Your name" autocomplete="name" hidden><input name="email" type="email" placeholder="Email" autocomplete="email" required><input name="password" type="password" placeholder="Password" autocomplete="current-password" required><p aria-live="polite"></p><button>Login</button><button type="button" data-mode>Create an account</button><button type="button" data-close>Close</button></form>';
+    const f = d.querySelector('form');
+    let signup = false;
+    d.querySelector('[data-mode]').onclick = (e) => {
+      signup = !signup;
+      f.elements.name.hidden = !signup; f.elements.name.required = signup;
+      d.querySelector('h2').textContent = f.querySelector('button').textContent = signup ? 'Create account' : 'Login';
+      e.target.textContent = signup ? 'I already have an account' : 'Create an account';
+    };
+    d.querySelector('[data-close]').onclick = () => d.close();
+    d.onclose = () => d.remove();
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const out = d.querySelector('p'), v = Object.fromEntries(new FormData(f));
+      const r = await api(signup ? 'signup' : 'login', v).catch(() => null);
+      const data = await r?.json().catch(() => null);
+      if (r?.ok && data?.user) { sessionStorage.setItem('me', JSON.stringify(data.user)); show(data.user); d.close(); }
+      else out.textContent = data?.error || 'Login is not available right now.';
+    };
+    document.body.append(d);
+    d.showModal();
+  };
+  // Ask once per tab who is signed in.
+  const account = async () => {
+    let user = null;
+    try {
+      const saved = sessionStorage.getItem('me');
+      if (saved) user = JSON.parse(saved);
+      else {
+        const r = await api('me');
+        if (r.ok) user = (await r.json()).user;
+        sessionStorage.setItem('me', JSON.stringify(user));
+      }
+    } catch { user = null; }
+    show(user);
+  };
+  account();
+
   document.addEventListener('click', (e) => {
+    const burger = e.target.closest('button.burger');
+    if (burger) { burger.setAttribute('aria-expanded', String($('header.top').classList.toggle('open'))); return; }
+    if (!e.target.closest('header.top')) $('header.top')?.classList.remove('open');
     const find = e.target.closest('button.find');
     if (find) {
       const bar = $('.findbar'), open = bar.hidden;
