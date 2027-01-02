@@ -63,7 +63,7 @@ export async function readPptx(buffer) {
       const t = await xml(path), colours = {};
       for (const e of kids(all(t, 'clrScheme')[0])) colours[e.localName] = at(e.firstElementChild, 'lastClr') || at(e.firstElementChild, 'val');
       const fonts = all(t, 'fontScheme')[0], lists = all(t, 'fmtScheme')[0], links = await rels(path);
-      themes.set(path, { rels: links, colours, major: at(kid(fonts, 'majorFont', 'latin'), 'typeface') || 'Calibri', minor: at(kid(fonts, 'minorFont', 'latin'), 'typeface') || 'Calibri', fills: kids(kid(lists, 'fillStyleLst')), bgFills: kids(kid(lists, 'bgFillStyleLst')), lines: kids(kid(lists, 'lnStyleLst')) });
+      themes.set(path, { rels: links, colours, major: at(kid(fonts, 'majorFont', 'latin'), 'typeface') || 'Calibri', minor: at(kid(fonts, 'minorFont', 'latin'), 'typeface') || 'Calibri', fills: kids(kid(lists, 'fillStyleLst')), bgFills: kids(kid(lists, 'bgFillStyleLst')), lines: kids(kid(lists, 'lnStyleLst')), effects: kids(kid(lists, 'effectStyleLst')) });
     }
     return themes.get(path);
   };

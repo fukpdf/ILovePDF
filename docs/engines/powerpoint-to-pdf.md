@@ -15,8 +15,8 @@ One `.pptx` (`.ppt` is refused with a message). Out: PDF with the same base name
 4. Shared: HarfBuzz, fonts, PDF writer (`word2pdf.js`, now with clip paths, opacity, dashes, stacking order) and `excel2pdf-chart.js`.
 
 ## Not converted / approximated
-- Shadows, glow, reflection, 3D: not drawn. Radial and path gradients are approximated.
-- EMF and WMF pictures (also old OLE object previews): not drawn, reported. Seen in 14 of 85 real files.
+- Outer shadows are drawn without blur. Glow, reflection, soft edges, 3D: not drawn (reported). Radial gradients approximated.
+- EMF/WMF pictures and old OLE previews are drawn by rtf.js 3.0.9 (MIT) as images and can be incomplete or transparent where PowerPoint shows white (seen: bug54570, 45541). The result says so.
 - Video, audio, animations, notes: not printed. Tiled picture fills are stretched or coarse. Character spacing is ignored.
 - Table styles: one approximate look (theme accent 1, banded rows, first row and column).
 - Fonts are metric-compatible substitutes; embedded fonts are not used, so line breaks can differ. No CJK or emoji font.

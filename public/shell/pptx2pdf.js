@@ -41,12 +41,32 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
         let el = null;
         if (type && book.zip.file(path)) { el = new Image(); el.src = URL.createObjectURL(new Blob([await book.zip.file(path).async('uint8array')], { type })); try { await el.decode(); } catch { el = null; } }
         else if (/\.tiff?$/i.test(path || '') && book.zip.file(path)) el = await tiff(await book.zip.file(path).async('arraybuffer'));
+        else if (/\.[we]mf$/i.test(path || '') && book.zip.file(path)) el = await metafile(await book.zip.file(path).async('arraybuffer'), /emf$/i.test(path));
         images.set(path, el);
       }
-      if (!images.get(path)) skipped.add('pictures in an unsupported format (EMF, WMF, TIFF)');
+      if (!images.get(path)) skipped.add('pictures that could not be read');
       return images.get(path);
     };
 
+    // Windows metafiles (old clip art and OLE previews) are drawn by rtf.js (MIT) and kept as pictures.
+    async function metafile(data, emf) {
+      try {
+        skipped.add('parts of old Windows drawings (EMF/WMF) may be missing: check those pages');
+        const name = emf ? 'EMFJS' : 'WMFJS';
+        if (!window[name]) await script(`/vendor/rtf.js@3.0.9/${name}.bundle.min.js`);
+        window[name].loggingEnabled(false);
+        const v = new DataView(data); let w = 800, h = 600;
+        if (emf) { w = v.getInt32(16, true) - v.getInt32(8, true); h = v.getInt32(20, true) - v.getInt32(12, true); }
+        else if (v.getUint32(0, true) === 0x9AC6CDD7) { w = v.getInt16(10, true) - v.getInt16(6, true); h = v.getInt16(12, true) - v.getInt16(8, true); }
+        w = Math.abs(w) || 800; h = Math.abs(h) || 600;
+        const k = 1600 / Math.max(w, h), size = { width: Math.round(w * k) + 'px', height: Math.round(h * k) + 'px', xExt: w, yExt: h, wExt: w, hExt: h, mapMode: 8 };
+        const svg = new window[name].Renderer(data).render(size);
+        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        const raw = new Image(); raw.src = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' })); await raw.decode();
+        const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(raw, 0, 0, c.width, c.height);
+        const el = new Image(); el.src = URL.createObjectURL(await new Promise(r => c.toBlob(r))); await el.decode(); return el;
+      } catch { return null; }
+    }
     // Browsers cannot show TIFF pictures, so they are decoded here (UTIF.js, MIT).
     async function tiff(data) {
       try {
@@ -321,7 +341,16 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
               if (dx) await tree(kid(dx, 'spTree'), { rels: await book.rels(drawing) }, b => ({ x: box.x + b.x, y: box.y + b.y, w: b.w, h: b.h }));
               else skipped.add('SmartArt without a saved drawing');
             } else {
-              const saved = all(data, 'pic')[0], el = saved && await image(owner.rels[rid(all(saved, 'blip')[0], 'embed')]?.path);
+              const saved = all(data, 'pic')[0];
+              let path = saved && owner.rels[rid(all(saved, 'blip')[0], 'embed')]?.path;
+              // older files keep the preview in a VML drawing, matched by shape id
+              const spid = all(data, 'oleObj')[0]?.getAttribute('spid');
+              for (const vml of path || !spid ? [] : Object.values(owner.rels).filter(r => r.type === 'vmlDrawing')) {
+                const text = await book.zip.file(vml.path)?.async('string') || '';
+                const shape = text.split('<v:shape ').find(part => part.includes(`"${spid}"`)), id = /o:relid="([^"]+)"/.exec(shape || '')?.[1];
+                if (id) path = (await book.rels(vml.path))[id]?.path;
+              }
+              const el = path && await image(path);
               if (el) add([{ k: 'img', el, ...box }]); else skipped.add('embedded objects without a usable preview');
             }
             continue;
@@ -336,13 +365,20 @@ export async function convert(file, stopped = () => false, progress = () => {}) 
           let line = sources.map(s => lineOf(kid(s, 'ln'))).find(l => l !== null);
           const styled = fromStyle('lnRef', theme.lines);
           if (line === undefined) line = styled?.colour ? { ...styled.colour, w: pt(styled.node, 'w', 0.75), head: at(kid(kid(spPr, 'ln'), 'headEnd'), 'type'), tail: at(kid(kid(spPr, 'ln'), 'tailEnd'), 'type') } : false;
-          if (kid(spPr, 'effectLst', 'outerShdw')) skipped.add('shadows and other effects');
+          // outer shadow: the shape's own, else the one its style refers to
+          const effects = kid(spPr, 'effectLst') || kid(theme.effects[+at(kid(style, 'effectRef'), 'idx') - 1], 'effectLst');
+          const drop = kid(effects, 'outerShdw'), shade = drop && clr(drop, clr(kid(style, 'effectRef')));
+          if (kids(effects).some(e => e.localName !== 'outerShdw')) skipped.add('glow, reflection and soft edges');
           const shape = outline(spPr || kid(onLayout, 'spPr'), box.x, box.y, box.w, box.h);
           if (!shape.known && (fill || line)) skipped.add('some shape outlines (drawn as rectangles)');
           for (const path of shape.paths) {
             const mirror = (v, i) => i % 2 ? (flipV ? 2 * box.y + box.h - v : v) : (flipH ? 2 * box.x + box.w - v : v);
             const d = path.d.map(q => Object.assign(q.map(mirror), { first: q.first }));
             if (path.closed && !path.noFill) {
+              if (shade && fill) {
+                const a = (+at(drop, 'dir') || 0) / 60000 * Math.PI / 180, far = pt(drop, 'dist'), dx = far * Math.cos(a), dy = far * Math.sin(a);
+                add([{ k: 'path', d: d.map(q => Object.assign(q.map((v, i) => v + (i % 2 ? dy : dx)), { first: q.first })), fill: shade.c, alpha: shade.a * 0.7, rot }]);
+              }
               // a gradient covers the whole outline, which may reach past the box (callout tails)
               const xs = d.flatMap(q => q.filter((_, i) => !(i % 2))), ys = d.flatMap(q => q.filter((_, i) => i % 2));
               const cover = { x: Math.min(box.x, ...xs), y: Math.min(box.y, ...ys) }; cover.w = Math.max(box.x + box.w, ...xs) - cover.x; cover.h = Math.max(box.y + box.h, ...ys) - cover.y;
