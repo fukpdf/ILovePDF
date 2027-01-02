@@ -23,13 +23,18 @@ a{color:var(--brand)}h1{font-size:22px;margin:4px 0 16px}h2{font-size:16px;margi
 .o1{width:130px;height:130px;left:22%;bottom:18%}.o2{width:190px;height:190px;left:-60px;bottom:-70px}.o3{width:70px;height:70px;right:-22px;bottom:-22px}
 .alt .o1{left:auto;right:22%}.alt .o2{left:auto;right:-60px}.alt .o3{right:auto;left:-22px}
 .liquid button.go{margin-top:10px;background:#f38020;border-color:#f38020;color:#0f172a;width:100%}.liquid .pane input:not([type=checkbox]){background:var(--bg);margin-top:4px}
-@keyframes flowl{from{clip-path:ellipse(160% 160% at 100% 50%)}}@keyframes flowr{from{clip-path:ellipse(160% 160% at 0 50%)}}@keyframes rise{from{opacity:0;transform:translateY(14px)}}@keyframes bob{to{transform:translateY(-14px)}}
+@keyframes flowl{from{clip-path:ellipse(160% 160% at 100% 50%)}}@keyframes flowr{from{clip-path:ellipse(160% 160% at 0 50%)}}@keyframes rise{from{opacity:0;transform:translateY(14px)}}@keyframes bob{to{transform:translateY(-22px) scale(1.08)}}
 @media(max-width:700px){.stage{padding:10px;place-items:start center}.liquid{display:block;min-height:0}
 .wave,.alt .wave{clip-path:ellipse(105% 230px at 30% 0);animation:drop .9s cubic-bezier(.65,0,.25,1)}.alt .wave{clip-path:ellipse(105% 230px at 70% 0)}
 .hello{padding:22px;height:240px;max-width:none}.hello h2{font-size:26px;margin:22px 0 8px}.hello p{max-width:220px}.pane{padding:8px 22px 30px}
 .orb,.alt .orb{left:auto;bottom:auto}.o1,.alt .o1{width:86px;height:86px;right:28px;top:96px}.o2,.alt .o2{width:70px;height:70px;right:-22px;top:20px}.o3{display:none}}
 @keyframes drop{from{clip-path:ellipse(200% 160% at 50% 0)}}
 @media(prefers-reduced-motion:reduce){.wave,.hello,.pane,.orb{animation:none!important}}
+.stage{perspective:1200px}.liquid{animation:flip 1s cubic-bezier(.2,.8,.2,1)}
+.orb{animation:bob 4s ease-in-out infinite alternate;box-shadow:inset -14px -18px 30px #7c2d0799,inset 8px 10px 18px #fff6,0 28px 36px #0006}.o2{animation-delay:-2s}.o3{animation-delay:-1s}
+.orb::before,.orb::after{content:"";position:absolute;inset:4%;border-radius:50%;border:1.5px solid #ffffff70;animation:spin 7s linear infinite}.orb::after{animation:spinx 9s linear infinite}
+@keyframes flip{from{opacity:0;transform:rotateY(-22deg) rotateX(8deg) scale(.92)}}@keyframes spin{from{transform:rotateY(0)}to{transform:rotateY(360deg)}}@keyframes spinx{from{transform:rotateX(70deg) rotateZ(0)}to{transform:rotateX(70deg) rotateZ(360deg)}}
+@media(prefers-reduced-motion:reduce){.liquid,.orb,.orb::before,.orb::after{animation:none!important}}
 .auth img,.pane img{display:block;margin:8px auto;max-width:200px;width:100%;background:#fff;border-radius:8px}
 .layout{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}.side{background:var(--panel);border-right:1px solid var(--line);padding:12px;overflow:auto}
 .side strong{display:block;padding:6px 10px 10px;font-size:17px;border-bottom:3px solid var(--brand)}.side h3{font-size:11px;letter-spacing:.08em;color:var(--muted);margin:14px 10px 4px}
