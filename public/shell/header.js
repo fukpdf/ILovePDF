@@ -104,7 +104,7 @@
   const dialog = () => {
     const d = document.createElement('dialog');
     d.className = 'auth';
-    d.innerHTML = '<form><h2>Login</h2><input name="name" placeholder="Your name" autocomplete="name" hidden><input name="email" type="email" placeholder="Email" autocomplete="email" required><input name="password" type="password" placeholder="Password" autocomplete="current-password" minlength="6" required><p aria-live="polite"></p><button>Login</button><button type="button" data-mode>Create an account</button><button type="button" data-reset>Forgot password?</button><button type="button" data-close>Close</button></form>';
+    d.innerHTML = '<form><h2>Login</h2><input aria-label="Your name" name="name" placeholder="Your name" autocomplete="name" hidden><input aria-label="Email" name="email" type="email" placeholder="Email" autocomplete="email" required><input aria-label="Password" name="password" type="password" placeholder="Password" autocomplete="current-password" minlength="6" required><p aria-live="polite"></p><button>Login</button><button type="button" data-mode>Create an account</button><button type="button" data-reset>Forgot password?</button><button type="button" data-close>Close</button></form>';
     const f = d.querySelector('form'), out = d.querySelector('p');
     let signup = false, busy = false;
     d.querySelector('[data-mode]').onclick = (e) => {
@@ -150,7 +150,7 @@
     const find = e.target.closest('button.find');
     if (find) {
       const bar = $('.findbar'), open = bar.hidden;
-      close(); bar.hidden = !open; find.setAttribute('aria-expanded', String(open));
+      close(); $('header.top').classList.remove('open'); bar.hidden = !open; find.setAttribute('aria-expanded', String(open));
       if (open) bar.querySelector('input').focus();
       return;
     }
@@ -165,7 +165,10 @@
   });
   document.addEventListener('input', (e) => { if (e.target.matches('.findbar input')) search(); });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') close();
+    if (e.key === 'Escape') {
+      const back = $('.hm[open]>summary') || ($('.findbar:not([hidden])') && $('button.find'));
+      close(); $('header.top')?.classList.remove('open'); back?.focus();
+    }
     if (e.key === 'Enter' && e.target.matches('.findbar input')) $('.findbar .out a')?.click();
   });
 })();

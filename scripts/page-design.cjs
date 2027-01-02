@@ -7,7 +7,7 @@ const OPEN = `<!--pl--><header class="plate"><div class="plate-deco" aria-hidden
 const CLOSE = '<!--pl--></header><!--/pl-->';
 const HERO = /(?:<nav class="download-breadcrumb"[\s\S]*?<\/nav>\s*)?<section class="download-hero">[\s\S]*?<\/section>/;
 const LEGAL = /<h1>[\s\S]*?<\/h1>(?:\s*<p[^>]*>(?:<[^>]+>)?Last updated[\s\S]*?<\/p>)?/;
-const PAGES = { index: /<h1>[\s\S]*?<\/h1>\s*<p class="sub">[\s\S]*?<\/p>\s*<p class="notice">[\s\S]*?<\/p>\s*<input id="q"[^>]*>/,
+const PAGES = { index: /<h1>[\s\S]*?<\/h1>\s*<p class="sub">[\s\S]*?<\/p>\s*<p class="notice">[\s\S]*?<\/p>(?:\s*<input id="q"[^>]*>)?/,
   about: /<section class="about-hero">[\s\S]*?<\/section>/, blog: /<section class="blog-listing-hero">[\s\S]*?<\/section>/,
   privacy: LEGAL, terms: LEGAL, disclaimer: LEGAL, report: /<h1>[\s\S]*?<\/h1>/ };
 for (const n of ['index', 'android', 'ios', 'mac', 'windows']) PAGES['download/' + n] = HERO;
