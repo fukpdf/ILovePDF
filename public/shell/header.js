@@ -51,7 +51,27 @@
     const bar = $('.findbar');
     if (bar && bar !== keep) { bar.hidden = true; $('button.find').setAttribute('aria-expanded', 'false'); }
   };
-  const api = (path, body) => fetch(`/api/auth/${path}`, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  // Accounts use Firebase Authentication (free tier). Hosting serves the public project config.
+  let config;
+  const key = () => (config ||= fetch('/__/firebase/init.json').then((r) => { if (!r.ok) throw Error(); return r.json(); })
+    .then((c) => c.apiKey).catch((e) => { config = null; throw e; }));
+  const api = async (method, body) => {
+    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${method}?key=${await key()}`,
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await r.json();
+    if (!r.ok) throw Error(data.error?.message || 'FAILED');
+    return data;
+  };
+  const MESSAGES = {
+    EMAIL_EXISTS: 'This email already has an account. Please log in.',
+    INVALID_LOGIN_CREDENTIALS: 'Email or password is not correct.',
+    INVALID_EMAIL: 'Please enter a valid email.',
+    WEAK_PASSWORD: 'Use a password of at least 6 characters.',
+    TOO_MANY_ATTEMPTS_TRY_LATER: 'Too many attempts. Please try again later.',
+  };
+  const explain = (e) => MESSAGES[e.message.split(' ')[0]] || 'Login is not available right now.';
+  // Only name, email and picture are kept in this browser; no password or token.
+  const remember = (u) => { try { u ? localStorage.setItem('me', JSON.stringify(u)) : localStorage.removeItem('me'); } catch {} };
   const show = (user) => {
     const box = $('header.top .acct');
     if (!box) return;
@@ -61,58 +81,55 @@
     if (user) {
       b.className = 'me'; b.title = 'Log out';
       const pic = document.createElement('i'), name = document.createElement('span');
-      if (user.avatar_url) pic.append(Object.assign(new Image(), { src: user.avatar_url, alt: '' }));
-      else pic.textContent = (user.name || user.email || '?')[0].toUpperCase();
+      if (user.photo) pic.append(Object.assign(new Image(), { src: user.photo, alt: '' }));
+      else pic.textContent = (user.name || user.email)[0].toUpperCase();
       name.textContent = user.name || user.email;
       b.append(pic, name);
-      b.onclick = async () => {
-        if (!confirm('Log out?')) return;
-        const r = await api('logout', {}).catch(() => null);
-        if (r?.ok) { sessionStorage.removeItem('me'); show(null); }
-      };
+      b.onclick = () => { if (confirm('Log out?')) { remember(null); show(null); } };
     } else { b.className = 'login'; b.textContent = 'Login'; b.onclick = dialog; }
     box.append(b);
   };
   const dialog = () => {
     const d = document.createElement('dialog');
     d.className = 'auth';
-    d.innerHTML = '<form><h2>Login</h2><input name="name" placeholder="Your name" autocomplete="name" hidden><input name="email" type="email" placeholder="Email" autocomplete="email" required><input name="password" type="password" placeholder="Password" autocomplete="current-password" required><p aria-live="polite"></p><button>Login</button><button type="button" data-mode>Create an account</button><button type="button" data-close>Close</button></form>';
-    const f = d.querySelector('form');
-    let signup = false;
+    d.innerHTML = '<form><h2>Login</h2><input name="name" placeholder="Your name" autocomplete="name" hidden><input name="email" type="email" placeholder="Email" autocomplete="email" required><input name="password" type="password" placeholder="Password" autocomplete="current-password" minlength="6" required><p aria-live="polite"></p><button>Login</button><button type="button" data-mode>Create an account</button><button type="button" data-reset>Forgot password?</button><button type="button" data-close>Close</button></form>';
+    const f = d.querySelector('form'), out = d.querySelector('p');
+    let signup = false, busy = false;
     d.querySelector('[data-mode]').onclick = (e) => {
       signup = !signup;
-      f.elements.name.hidden = !signup; f.elements.name.required = signup;
+      f.elements.name.hidden = !signup; f.elements.name.required = signup; out.textContent = '';
       d.querySelector('h2').textContent = f.querySelector('button').textContent = signup ? 'Create account' : 'Login';
       e.target.textContent = signup ? 'I already have an account' : 'Create an account';
+    };
+    d.querySelector('[data-reset]').onclick = async () => {
+      const email = f.elements.email;
+      if (!email.value || !email.checkValidity()) { out.textContent = 'Type your email first.'; return; }
+      try { await api('sendOobCode', { requestType: 'PASSWORD_RESET', email: email.value }); out.textContent = 'If that account exists, a reset email is on its way.'; }
+      catch (e) { out.textContent = explain(e); }
     };
     d.querySelector('[data-close]').onclick = () => d.close();
     d.onclose = () => d.remove();
     f.onsubmit = async (e) => {
       e.preventDefault();
-      const out = d.querySelector('p'), v = Object.fromEntries(new FormData(f));
-      const r = await api(signup ? 'signup' : 'login', v).catch(() => null);
-      const data = await r?.json().catch(() => null);
-      if (r?.ok && data?.user) { sessionStorage.setItem('me', JSON.stringify(data.user)); show(data.user); d.close(); }
-      else out.textContent = data?.error || 'Login is not available right now.';
+      if (busy) return;
+      busy = true;
+      const { name, email, password } = Object.fromEntries(new FormData(f));
+      try {
+        const u = await api(signup ? 'signUp' : 'signInWithPassword', { email, password, returnSecureToken: true });
+        if (signup) {
+          // The account exists now; a failed extra step must not look like a failed sign-up.
+          await api('update', { idToken: u.idToken, displayName: name }).catch(() => {});
+          await api('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: u.idToken }).catch(() => {});
+        }
+        const me = { name: signup ? name : u.displayName, email: u.email, photo: u.profilePicture };
+        remember(me); show(me); d.close();
+      } catch (err) { out.textContent = explain(err); }
+      busy = false;
     };
     document.body.append(d);
     d.showModal();
   };
-  // Ask once per tab who is signed in.
-  const account = async () => {
-    let user = null;
-    try {
-      const saved = sessionStorage.getItem('me');
-      if (saved) user = JSON.parse(saved);
-      else {
-        const r = await api('me');
-        if (r.ok) user = (await r.json()).user;
-        sessionStorage.setItem('me', JSON.stringify(user));
-      }
-    } catch { user = null; }
-    show(user);
-  };
-  account();
+  try { show(JSON.parse(localStorage.getItem('me'))); } catch { show(null); }
 
   document.addEventListener('click', (e) => {
     const burger = e.target.closest('button.burger');
