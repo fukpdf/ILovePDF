@@ -117,13 +117,20 @@ with sync_playwright() as p:
         pg.wait_for_selector('.go:not([disabled])'); got = PdfReader(io.BytesIO(result(pg)[1])).pages
         text = ' '.join(p.extract_text() for p in got)
         assert len(got) == 2 and all(w in text for w in ('Merged title', '$1,234.50', '05/01/2026', 'Second sheet')) and 'HIDDEN' not in text, (len(got), text)
-        assert 'formula(s) with no saved result' in pg.inner_text('[data-step=done]')
+        assert '2,469' in text or '2469' in text, text
+        assert 'could not be calculated' not in pg.inner_text('[data-step=done]')
     def book():
         from datetime import date
         w = Workbook(); s = w.active; s.merge_cells('A1:C1'); s['A1'] = 'Merged title'; s.append([1234.5, date(2026, 1, 5), '=A2*2']); s.append(['HIDDEN'])
         s['A2'].number_format = '$#,##0.00'; s['B2'].number_format = 'dd/mm/yyyy'; s.column_dimensions['A'].width = s.column_dimensions['B'].width = 16; s.row_dimensions[3].hidden = True
         w.create_sheet('Two')['A1'] = 'Second sheet'; return upload('book.xlsx', saved(w.save))
     test('excel to pdf cells, formats, sheets', 'excel-to-pdf', [book()], excel_pdf)
+    def excel_unknown(pg):
+        pg.wait_for_selector('.go:not([disabled])'); text = PdfReader(io.BytesIO(result(pg)[1])).pages[0].extract_text()
+        assert '0' not in text and '2 formula(s) that could not be calculated' in pg.inner_text('[data-step=done]'), text
+    def unknown_book():
+        w = Workbook(); w.active.append(['Label', '=NOTAFUNCTION(1)', '=B1']); return upload('n.xlsx', saved(w.save))
+    test('excel to pdf never guesses a formula', 'excel-to-pdf', [unknown_book()], excel_unknown)
     def excel_urdu(pg):
         pg.wait_for_selector('.go:not([disabled])'); page = PdfReader(io.BytesIO(result(pg)[1])).pages[0]
         assert any('Naskh' in str(f.get_object()['/BaseFont']) for f in page['/Resources']['/Font'].values())
