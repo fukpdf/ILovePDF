@@ -354,6 +354,7 @@ async function api(req, env, url) {
     return json({ announcement: c.announcement, flags: c.flags, cards: c.cards, ads: c.ads, tools,
       stats: await show('analytics.view', () => overview(env), null),
       pages: await show('website.view', () => all('SELECT * FROM pages ORDER BY path'), []),
+      revisions: await show('website.view', () => all('SELECT * FROM content_revisions ORDER BY id DESC LIMIT 30'), []),
       feedback: await show('inbox.view', () => all('SELECT * FROM feedback ORDER BY id DESC LIMIT 500'), []) });
   }
   const permission = need(path, method, body);
@@ -363,7 +364,8 @@ async function api(req, env, url) {
   if (path === '/admin/api/page' && method === 'PUT') {
     let p; try { p = cleanPage(body.path, body.value); } catch (e) { return json({ error: e.message }, 400); }
     const old = await env.DB.prepare('SELECT live FROM pages WHERE path=?').bind(body.path).first(), live = body.publish === true ? JSON.stringify(p) : old?.live ?? null;
-    await env.DB.batch([env.DB.prepare('INSERT INTO pages VALUES(?1,?2,?3) ON CONFLICT(path) DO UPDATE SET draft=?2,live=?3').bind(body.path, JSON.stringify(p), live), note(env, (body.publish ? 'publish ' : 'draft ') + body.path, old?.live ? JSON.parse(old.live) : null, p)]);
+    await env.DB.batch([env.DB.prepare('INSERT INTO pages VALUES(?1,?2,?3) ON CONFLICT(path) DO UPDATE SET draft=?2,live=?3').bind(body.path, JSON.stringify(p), live),
+      ...(body.publish === true ? [env.DB.prepare('INSERT INTO content_revisions(path,actor,data) VALUES(?,?,?)').bind(body.path, me.name, live)] : []), note(env, (body.publish ? 'publish ' : 'draft ') + body.path, old?.live ? JSON.parse(old.live) : null, p)]);
     return json({ ok: true, cache: body.publish ? await purge(env, body.path) : '' });
   }
   if (path === '/admin/api/page' && method === 'DELETE') {

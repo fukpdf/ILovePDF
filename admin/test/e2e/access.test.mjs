@@ -32,6 +32,11 @@ test('Cloudflare Access sign-in', async t => {
   for (const p of ['login', 'bootstrap', 'password', 'stepup', 'mfa']) assert.equal((await call(p, jwt(), 'POST', {})).status, 404);
   assert.equal((await call('state', jwt())).status, 200);
   assert.equal((await call('security', jwt())).status, 200);
+  const page = title => call('page', jwt(), 'PUT', { path: '/merge-pdf', value: { title }, publish: true });
+  await page('one'); await page('two');
+  const { revisions } = await call('state', jwt());
+  assert.deepEqual(revisions.map(r => JSON.parse(r.data).title), ['two', 'one']);
+  assert.throws(() => s.sql('DELETE FROM content_revisions'));
   const old = jwt({ iat: Math.floor(Date.now() / 1000) - 3600 });
   assert.equal((await call('users', old, 'POST', { name: 'helper', email: 'h@example.test', role: 'content_manager' })).stepup, true);
   assert.equal((await call('users', jwt(), 'POST', { name: 'helper', email: 'h@example.test', role: 'content_manager' })).status, 200);
