@@ -181,3 +181,12 @@ export async function textCopy(bytes) {
   }
   return doc.save({ useObjectStreams: false });
 }
+
+// Some PDFs (ours among them) are already read correctly, and the copy then spells their words
+// backwards. True when the copy's words are mostly mirror images of the original's.
+export function flipped(original, copy) {
+  const words = c => c.items.flatMap(i => i.str.match(/[\u0620-\u06D3\u06FA-\u06FF]{3,}/g) || []);
+  const known = new Set(words(original)); let same = 0, mirrored = 0;
+  for (const w of words(copy)) if (known.has(w)) same++; else if (known.has([...w].reverse().join(''))) mirrored++;
+  return mirrored > same;
+}
